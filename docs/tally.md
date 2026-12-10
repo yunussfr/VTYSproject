@@ -1,0 +1,61 @@
+# AutoDataMining VTYS ilerleme takibi
+
+Son güncelleme **10 Aralık 2026**. Görev tanımları ve bitirme ölçütleri [proje fazlarında](phases.md). İlk repo kontrolünde Git’te yalnızca `README.md` izleniyordu. Word iş planı yerel çalışma ağacında bulunuyordu. Bekir’in veri incelemesi iş planına geçmiş durumda. Aday tablosu, kaynak skor dosyası ve uygulama çıktıları bu çalışma ağacında görülmedi.
+
+Demo kapsamı [kupon ve kampanya paneli](phases.md#panel-kapsamı). Panel veri girişi, ürün seçimi, kupon kabulü, ret ve yeni teklif isteğini kapsar.
+
+Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi durduruyorsa `Engelli` yaz ve bağımlılığı not et. Fazdaki bitirme ölçütü karşılanınca `Tamamlandı` yap ve kanıt sütununa dosya, commit, PR, parti/koşu kimliği veya sorgu sonucu ekle. `Hazır` başlanabilir, `Bekliyor` ise önceki göreve veya ilgili tarihe bağlı iş anlamına gelir.
+
+## Yunus Emre Dertli
+
+| ID | Görev | Hedef | Durum | Kanıt veya bağımlılık |
+| --- | --- | --- | --- | --- |
+| Y01 | Hazır skor kaynağını ve hedefini doğrula | 9–11 Aralık | **Hazır** | İlk iş. Ekipteki skor dosyası veya tahmin çıktısını bul. Kaynak yoksa demo kararını kaydet. |
+| Y02 | AutoKDD giriş ve skor sözleşmesini çıkar | 9–11 Aralık | Hazır | Anonim kullanıcı, ürün ve kombinasyon eşlemelerini tanımla. Skoru Y01 ve B01 ile doğrula. |
+| Y03 | Parti doğrulaması ve atomik aktarım | 14–16 Aralık | Bekliyor | Y02 ve O02 |
+| Y04 | Koşu kayıtları, tekrar işleme ve CLI | 14–16 Aralık | Bekliyor | Y03 |
+| Y05 | Docker Compose ve temiz kurulum | 14–16 Aralık | Bekliyor | O02 ve uygulama giriş noktası |
+| Y06 | SQL kontrolleri ve sorgu günlükleri | 17–18 Aralık | Bekliyor | O02, Y04 ve B07 ile doğrula. |
+| Y07 | Demo, AutoKDD ve SQL kanıtları | 21 Aralık | Bekliyor | O05 |
+
+## Bekir Alataş
+
+| ID | Görev | Hedef | Durum | Kanıt veya bağımlılık |
+| --- | --- | --- | --- | --- |
+| B01 | 87 demo kombinasyonunu ve atanabilir kuponları çıkar | 9–11 Aralık | **Hazır** | Sayım iş planında yer alıyor. Aday tablosu ve kupon eşlemesi bekleniyor. |
+| B02 | Anonim demo ve hata senaryoları | 9–11 Aralık | Hazır | Adayları B01, alanları Y02 ile doğrula. |
+| B03 | Ürün ve kupon verisi girişi, parti hata görünümü | 14–16 Aralık | Bekliyor | Y02 ve Y03 |
+| B04 | Tohumla örnek üretim ve demo şeması | 14–16 Aralık | Bekliyor | B01, B02 ve Y03 |
+| B05 | Ürüne uygun ilk teklif ve yeni teklif isteği | 17–18 Aralık | Bekliyor | B01 ve Y02 |
+| B06 | Kupon kartı ve analiz görünümü | 17–18 Aralık | Bekliyor | B05, B07 ve Y06 ile doğrula. |
+| B07 | Atomik ve tekrara dayanıklı kabul | 17–18 Aralık | Bekliyor | O02, birlikte O04’te test et. |
+| B08 | Demo, panel ve kupon kartı | 21 Aralık | Bekliyor | O05 |
+
+## Ortak işler
+
+| ID | Görev | Hedef | Durum | Kanıt veya bağımlılık |
+| --- | --- | --- | --- | --- |
+| O01 | PostgreSQL oturumu 1, ER diyagramı | 9–11 Aralık | Hazır | İlk sözleşme ve aday taslağıyla ilerle. |
+| O02 | PostgreSQL oturumu 2, şema ve örnek veri | 14–16 Aralık | Bekliyor | O01 |
+| O03 | PostgreSQL oturumu 3, aktarım ve sorgular | 17–18 Aralık | Bekliyor | Y03–Y06, B03–B04 |
+| O04 | PostgreSQL oturumu 4, teklif ve çift kabul testleri | 17–18 Aralık | Bekliyor | B05–B07, Y06. 18 Aralık’ta kalan işleri dengele. |
+| O05 | Uçtan uca demo provası | 21 Aralık öncesi | Bekliyor | O03 ve O04 |
+| O06 | Düzeltmeler, temiz kurulum tekrarı ve teslim | 22–23 Aralık | Bekliyor | Y07 ve B08 |
+
+## Karar ve ilerleme günlüğü
+
+| Tarih | İlgili görev | Karar veya ilerleme | Kanıt ve sonraki adım |
+| --- | --- | --- | --- |
+| 2026-12-10 | Planlama | Görev sahipleri, bağımlılıklar ve bitirme ölçütleri kaydedildi. | [Fazlar](phases.md) |
+| 2026-12-10 | Y01 | Resmî DMBGN kaynaklarında indirilebilir tam ağırlık doğrulanamadı. Yayımlanmış örnek veri şeması gözlenen kullanım etiketini içeriyor. | [DMBGN karar kaydı](phases.md#dmbgn-ve-demo-için-skor-kararı). Ekipteki olası tahmin dosyasının izini sür. |
+| 2026-12-10 | Y02, B03, B05, B06, O01 | Ürün bazlı kupon paneli, ayrı ret ve yeni teklif işlemleri ile anonim kullanıcı alanları belgelendi. | [Panel kapsamı](phases.md#panel-kapsamı) · [Kullanıcı ve ürün alanları](phases.md#veri-setinden-kullanıcı-ve-ürün-kayıtları) |
+
+## Demo ve teslim kanıtları
+
+- [ ] Elle girilen geçerli parti ve üretilen geçerli parti aynı AutoKDD işleyicisinden geçti. Parti ve koşu kimlikleri kaydedildi.
+- [ ] Geçersiz parti için satır hatası gösterildi ve teklif tablolarına satır yazılmadığı SQL ile doğrulandı.
+- [ ] Aynı parti CLI ile tekrar işlendi. Koşu sonucu izlenebildi ve aktarılmış satırlar çoğalmadı.
+- [ ] Bir ürüne bağlı adaylar listelendi ve başka ürüne bağlı kuponlar elendi. SQL ve analiz ekranı ilk teklifin ürününü, partisini, koşusunu, skor kaynağını ve seçilme gerekçesini gösterdi.
+- [ ] Ret kaydedildi. Yeni teklif isteği aynı ürün için en fazla bir karşı teklif gösterdi. Karttaki değişen koşul ve seçilme gerekçesi doğrulandı.
+- [ ] Çift kabulde tek kupon ataması ve kampanya tanımladıysa tek ödül oluştu.
+- [ ] İkinci ekip üyesi temiz Compose kurulumunda aynı tohum ve üretici sürümüyle partiyi yeniden üretti.
