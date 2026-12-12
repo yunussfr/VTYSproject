@@ -48,6 +48,7 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 | --- | --- | --- | --- |
 | 2026-12-10 | Planlama | Görev sahipleri, bağımlılıklar ve bitirme ölçütleri kaydedildi. | [Fazlar](phases.md) |
 | 2026-12-10 | Y01 | Resmî DMBGN kaynaklarında indirilebilir tam ağırlık doğrulanamadı. Yayımlanmış örnek veri şeması gözlenen kullanım etiketini içeriyor. | [DMBGN karar kaydı](phases.md#dmbgn-ve-demo-için-skor-kararı). Ekipteki olası tahmin dosyasının izini sür. |
+| 2026-12-10 | Y01, Y02 | Resmî sonuç tablosunda 0,7885 AUC verilen tam DMBGN seçildi. Küçük örnekte graf ön eğitimi, tam DMBGN eğitimi ve skor eşlemesi yerelde doğrulandı. | [DMBGN Colab defteri](../notebooks/kupon_kullanim_skoru.ipynb). Tam veri üzerindeki ölçüm ve panelin aday eşlemesi bekleniyor. |
 | 2026-12-10 | Y02, B03, B05, B06, O01 | Ürün bazlı kupon paneli, ayrı ret ve yeni teklif işlemleri ile anonim kullanıcı alanları belgelendi. | [Panel kapsamı](phases.md#panel-kapsamı) · [Kullanıcı ve ürün alanları](phases.md#veri-setinden-kullanıcı-ve-ürün-kayıtları) |
 
 ## Demo ve teslim kanıtları
