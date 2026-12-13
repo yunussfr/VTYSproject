@@ -1,0 +1,48 @@
+{
+  "sozlesme_surumu": 1,
+  "parti_id": "demo-dmbgn-bebfb57bfab2da18",
+  "veri_alani": "demo",
+  "kaynak": "dmbgn",
+  "olusturma_zamani": "2026-12-21T09:55:00+03:00",
+  "teklif_kesimi": "2026-12-21T10:00:00+03:00",
+  "satirlar": [
+    {
+      "satir_anahtari": "c1-344",
+      "musteri_id": "demo-musteri-001",
+      "urun_id": "demo-urun-001",
+      "kampanya_id": "demo-c1",
+      "kombinasyon_id": "demo-c1-70-799",
+      "kupon_id": "demo-kupon-344",
+      "indirim_tutari": "70.00",
+      "minimum_sepet_tutari": "799.00",
+      "para_birimi": "XTS",
+      "gecerlilik_baslangici": "2026-12-21T00:00:00+03:00",
+      "gecerlilik_bitisi": "2026-12-22T00:00:00+03:00",
+      "dmbgn_esleme": {
+        "kaynak_oturum_id": "9990_344",
+        "kaynak_kullanici_id": "9990",
+        "kaynak_kupon_id": "344",
+        "kaynak_kampanya_id": "C1"
+      }
+    },
+    {
+      "satir_anahtari": "c1-319",
+      "musteri_id": "demo-musteri-001",
+      "urun_id": "demo-urun-001",
+      "kampanya_id": "demo-c1",
+      "kombinasyon_id": "demo-c1-200-1999",
+      "kupon_id": "demo-kupon-319",
+      "indirim_tutari": "200.00",
+      "minimum_sepet_tutari": "1999.00",
+      "para_birimi": "XTS",
+      "gecerlilik_baslangici": "2026-12-21T00:00:00+03:00",
+      "gecerlilik_bitisi": "2026-12-22T00:00:00+03:00",
+      "dmbgn_esleme": {
+        "kaynak_oturum_id": "9990_319",
+        "kaynak_kullanici_id": "9990",
+        "kaynak_kupon_id": "319",
+        "kaynak_kampanya_id": "C1"
+      }
+    }
+  ]
+}

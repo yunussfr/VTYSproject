@@ -79,6 +79,8 @@ Demo, ürün uygunluğunu `kombinasyon_urunleri` tablosunda açıkça tanımlar.
 
 ## DMBGN ve demo için skor kararı
 
+**13 Aralık 2026 kararı.** Açık örnek veri üzerinde tamamlanan `bebfb57bfab2da18` koşusunun doğrulanmış skorları demo için kullanılacak. İki eşleşmiş aday, yerel komutlar ve AutoKDD v1 giriş sözleşmesi kaydedildi. [Y01–Y02 doğrulama kaydı](y01-y02.md)
+
 **10 Aralık 2026 incelemesi.** Resmî depo model kodu, deney not defteri ve anonimleştirilmiş örnek veri yayımlıyor. README ve Releases sayfasında indirilebilir tam DMBGN kontrol noktası doğrulanamadı. Veri açıklamasında `atc_emb` ve `ord_emb` hazır ürün gömmeleri, `label` ise gerçekleşen kupon kullanımıdır. Örnek veri şemasında hazır müşteri–kupon tahmin skoru listelenmiyor. Ekipte ayrıca bulunan bir skor dosyası olup olmadığı Y01’de netleşecek. [Resmî depo](https://github.com/fengtong-xiao/DMBGN) · [Releases](https://github.com/fengtong-xiao/DMBGN/releases) · [Veri şeması](https://github.com/fengtong-xiao/DMBGN/tree/master/data) · [Deney not defteri](https://github.com/fengtong-xiao/DMBGN/blob/master/DMBGN_SIGKDD21-release.ipynb)
 
 1. **Önce hazır skor.** Y01’de doğrulanmış, teklif anının veri kesimine uygun, aynı müşteriyle atanabilir kuponu eşleyen skorları içe aktarın.

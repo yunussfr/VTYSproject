@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AutoKDD Parti v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sozlesme_surumu", "parti_id", "veri_alani", "kaynak", "olusturma_zamani", "satirlar"],
+  "properties": {
+    "sozlesme_surumu": {"const": 1},
+    "parti_id": {"$ref": "#/$defs/kimlik"},
+    "veri_alani": {"enum": ["demo", "kaynak"]},
+    "kaynak": {"enum": ["elle", "uretici", "dmbgn"]},
+    "olusturma_zamani": {"type": "string", "format": "date-time"},
+    "teklif_kesimi": {"type": "string", "format": "date-time"},
+    "uretici": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tohum", "surum"],
+      "properties": {
+        "tohum": {"type": "integer"},
+        "surum": {"$ref": "#/$defs/kimlik"}
+      }
+    },
+    "satirlar": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/satir"}}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"kaynak": {"const": "dmbgn"}}},
+      "then": {
+        "required": ["teklif_kesimi"],
+        "properties": {
+          "veri_alani": {"const": "demo"},
+          "satirlar": {
+            "items": {
+              "required": ["dmbgn_esleme"],
+              "properties": {
+                "para_birimi": {"const": "XTS"},
+                "skor_bilgisi": {
+                  "required": ["kaynak_toplama_sirasi"],
+                  "properties": {"tur": {"const": "hazir_dmbgn"}}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"kaynak": {"const": "uretici"}}},
+      "then": {"required": ["uretici"], "properties": {"veri_alani": {"const": "demo"}}}
+    },
+    {
+      "if": {"properties": {"veri_alani": {"const": "kaynak"}}},
+      "then": {
+        "properties": {
+          "satirlar": {"items": {"properties": {
+            "para_birimi": {"not": {"const": "XTS"}},
+            "skor_bilgisi": {
+              "required": ["veri_kesimi"],
+              "properties": {"tur": {"enum": ["hazir_dmbgn", "sabit_dmbgn"]}}
+            }
+          }}}
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "kimlik": {"type": "string", "pattern": "^[^\\s]+$"},
+    "tutar": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,9})\\.[0-9]{2}$"},
+    "satir": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "satir_anahtari", "musteri_id", "urun_id", "kampanya_id", "kombinasyon_id", "kupon_id",
+        "indirim_tutari", "minimum_sepet_tutari", "para_birimi", "gecerlilik_baslangici", "gecerlilik_bitisi"
+      ],
+      "properties": {
+        "satir_anahtari": {"$ref": "#/$defs/kimlik"},
+        "musteri_id": {"$ref": "#/$defs/kimlik"},
+        "urun_id": {"$ref": "#/$defs/kimlik"},
+        "kampanya_id": {"$ref": "#/$defs/kimlik"},
+        "kombinasyon_id": {"$ref": "#/$defs/kimlik"},
+        "kupon_id": {"$ref": "#/$defs/kimlik"},
+        "indirim_tutari": {"$ref": "#/$defs/tutar"},
+        "minimum_sepet_tutari": {"$ref": "#/$defs/tutar"},
+        "para_birimi": {"type": "string", "pattern": "^[A-Z]{3}$"},
+        "gecerlilik_baslangici": {"type": "string", "format": "date-time"},
+        "gecerlilik_bitisi": {"type": "string", "format": "date-time"},
+        "dmbgn_esleme": {"$ref": "#/$defs/esleme"},
+        "skor_bilgisi": {"$ref": "#/$defs/skor"}
+      }
+    },
+    "esleme": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kaynak_oturum_id", "kaynak_kullanici_id", "kaynak_kupon_id", "kaynak_kampanya_id"],
+      "properties": {
+        "kaynak_oturum_id": {"$ref": "#/$defs/kimlik"},
+        "kaynak_kullanici_id": {"$ref": "#/$defs/kimlik"},
+        "kaynak_kupon_id": {"$ref": "#/$defs/kimlik"},
+        "kaynak_kampanya_id": {"$ref": "#/$defs/kimlik"}
+      }
+    },
+    "skor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["skor", "tur", "skor_hedefi", "skor_kaynagi", "kosu_id", "skor_zamani"],
+      "properties": {
+        "skor": {"type": "number", "minimum": 0, "maximum": 1},
+        "tur": {"enum": ["hazir_dmbgn", "sabit_dmbgn", "temsili"]},
+        "skor_hedefi": {"const": "voucher_redeemed_if_collected"},
+        "skor_kaynagi": {"type": "string", "minLength": 1},
+        "kosu_id": {"$ref": "#/$defs/kimlik"},
+        "skor_zamani": {"type": "string", "format": "date-time"},
+        "kaynak_toplama_sirasi": {"type": "integer", "minimum": 0},
+        "veri_kesimi": {"type": "string", "format": "date-time"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"tur": {"const": "sabit_dmbgn"}}},
+          "then": {"required": ["veri_kesimi"]}
+        }
+      ]
+    }
+  }
+}

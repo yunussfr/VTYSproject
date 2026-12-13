@@ -10,9 +10,9 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 
 | ID | Görev | Hedef | Durum | Kanıt veya bağımlılık |
 | --- | --- | --- | --- | --- |
-| Y01 | Hazır skor kaynağını ve hedefini doğrula | 9–11 Aralık | **Hazır** | İlk iş. Ekipteki skor dosyası veya tahmin çıktısını bul. Kaynak yoksa demo kararını kaydet. |
-| Y02 | AutoKDD giriş ve skor sözleşmesini çıkar | 9–11 Aralık | Hazır | Anonim kullanıcı, ürün ve kombinasyon eşlemelerini tanımla. Skoru Y01 ve B01 ile doğrula. |
-| Y03 | Parti doğrulaması ve atomik aktarım | 14–16 Aralık | Bekliyor | Y02 ve O02 |
+| Y01 | Hazır skor kaynağını ve hedefini doğrula | 9–11 Aralık | **Tamamlandı · 13 Aralık** | Tam koşu, skor hedefi ve iki demo kupon eşleşmesi doğrulandı. [Skor kararı](y01-y02.md#y01--skor-kaynağı) |
+| Y02 | AutoKDD giriş ve skor sözleşmesini çıkar | 9–11 Aralık | **Tamamlandı · 13 Aralık** | v1 parti ve skor sözleşmesi, aday skor CSV’si ve örnek parti doğrulandı. [Veri sözleşmesi](y01-y02.md) |
+| Y03 | Parti doğrulaması ve atomik aktarım | 14–16 Aralık | Sırada | AutoKDD v1 partisini O02 şemasına bağla. Geçerli parti ve hatalı kopyasını kullan. |
 | Y04 | Koşu kayıtları, tekrar işleme ve CLI | 14–16 Aralık | Bekliyor | Y03 |
 | Y05 | Docker Compose ve temiz kurulum | 14–16 Aralık | Bekliyor | O02 ve uygulama giriş noktası |
 | Y06 | SQL kontrolleri ve sorgu günlükleri | 17–18 Aralık | Bekliyor | O02, Y04 ve B07 ile doğrula. |
@@ -50,9 +50,11 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 | 2026-12-10 | Y01 | Resmî DMBGN kaynaklarında indirilebilir tam ağırlık doğrulanamadı. Yayımlanmış örnek veri şeması gözlenen kullanım etiketini içeriyor. | [DMBGN karar kaydı](phases.md#dmbgn-ve-demo-için-skor-kararı). Ekipteki olası tahmin dosyasının izini sür. |
 | 2026-12-10 | Y01, Y02 | Resmî sonuç tablosunda 0,7885 AUC verilen tam DMBGN seçildi. Küçük örnekte graf ön eğitimi, tam DMBGN eğitimi ve skor eşlemesi yerelde doğrulandı. | [DMBGN Colab defteri](../notebooks/kupon_kullanim_skoru.ipynb). Tam veri üzerindeki ölçüm ve panelin aday eşlemesi bekleniyor. |
 | 2026-12-10 | Y02, B03, B05, B06, O01 | Ürün bazlı kupon paneli, ayrı ret ve yeni teklif işlemleri ile anonim kullanıcı alanları belgelendi. | [Panel kapsamı](phases.md#panel-kapsamı) · [Kullanıcı ve ürün alanları](phases.md#veri-setinden-kullanıcı-ve-ürün-kayıtları) |
+| 2026-12-13 | Y01–Y02 | `bebfb57bfab2da18` tam koşusunun 12.480 skoru sabit ağırlıklarla yerelde yeniden üretildi. En büyük skor farkı `0,00000012`. İki aday kaynak arşiviyle eşleştirildi ve şemaya uygun parti üretildi. | [Koşu ve sözleşme](y01-y02.md). Sıradaki adım, Y03’te partiyi PostgreSQL’e atomik aktarmak. |
 
 ## Demo ve teslim kanıtları
 
+- [x] İki demo kuponunun kaynak eşleşmesi doğrulandı. Aday skor CSV’si ve AutoKDD v1 örnek partisi yerelde üretildi.
 - [ ] Elle girilen geçerli parti ve üretilen geçerli parti aynı AutoKDD işleyicisinden geçti. Parti ve koşu kimlikleri kaydedildi.
 - [ ] Geçersiz parti için satır hatası gösterildi ve teklif tablolarına satır yazılmadığı SQL ile doğrulandı.
 - [ ] Aynı parti CLI ile tekrar işlendi. Koşu sonucu izlenebildi ve aktarılmış satırlar çoğalmadı.
