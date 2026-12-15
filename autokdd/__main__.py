@@ -1,18 +1,20 @@
 """Submit a demo batch file or replay its immutable stored input."""
 import argparse
+import logging
 import json
 import os
 from pathlib import Path
 import sys
 
 import psycopg
+from .queries import query, trace
 
 from .demo import BatchConflict, process
 
 
 def replay(dsn, pid):
     with psycopg.connect(dsn, connect_timeout=4) as conn:
-        row = conn.execute("SELECT girdi FROM demo.veri_partileri WHERE parti_id=%s", (pid,)).fetchone()
+        row = query(conn, "girdi_oku", "SELECT girdi FROM demo.veri_partileri WHERE parti_id=%s", (pid,)).fetchone()
     if not row or row[0] is None:
         raise ValueError("Girdi bulunamadı. Önce --dosya ile özgün JSON partisini kaydedin.")
     return row[0]
@@ -46,4 +48,6 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    with trace():
+        sys.exit(main())

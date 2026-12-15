@@ -125,3 +125,17 @@ python -m autokdd --parti b02-gecerli
 ```
 
 Başarıda çıkış kodu 0, reddedilen partide 1, dosya veya bağlantı hatasında 2 olur. Aynı kimlikle değişmiş içerik gönderilirse özgün girdi korunur ve başarısız deneme kaydedilir.
+
+## Y06 SQL ve sorgu günlükleri
+
+Proje kökünde çalışan Compose servisleriyle aşağıdaki komutları kullanın.
+
+```sh
+docker compose exec -T db psql -X -U vtys -v veri_alani=demo -v parti_id=b02-gecerli < sql/koşu_ozeti.sql
+docker compose exec -T db psql -X -U vtys -v veri_alani=demo -v parti_id=b02-gecerli -v urun_id=b02-urun < sql/teklif_gecmisi.sql
+docker compose logs --tail 20 app
+```
+
+İlk sorgu her denemenin durumunu, satır sayılarını ve varsa satır hatalarını verir. İkinci sorgu henüz gösterilmeyen adayları da listeler. Tek bir kabulü incelemek için ikinci komuta yönlendirmeden önce `-v teklif_id=TEKLIF_ID` ekleyin. Aynı kimlikleri `veri_alani=kaynak` ile sorguladığınızda demo kayıtları dönmez.
+
+SQL günlükleri sorgu adı, istek kimliği, milisaniye cinsinden süre, satır sayısı ve hata işareti içerir. CLI sonuç JSON’unu standart çıktıya, günlükleri standart hata akışına yazar.

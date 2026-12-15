@@ -15,7 +15,7 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 | Y03 | Parti doğrulaması ve atomik aktarım | 14–16 Aralık | **Tamamlandı · 15 Aralık** | [İşleyici](../autokdd/demo.py) ve [PostgreSQL testleri](../tests/test_y03.py) |
 | Y04 | Koşu kayıtları, tekrar işleme ve CLI | 14–16 Aralık | **Tamamlandı · 15 Aralık** | [CLI](../autokdd/__main__.py) ve [tekrar testi](../tests/test_y04.py) |
 | Y05 | Docker Compose ve temiz kurulum | 14–16 Aralık | **Tamamlandı · 15 Aralık** | [Compose](../compose.yaml) ve [migration](../sql/migrate.sql). Temiz CLI aktarımı 5 satır, tekrar 0. |
-| Y06 | SQL kontrolleri ve sorgu günlükleri | 17–18 Aralık | Bekliyor | O02, Y04 ve B07 ile doğrula. |
+| Y06 | SQL kontrolleri ve sorgu günlükleri | 17–18 Aralık | **Tamamlandı · 15 Aralık** | [Koşu özeti](../sql/koşu_ozeti.sql), [teklif geçmişi](../sql/teklif_gecmisi.sql) ve [günlük testi](../tests/test_y06.py) |
 | Y07 | Demo, AutoKDD ve SQL kanıtları | 21 Aralık | Bekliyor | O05 |
 
 ## Bekir Alataş
@@ -60,6 +60,7 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 | 2026-12-15 | B06 | Tohum 1 ile masaüstü ve mobil görünümde 300 → 250 TL değişimi, adaylar ve karar geçmişi doğrulandı. PostgreSQL testinde B kabulü 10 puan, A kabulü ödülsüz sonuçlandı. | [B06 testi](../tests/test_b06.py) |
 | 2026-12-15 | B07 | PostgreSQL 17 üzerinde 25 test geçti. Eşzamanlı ve art arda kabulde B için 1 atama ve 10 puanlık 1 ödül, A için 1 atama ve 0 ödül doğrulandı. Ödül hatası sonrası karar ve atama geri alındı. | [Senaryolar ve doğrulama](../README.md#b07-kabulün-doğrulanması) |
 | 2026-12-15 | O04 | PostgreSQL 17 üzerinde 30 test geçti. Ürün filtresi, skorsuz aday, eşitlik, ret, karşı teklif sınırı, çift kabul ve geri alma doğrulandı. | [Test komutu](../scripts/test_o04.sh) · [Kanıt sorgusu](../sql/o04_kanit.sql) |
+| 2026-12-15 | Y03–Y06 | PostgreSQL 17 ile 37 test geçti. Compose üzerinde b02-gecerli iki kez işlendi. İlk koşuda 5, ikincide 0 satır aktarıldı. Kaynak alanına demo verisi yazılmadı. | [Çalıştırma ve sorgular](../README.md) |
 
 ## Demo ve teslim kanıtları
 

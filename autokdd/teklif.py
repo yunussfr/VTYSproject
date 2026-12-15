@@ -6,6 +6,7 @@ from threading import Lock
 from uuid import uuid4
 
 import psycopg
+from .queries import query
 from psycopg.rows import dict_row
 
 from .elle import ROOT, validate
@@ -106,9 +107,9 @@ def accept(conn, previous):
     if previous["karar"] is not None:
         raise OfferError("Reddedilen teklif kabul edilemez.")
     # Serialize competing assignments for this customer, then recheck eligibility.
-    conn.execute("SELECT 1 FROM demo.kullanicilar WHERE musteri_id=%s FOR UPDATE",
+    query(conn, "musteri_kilitle", "SELECT 1 FROM demo.kullanicilar WHERE musteri_id=%s FOR UPDATE",
                  (previous["musteri_id"],))
-    campaign = conn.execute("""
+    campaign = query(conn, "kampanya_kilitle", """
         SELECT c.odul_puani
         FROM demo.kampanyalar c
         JOIN demo.kombinasyonlar k USING (kampanya_id)
@@ -117,10 +118,10 @@ def accept(conn, previous):
         FOR SHARE OF c, k, q
     """, (previous["kampanya_id"], previous["kupon_id"])).fetchone()
     scope = (previous["parti_id"], previous["musteri_id"], previous["urun_id"])
-    if not campaign or not any(r["skor_id"] == previous["skor_id"] for r in conn.execute(SQL, scope)):
+    if not campaign or not any(r["skor_id"] == previous["skor_id"] for r in query(conn, "uygunluk_kontrol", SQL, scope)):
         raise OfferError("Kupon artık atanabilir değil. Yeni bir teklif oluşturun.")
     points = campaign["odul_puani"]
-    counts = conn.execute(ACCEPT, {"teklif_id": previous["teklif_id"], "puan": points}).fetchone()
+    counts = query(conn, "kabul", ACCEPT, {"teklif_id": previous["teklif_id"], "puan": points}).fetchone()
     if counts["atama_sayisi"] != 1 or counts["odul_sayisi"] != int(points is not None):
         raise OfferError("Kabul işlemi tamamlanamadı.")
 
@@ -130,7 +131,7 @@ def stored(conn, action, request):
     if action == "ilk":
         scope = (request["parti_id"], request["musteri_id"], request["urun_id"])
     else:
-        previous = conn.execute("""
+        previous = query(conn, "teklif_kilitle", """
             SELECT t.*, r.parti_id, r.musteri_id, r.urun_id, r.kupon_id,
                    k.kombinasyon_id, k.kampanya_id,
                    k.indirim_tutari, k.minimum_sepet_tutari, c.para_birimi
@@ -147,7 +148,7 @@ def stored(conn, action, request):
             raise OfferError("Teklif bulunamadı veya akış kapandı.")
         if action == "yeni" and previous["sira"] != 1:
             raise OfferError("İkinci bir karşı teklif istenemez.")
-        conn.execute("""
+        query(conn, "ret", """
             UPDATE demo.teklifler SET karar='ret', karar_zamani=coalesce(karar_zamani, teklif_zamani),
                 yeni_teklif_istek_zamani=CASE WHEN %s THEN coalesce(karar_zamani, teklif_zamani) END
             WHERE teklif_id=%s
@@ -155,9 +156,9 @@ def stored(conn, action, request):
         if action == "ret":
             return None
         scope = (previous["parti_id"], previous["musteri_id"], previous["urun_id"])
-    offer = choose(conn.execute(SQL, scope).fetchall(), previous)
+    offer = choose(query(conn, "aday_sec", SQL, scope).fetchall(), previous)
     if offer:
-        conn.execute("""
+        query(conn, "teklif_ekle", """
             INSERT INTO demo.teklifler
                 (teklif_id, skor_id, onceki_teklif_id, sira, teklif_zamani, secim_gerekcesi)
             VALUES (%s,%s,%s,%s,%s,%s)
@@ -172,9 +173,9 @@ def serial(row):
 
 
 def analysis(conn, key):
-    history = conn.execute(HISTORY, (key,)).fetchall()
+    history = query(conn, "teklif_gecmisi", HISTORY, (key,)).fetchall()
     first = history[0]
-    candidates = conn.execute("""
+    candidates = query(conn, "aday_analizi", """
         SELECT r.kupon_id, k.indirim_tutari, k.minimum_sepet_tutari,
                s.skor, s.tur, s.skor_kaynagi, s.model_kosu_id, r.kosu_id
         FROM demo.parti_satirlari r

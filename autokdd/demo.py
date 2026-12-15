@@ -6,6 +6,7 @@ from hashlib import sha256
 from uuid import uuid4
 
 import psycopg
+from .queries import query
 from psycopg.types.json import Jsonb
 
 from .elle import validate
@@ -24,23 +25,23 @@ def register(conn, batch, result):
     result["satir_sayisi"] = len(rows) if isinstance(rows, list) else 0
     digest = sha256(json.dumps(batch, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     meta = batch.get("uretici", {})
-    conn.execute("""
+    query(conn, "parti_ekle", """
         INSERT INTO demo.veri_partileri
             (parti_id, sozlesme_surumu, kaynak, icerik_sha256, olusturma_zamani,
              teklif_kesimi, tohum, uretici_surumu, girdi)
         VALUES (%s,1,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (parti_id) DO NOTHING
     """, (pid, batch["kaynak"], digest, batch["olusturma_zamani"],
           batch.get("teklif_kesimi", batch["olusturma_zamani"]), meta.get("tohum"), meta.get("surum"), Jsonb(batch)))
-    stored = conn.execute("""
+    stored = query(conn, "parti_kilitle", """
         SELECT icerik_sha256 FROM demo.veri_partileri WHERE parti_id=%s FOR UPDATE
     """, (pid,)).fetchone()
     if stored[0] != digest:
         fail(result, {}, "parti_id", "parti_icerigi_degisti", "Parti kimliği farklı içerikle kayıtlı.")
         result.update(aktarilan=0, kaydedildi=False)
         raise BatchConflict(result)
-    conn.execute("UPDATE demo.veri_partileri SET girdi=%s WHERE parti_id=%s AND girdi IS NULL",
+    query(conn, "girdi_sakla", "UPDATE demo.veri_partileri SET girdi=%s WHERE parti_id=%s AND girdi IS NULL",
                  (Jsonb(batch), pid))
-    conn.execute("""
+    query(conn, "kosu_ac", """
         INSERT INTO demo.autokdd_kosulari (kosu_id, parti_id, durum, satir_sayisi)
         VALUES (%s,%s,'suruyor',%s)
     """, (run, pid, result["satir_sayisi"]))
@@ -51,13 +52,13 @@ def save(conn, batch, result):
     for row in batch["satirlar"]:
         source = row.get("dmbgn_esleme", {})
         customer = row["musteri_id"]
-        if not conn.execute("SELECT 1 FROM demo.kullanicilar WHERE musteri_id=%s", (customer,)).fetchone():
+        if not query(conn, "musteri_bul", "SELECT 1 FROM demo.kullanicilar WHERE musteri_id=%s", (customer,)).fetchone():
             if batch["kaynak"] == "dmbgn" or not re.fullmatch(r"[a-zA-Z0-9_-]+", customer):
                 fail(result, row, "musteri_id", "bilinmeyen_musteri", "Müşteri tanımlı değil.")
                 continue
-            conn.execute("INSERT INTO demo.kullanicilar (musteri_id) VALUES (%s) ON CONFLICT DO NOTHING",
+            query(conn, "musteri_ekle", "INSERT INTO demo.kullanicilar (musteri_id) VALUES (%s) ON CONFLICT DO NOTHING",
                          (customer,))
-        match = conn.execute("""
+        match = query(conn, "katalog_dogrula", """
             SELECT 1 FROM demo.urun_kombinasyonlari u
             JOIN demo.kombinasyonlar k USING (kombinasyon_id)
             JOIN demo.kampanyalar c USING (kampanya_id)
@@ -76,7 +77,7 @@ def save(conn, batch, result):
         if not match:
             fail(result, row, "kupon_id", "katalog_uyusmazligi", "Güncel katalog ile eşleşmeyen aday.")
             continue
-        added = conn.execute("""
+        added = query(conn, "satir_aktar", """
             INSERT INTO demo.parti_satirlari
                 (parti_id, satir_anahtari, kosu_id, musteri_id, urun_id, kombinasyon_id,
                  kupon_id, gecerlilik_baslangici, gecerlilik_bitisi, kaynak_oturum_id)
@@ -86,7 +87,7 @@ def save(conn, batch, result):
         """, dict(row, pid=pid, run=run, session=source.get("kaynak_oturum_id")))
         score = row.get("skor_bilgisi")
         if added.rowcount and score:
-            conn.execute("""
+            query(conn, "skor_aktar", """
                 INSERT INTO demo.skorlar
                     (skor_id, parti_id, satir_anahtari, skor, tur, skor_hedefi,
                      skor_kaynagi, model_kosu_id, skor_zamani, veri_kesimi, kaynak_toplama_sirasi)
@@ -94,10 +95,10 @@ def save(conn, batch, result):
                         %(skor_kaynagi)s,%(kosu_id)s,%(skor_zamani)s,%(cut)s,%(seq)s)
             """, dict(score, id=uuid4().hex, pid=pid, key=row["satir_anahtari"],
                      cut=score.get("veri_kesimi"), seq=score.get("kaynak_toplama_sirasi")))
-    count = conn.execute("""
+    count = query(conn, "aktarilan_say", """
         SELECT count(*) FROM demo.parti_satirlari WHERE parti_id=%s AND kosu_id=%s
     """, (pid, run)).fetchone()[0]
-    conn.execute("""
+    query(conn, "kosu_bitir", """
         UPDATE demo.autokdd_kosulari SET durum='basarili', bitis=clock_timestamp(), aktarilan=%s
         WHERE kosu_id=%s
     """, (count, run))
@@ -125,13 +126,13 @@ def process(batches, dsn=None):
         # The group rolled back. Record just the failed retry against the original batch.
         result = exc.result
         with psycopg.connect(dsn, connect_timeout=4) as conn:
-            conn.execute("""
+            query(conn, "cakisma_kosusu", """
                 INSERT INTO demo.autokdd_kosulari
                   (kosu_id,parti_id,durum,bitis,satir_sayisi,hata_ozeti)
                 VALUES (%(kosu_id)s,%(parti_id)s,'hatali',clock_timestamp(),
                         %(satir_sayisi)s,'parti_icerigi_degisti')
             """, result)
-            conn.execute("""
+            query(conn, "cakisma_hatasi", """
                 INSERT INTO demo.hatalar (kosu_id,alan,kod,mesaj)
                 VALUES (%s,'parti_id','parti_icerigi_degisti',%s)
             """, (result["kosu_id"], str(exc)))
@@ -156,7 +157,7 @@ def persist(conn, batches, results):
         except (KeyError, ValueError, TypeError, psycopg.DataError, psycopg.IntegrityError):
             if not result["hatalar"]:
                 fail(result, {}, "parti", "gecersiz_baslik", "Parti başlığı geçersiz.")
-            conn.execute("INSERT INTO demo.gecersiz_girdiler (kosu_id,girdi,hatalar) VALUES (%s,%s,%s)",
+            query(conn, "baslik_hatasi", "INSERT INTO demo.gecersiz_girdiler (kosu_id,girdi,hatalar) VALUES (%s,%s,%s)",
                          (result["kosu_id"], json.dumps(batch), Jsonb(result["hatalar"])))
     try:
         with conn.transaction():
@@ -175,11 +176,11 @@ def persist(conn, batches, results):
                 fail(result, {}, "parti", code, "Aktarım geri alındı.")
             result.update(kaydedildi=False, aktarilan=0)
             for error in result["hatalar"]:
-                conn.execute("""
+                query(conn, "satir_hatasi", """
                     INSERT INTO demo.hatalar (kosu_id,satir_anahtari,alan,kod,mesaj)
                     VALUES (%(kosu_id)s,%(satir_anahtari)s,%(alan)s,%(kod)s,%(mesaj)s)
                 """, dict(error, kosu_id=result["kosu_id"]))
-            conn.execute("""
+            query(conn, "kosu_reddet", """
                 UPDATE demo.autokdd_kosulari SET durum='hatali', bitis=clock_timestamp(), hata_ozeti=%s
                 WHERE kosu_id=%s
             """, (result["hatalar"][0]["kod"], result["kosu_id"]))

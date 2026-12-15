@@ -1,5 +1,8 @@
 import json
 import os
+import logging
+
+from autokdd.queries import trace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -41,6 +44,11 @@ class Handler(BaseHTTPRequestHandler):
         path = "index.html" if self.path == "/" else self.path[1:]
         self.reply((ROOT / path).read_bytes(), mime[self.path])
 
+    def log_request(self, code="-", size="-"):
+        # BaseHTTPRequestHandler would include the caller and the URL.
+        pass
+
+    @trace()
     def do_POST(self):
         if self.path not in ("/autokdd/dogrula", "/autokdd/uret", "/teklif"):
             return self.send_error(404)
@@ -72,6 +80,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     with ThreadingHTTPServer((os.getenv("VTYS_BIND", "127.0.0.1"), 8030), Handler) as server:
         print("http://127.0.0.1:8030", flush=True)
         server.serve_forever()
