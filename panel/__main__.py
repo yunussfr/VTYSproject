@@ -8,6 +8,7 @@ import psycopg
 from autokdd.demo import BatchConflict, process
 from autokdd.elle import CATALOG
 from autokdd.uretici import generate
+from autokdd.teklif import OfferError, handle
 
 DSN = os.environ.get("VTYS_DEMO_DSN")
 
@@ -41,7 +42,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply((ROOT / path).read_bytes(), mime[self.path])
 
     def do_POST(self):
-        if self.path not in ("/autokdd/dogrula", "/autokdd/uret"):
+        if self.path not in ("/autokdd/dogrula", "/autokdd/uret", "/teklif"):
             return self.send_error(404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -50,6 +51,8 @@ class Handler(BaseHTTPRequestHandler):
             batch = json.loads(self.rfile.read(size), parse_constant=reject_constant)
             if not isinstance(batch, dict):
                 raise ValueError
+            if self.path == "/teklif":
+                return self.reply(handle(batch, DSN))
             if self.path == "/autokdd/uret":
                 batches = generate(batch.get("tohum"))
                 results = process(batches, DSN)
@@ -57,6 +60,8 @@ class Handler(BaseHTTPRequestHandler):
             if batch.get("kaynak") != "elle" or "uretici" in batch:
                 return self.reply({"mesaj": "Bu adres yalnız elle giriş içindir."}, status=400)
             self.reply(process([batch], DSN)[0])
+        except OfferError as exc:
+            self.reply({"mesaj": str(exc)}, status=409)
         except BatchConflict:
             self.reply({"mesaj": "Parti kimliği farklı içerikle kayıtlı."}, status=409)
         except psycopg.Error:

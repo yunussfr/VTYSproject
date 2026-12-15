@@ -46,3 +46,12 @@ psql -X -d vtys -v veri_alani=demo -v parti_id=b04-v1-42-21 -f sql/b04_ozet.sql
 ```
 
 Test için yalnız 001, 002 ve 003 SQL dosyalarının uygulandığı **ayrı, temiz bir test veritabanı** kullanın. `VTYS_TEST_DSN='dbname=vtys_test' python -m unittest discover -s tests` test partileri ekler. Bu değişken verilmezse PostgreSQL testi atlanır.
+
+## B05 ilk teklif ve karşı teklif
+
+**Örnek üret** için tohum 1 girip **İlk teklifi göster** düğmesine basın. A kuponu 300 TL sepete 30 TL indirim sunar. **Reddet** tek başına yeni teklif oluşturmaz. **Başka Teklif İste** ile 250 TL sepete aynı indirimi veren B gösterilir. Bu düğmeyi doğrudan kullanmak da ilk teklifi reddeder. Her akışta en fazla bir karşı teklif vardır.
+
+- [Aday sorgusu](sql/b05_adaylar.sql) seçili demo partisini, müşteriyi ve ürünü esas alır. Başarılı aktarım, kampanya durumu, bütçe, kuponun atanabilirliği, önceki atamalar, geçerlilik ve skor zamanları PostgreSQL'de denetlenir. Skorsuz satırlar elenir.
+- [Sıralama](autokdd/teklif.py) yüksek skoru önceler. Ayrı maliyet alanı bulunmadığından eşit skorda indirim tutarı düşük olan kazanır. Son eşitlikler kombinasyon ve kupon kimliğine göre çözülür. Karşı teklifte aynı para biriminde en az bir koşul iyileşmeli ve diğer koşul kötüleşmemelidir.
+- Demo saati partinin teklif kesiminde sabittir. PostgreSQL modunda teklif ve ret kayıtları bu saati kullanır. Önizlemede sabit demo kataloğunun kuponları aktif, atanabilir ve bütçesi yeterli kabul edilir. Önizleme geçmişi bellekte en fazla 128 teklif tutar.
+- Skorsuz durumu denemek için elle girişte skorları boş bırakın. Alternatifsiz ret için **Demo ürünü** seçip 344 ve 319 kuponlarına sırasıyla 95 ve 80 girin. 319 daha yüksek sepet gerektirdiğinden elenir.

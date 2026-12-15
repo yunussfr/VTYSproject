@@ -110,7 +110,11 @@ $('form').onsubmit = async event => {
       } else messages.push(err.alan + ' · ' + err.mesaj);
     }
     show(messages.join('\n'),!ok);
-    if (ok) { verified = batch; $('save').hidden = false; }
+    if (ok) {
+      verified = batch;
+      $('save').hidden = false;
+      offerFlow($('result'), batch);
+    }
   } catch {
     if (current === revision) show('Doğrulama tamamlanamadı. Tarihleri ve sunucu bağlantısını kontrol edin.');
   } finally {
@@ -168,6 +172,7 @@ $('sample').onsubmit = async event => {
         button.textContent = index ? 'Partiyi indir ↓' : 'Geçmişi indir ↓';
         button.onclick = () => download(batch);
         preview.append(button);
+        if (index === 1) offerFlow(preview, batch);
       }
     }
   } catch (error) {
@@ -182,3 +187,67 @@ fetch('/durum').then(r => r.json()).then(data => {
     ? 'PostgreSQL · Doğrulanan partiler demo şemasına otomatik kaydedilir.'
     : 'Önizleme · Partileri doğrulayıp indirebilirsiniz. Veritabanına yazılmaz.';
 }).catch(() => { $('mode').textContent = 'Kayıt durumu alınamadı.'; });
+
+function offerFlow(parent, batch) {
+  const box = document.createElement('div');
+  box.className = 'offer';
+  parent.append(box);
+  const first = batch.satirlar[0];
+  let active;
+  const unit = first.para_birimi === 'TRY' ? 'TL' : first.para_birimi;
+  function line(text, tag='p') {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    box.append(el);
+  }
+  function button(label, action) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = label;
+    btn.dataset.action = action;
+    btn.onclick = () => send(action);
+    box.append(btn);
+  }
+  async function send(action) {
+    box.querySelectorAll('button').forEach(b => b.disabled = true);
+    const payload = action === 'ilk'
+      ? {islem:action, parti_id:batch.parti_id, parti:batch, musteri_id:first.musteri_id, urun_id:first.urun_id}
+      : {islem:action, teklif_id:active.teklif_id};
+    try {
+      const response = await fetch('/teklif', {method:'POST',
+        headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.mesaj);
+      box.replaceChildren();
+      if (data.durum === 'reddedildi') {
+        line(active.sira === 1 ? 'İlk teklif reddedildi.' : 'Karşı teklif reddedildi. Akış tamamlandı.');
+        if (active.sira === 1) button('Başka Teklif İste','yeni');
+        return;
+      }
+      if (data.durum === 'aday_yok') {
+        line(action === 'ilk' ? 'Bu ürün için uygun, skorlu kupon yok.' :
+          'Daha avantajlı bir kupon bulunamadı. Akış tamamlandı.');
+        return;
+      }
+      const t = data.teklif;
+      line((t.sira === 1 ? 'İlk teklif' : 'Karşı teklif') + ' · ' + t.kupon_id, 'h3');
+      line(Number(t.minimum_sepet_tutari) + ' ' + unit + ' sepete ' + Number(t.indirim_tutari) +
+        ' ' + unit + ' indirim', 'b');
+      if (active) {
+        const changes = [];
+        if (+t.minimum_sepet_tutari < +active.minimum_sepet_tutari) changes.push('Minimum sepet düştü');
+        if (+t.indirim_tutari > +active.indirim_tutari) changes.push('İndirim arttı');
+        line(changes.join(' · '));
+      }
+      const percent = Number(t.skor).toLocaleString('tr-TR',{style:'percent',maximumFractionDigits:2});
+      line((t.tur === 'temsili' ? 'Temsili skor ' : 'Model skoru ') + percent + ' · ' + t.secim_gerekcesi);
+      active = t;
+      button('Reddet','ret');
+      if (t.sira === 1) button('Başka Teklif İste','yeni');
+    } catch (err) {
+      line(err.message || 'Teklif isteği tamamlanamadı.');
+      box.querySelectorAll('button').forEach(b => b.disabled = false);
+    }
+  }
+  button('İlk teklifi göster','ilk');
+}

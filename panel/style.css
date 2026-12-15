@@ -41,3 +41,8 @@ strong,#count{background:#e3f1e8;color:#155842;padding:4px 10px;border-radius:7p
 #preview p{font-size:13px;margin:8px 0}
 #form h2+.settings{margin-top:0}
 @media(max-width:760px){.sample{flex-wrap:wrap;gap:10px}.sample label{margin:0;flex:1;min-width:95px}}
+.offer{margin:16px 0 0;padding:16px;background:#e9f4ed;border-radius:12px;white-space:normal}
+.offer h3,#preview .offer h3{margin:0 0 6px}
+.offer button{margin:5px 8px 5px 0}
+.offer button:not([data-action=ret]){background:#12604e;color:white}
+.offer button:not([data-action=ret]):hover{background:#103d34}
