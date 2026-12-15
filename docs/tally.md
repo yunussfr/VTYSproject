@@ -28,7 +28,7 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 | B04 | Tohumla örnek üretim ve demo şeması | 14–16 Aralık | **Tamamlandı · 15 Aralık** | [Üretici](../autokdd/uretici.py), [demo aktarımı](../autokdd/demo.py) ve [alan filtresi](../sql/b04_ozet.sql) |
 | B05 | Ürüne uygun ilk teklif ve yeni teklif isteği | 17–18 Aralık | **Tamamlandı · 15 Aralık** | [Aday sorgusu](../sql/b05_adaylar.sql), [teklif akışı](../autokdd/teklif.py) ve [testler](../tests/test_b05.py) |
 | B06 | Kupon kartı ve analiz görünümü | 17–18 Aralık | **Tamamlandı · 15 Aralık** | [Kart ve analiz](../panel/offer.js), [karar geçmişi](../sql/b06_gecmis.sql) ve [testler](../tests/test_b06.py) |
-| B07 | Atomik ve tekrara dayanıklı kabul | 17–18 Aralık | Bekliyor | O02, birlikte O04’te test et. |
+| B07 | Atomik ve tekrara dayanıklı kabul | 17–18 Aralık | **Tamamlandı · 15 Aralık** | [Kabul](../sql/b07_kabul.sql), [SQL kontrolü](../sql/b07_kontrol.sql) ve [eşzamanlılık testleri](../tests/test_b07.py) |
 | B08 | Demo, panel ve kupon kartı | 21 Aralık | Bekliyor | O05 |
 
 ## Ortak işler
@@ -58,6 +58,7 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 | 2026-12-15 | B04 | PostgreSQL 17 ile 13 test ve tarayıcı akışı geçti. 42 tohumu için güncel parti demo alanında üç, kaynakta sıfır satır döndürdü. | [B04 testleri](../tests/test_b04.py) |
 | 2026-12-15 | B05 | Tohum 1 ile A → ret → B tarayıcıda doğrulandı. Eşzamanlı iki istekte PostgreSQL yalnız bir karşı teklif kaydetti. | [Teklif testleri](../tests/test_b05.py) |
 | 2026-12-15 | B06 | Tohum 1 ile masaüstü ve mobil görünümde 300 → 250 TL değişimi, adaylar ve karar geçmişi doğrulandı. PostgreSQL testinde B kabulü 10 puan, A kabulü ödülsüz sonuçlandı. | [B06 testi](../tests/test_b06.py) |
+| 2026-12-15 | B07 | PostgreSQL 17 üzerinde 25 test geçti. Eşzamanlı ve art arda kabulde B için 1 atama ve 10 puanlık 1 ödül, A için 1 atama ve 0 ödül doğrulandı. Ödül hatası sonrası karar ve atama geri alındı. | [Senaryolar ve doğrulama](../README.md#b07-kabulün-doğrulanması) |
 
 ## Demo ve teslim kanıtları
 
@@ -67,5 +68,5 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 - [ ] Aynı parti CLI ile tekrar işlendi. Koşu sonucu izlenebildi ve aktarılmış satırlar çoğalmadı.
 - [x] Bir ürüne bağlı adaylar listelendi ve başka ürüne bağlı kuponlar elendi. SQL ve analiz ekranı ilk teklifin ürününü, partisini, koşusunu, skor kaynağını ve seçilme gerekçesini gösterdi.
 - [x] Ret kaydedildi. Yeni teklif isteği aynı ürün için en fazla bir karşı teklif gösterdi. Karttaki değişen koşul ve seçilme gerekçesi doğrulandı.
-- [ ] Çift kabulde tek kupon ataması ve kampanya tanımladıysa tek ödül oluştu.
+- [x] Çift kabulde tek kupon ataması ve kampanya tanımladıysa tek ödül oluştu.
 - [ ] İkinci ekip üyesi temiz Compose kurulumunda aynı tohum ve üretici sürümüyle partiyi yeniden üretti.

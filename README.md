@@ -65,3 +65,27 @@ Test için yalnız 001, 002 ve 003 SQL dosyalarının uygulandığı **ayrı, te
 3. Alternatif bulunmayan örnek için temiz bir senaryoda tohum **42** kullanın. İlk teklif zaten en düşük sepet koşuluna sahip olduğu için yeni teklif isteği akışı kapatır.
 
 Önizleme, kararları geçici olarak tutar ve ödülü örnek olarak gösterir. PostgreSQL bağlantısında kabul, atama ve varsa ödül aynı işlemde kaydedilir. [Karar sorgusu](sql/b06_gecmis.sql) ekranda açık olan teklif zinciriyle sınırlıdır. Paneldeki kabul gerçek kupon kullanımı olarak sayılmaz.
+
+## B07 kabulün doğrulanması
+
+PostgreSQL modunda aynı teklif kimliğiyle yinelenen kabul önceki sonucu döndürür. [Kabul sorgusu](sql/b07_kabul.sql) kararı, tek kupon atamasını ve kampanyada tanımlıysa puan hareketini birlikte yazar. Reddedilen teklifler kabul edilemez. Önizlemede aynı davranış bellekte taklit edilir.
+
+Kalıcı bir kabulden sonra **Teklif analizi ve karar geçmişi** bölümündeki teklif kimliğini kullanarak kayıtları sayın. Aşağıdaki komutta `TEKLIF_ID` yerine kimliği yazın.
+
+```sh
+psql -X -d vtys -v teklif_id=TEKLIF_ID -f sql/b07_kontrol.sql
+```
+
+| Senaryo | Karar | Atama | Ödül | Puan |
+| --- | --- | ---: | ---: | ---: |
+| B kuponu, eşzamanlı ve art arda kabul | kabul | 1 | 1 | 10 |
+| A kuponu, eşzamanlı ve art arda kabul | kabul | 1 | 0 | 0 |
+| Ödül yazımı sırasında hata | boş | 0 | 0 | 0 |
+
+[B07 testleri](tests/test_b07.py) iki bağımsız bağlantı kullanır. İlk işlem tamamlanmadan ikinci bağlantının beklediğini PostgreSQL üzerinden denetler. Hata testi yalnızca kendi işlemi içinde ödül yazımını engelleyen geçici bir kısıt ekler. Geri alma sonrasında aynı teklif tekrar kabul edilir.
+
+B04 bölümünde tarif edilen ayrı ve temiz test veritabanında, tabloların sahibiyle çalıştırın. Testler örnek kayıtlar ekler. `VTYS_TEST_DSN` verilmezse yalnız önizleme testi çalışır.
+
+```sh
+VTYS_TEST_DSN='dbname=vtys_test' python -m unittest discover -s tests -p test_b07.py -v
+```

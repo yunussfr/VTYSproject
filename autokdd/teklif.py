@@ -12,6 +12,7 @@ from .elle import ROOT, validate
 
 SQL = (ROOT / "sql/b05_adaylar.sql").read_text(encoding="utf-8")
 HISTORY = (ROOT / "sql/b06_gecmis.sql").read_text(encoding="utf-8")
+ACCEPT = (ROOT / "sql/b07_kabul.sql").read_text(encoding="utf-8")
 PREVIEWS = OrderedDict()
 LOCK = Lock()
 
@@ -69,6 +70,8 @@ def preview(action, request):
         history = []
     else:
         state = PREVIEWS.get(request["teklif_id"])
+        if state and action == "kabul" and state["offer"]["karar"] == "kabul":
+            return None
         if not state or state["closed"]:
             raise OfferError("Teklif kapanmış veya önizleme süresi dolmuş.")
         old, rows = state["offer"], state["rows"]
@@ -106,18 +109,20 @@ def accept(conn, previous):
     conn.execute("SELECT 1 FROM demo.kullanicilar WHERE musteri_id=%s FOR UPDATE",
                  (previous["musteri_id"],))
     campaign = conn.execute("""
-        SELECT odul_puani FROM demo.kampanyalar WHERE kampanya_id=%s FOR UPDATE
-    """, (previous["kampanya_id"],)).fetchone()
+        SELECT c.odul_puani
+        FROM demo.kampanyalar c
+        JOIN demo.kombinasyonlar k USING (kampanya_id)
+        JOIN demo.kuponlar q USING (kombinasyon_id)
+        WHERE c.kampanya_id=%s AND q.kupon_id=%s
+        FOR SHARE OF c, k, q
+    """, (previous["kampanya_id"], previous["kupon_id"])).fetchone()
     scope = (previous["parti_id"], previous["musteri_id"], previous["urun_id"])
-    if not any(r["skor_id"] == previous["skor_id"] for r in conn.execute(SQL, scope)):
+    if not campaign or not any(r["skor_id"] == previous["skor_id"] for r in conn.execute(SQL, scope)):
         raise OfferError("Kupon artık atanabilir değil. Yeni bir teklif oluşturun.")
-    key, when = previous["teklif_id"], previous["teklif_zamani"]
-    conn.execute("UPDATE demo.teklifler SET karar='kabul', karar_zamani=%s WHERE teklif_id=%s",
-                 (when, key))
-    conn.execute("INSERT INTO demo.atamalar (teklif_id, atama_zamani) VALUES (%s,%s)", (key, when))
-    if campaign["odul_puani"]:
-        conn.execute("INSERT INTO demo.oduller (teklif_id, puan, hareket_zamani) VALUES (%s,%s,%s)",
-                     (key, campaign["odul_puani"], when))
+    points = campaign["odul_puani"]
+    counts = conn.execute(ACCEPT, {"teklif_id": previous["teklif_id"], "puan": points}).fetchone()
+    if counts["atama_sayisi"] != 1 or counts["odul_sayisi"] != int(points is not None):
+        raise OfferError("Kabul işlemi tamamlanamadı.")
 
 
 def stored(conn, action, request):
@@ -126,7 +131,8 @@ def stored(conn, action, request):
         scope = (request["parti_id"], request["musteri_id"], request["urun_id"])
     else:
         previous = conn.execute("""
-            SELECT t.*, r.parti_id, r.musteri_id, r.urun_id, k.kombinasyon_id, k.kampanya_id,
+            SELECT t.*, r.parti_id, r.musteri_id, r.urun_id, r.kupon_id,
+                   k.kombinasyon_id, k.kampanya_id,
                    k.indirim_tutari, k.minimum_sepet_tutari, c.para_birimi
             FROM demo.teklifler t
             JOIN demo.skorlar s USING (skor_id)
