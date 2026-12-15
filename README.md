@@ -145,3 +145,7 @@ SQL günlükleri sorgu adı, istek kimliği, milisaniye cinsinden süre, satır 
 Çalışan Compose projesinde `python scripts/test_o03.py` komutu yerel demo kayıtları ekler. Elle gönderilen partiyi CLI ile tekrar işler, 31415 tohumu ile iki parti üretir ve hatalı ürün bağlantısını dener. SQL sonuçlarını kontrol eder. Her çalıştırmada yeni elle giriş kimlikleri kullanır. Aynı tohumla üretilen satırlar çoğalmaz.
 
 15 Aralık provasındaki üretici partileri `b04-v1-31415-18` ve `b04-v1-31415-21` için koşu kimlikleri sırasıyla `4ed98918c49c4ab2941a3fa90b475479` ve `a0b0e40e9c4f432cbf90c3f6e418260b` idi. Yeni bir kurulumda komutun yazdırdığı kimlikleri kullanın.
+
+## O05 uçtan uca prova
+
+`python scripts/demo_o05.py` çalışan Compose panelinde yeni bir anonim müşteriyle üç temsili adayı kaydeder. Her çalıştırma ayrı bir demo partisi ekler. A (%64) reddedilir, B (%59) iki kez kabul edilir ve C (%55) gösterilmez. Betik karar zincirini, skor kaynağını, tek atamayı ve tek 10 puanlık ödülü SQL ile doğrular. Sunumda çıktıda yazan parti ve teklif kimliklerini kullanın.

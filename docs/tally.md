@@ -39,7 +39,7 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 | O02 | PostgreSQL oturumu 2, şema ve örnek veri | 14–16 Aralık | **Tamamlandı · 15 Aralık** | [PostgreSQL 17 kurulumu ve testleri](../sql/README.md) |
 | O03 | PostgreSQL oturumu 3, aktarım ve sorgular | 17–18 Aralık | **Tamamlandı · 15 Aralık** | [Panel, CLI ve SQL testi](../scripts/test_o03.py). Elle 5 + 0, üretici 2 ve 3, hatalı 0 satır. |
 | O04 | PostgreSQL oturumu 4, teklif ve çift kabul testleri | 17–18 Aralık | **Tamamlandı · 15 Aralık** | [Ortak testler](o04.md) ve [SQL çıktısı](o04-sonuc.csv). 18 Aralık iş dağılımı değerlendirmesi ayrıca yapılacak. |
-| O05 | Uçtan uca demo provası | 21 Aralık öncesi | Bekliyor | O03 ve O04 |
+| O05 | Uçtan uca demo provası | 21 Aralık öncesi | **Tamamlandı · 15 Aralık** | [A → B provası](../scripts/demo_o05.py). Tarayıcıda ve panel API’sinde iki kez kabul sonrası tek atama ve 10 puan. |
 | O06 | Düzeltmeler, temiz kurulum tekrarı ve teslim | 22–23 Aralık | Bekliyor | Y07 ve B08 |
 
 ## Karar ve ilerleme günlüğü
@@ -62,6 +62,7 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 | 2026-12-15 | O04 | PostgreSQL 17 üzerinde 30 test geçti. Ürün filtresi, skorsuz aday, eşitlik, ret, karşı teklif sınırı, çift kabul ve geri alma doğrulandı. | [Test komutu](../scripts/test_o04.sh) · [Kanıt sorgusu](../sql/o04_kanit.sql) |
 | 2026-12-15 | Y03–Y06 | PostgreSQL 17 ile 37 test geçti. Compose üzerinde b02-gecerli iki kez işlendi. İlk koşuda 5, ikincide 0 satır aktarıldı. Kaynak alanına demo verisi yazılmadı. | [Çalıştırma ve sorgular](../README.md) |
 | 2026-12-15 | O03 | o03-4c54ba163a29 için ilk koşu `5e6212c70f394b969d8b144ddec48b73`, CLI tekrarı `753069a83c894cfeae95f905ac7f2381`. Hatalı panel koşusu `79d0f7ff0c9645829cc90af668409b7e` için SQL satır, skor ve teklif sayılarını sıfır gösterdi. | [Entegrasyon testi](../scripts/test_o03.py) |
+| 2026-12-15 | O05 | Tarayıcı partisi `elle-85b9f5b8-7f04-4e9f-9b09-8bf7e81dc4bd`, B teklifi `08b1df97f8b14ddebe523176f7811536`. Betik provası `o05-909c104d0398`, koşu `7f73334c7852451586fe284ca4c8bdd8`. | [SQL kontrolü](../sql/teklif_gecmisi.sql) |
 
 ## Demo ve teslim kanıtları
 
