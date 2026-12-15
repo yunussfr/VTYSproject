@@ -55,3 +55,13 @@ Test için yalnız 001, 002 ve 003 SQL dosyalarının uygulandığı **ayrı, te
 - [Sıralama](autokdd/teklif.py) yüksek skoru önceler. Ayrı maliyet alanı bulunmadığından eşit skorda indirim tutarı düşük olan kazanır. Son eşitlikler kombinasyon ve kupon kimliğine göre çözülür. Karşı teklifte aynı para biriminde en az bir koşul iyileşmeli ve diğer koşul kötüleşmemelidir.
 - Demo saati partinin teklif kesiminde sabittir. PostgreSQL modunda teklif ve ret kayıtları bu saati kullanır. Önizlemede sabit demo kataloğunun kuponları aktif, atanabilir ve bütçesi yeterli kabul edilir. Önizleme geçmişi bellekte en fazla 128 teklif tutar.
 - Skorsuz durumu denemek için elle girişte skorları boş bırakın. Alternatifsiz ret için **Demo ürünü** seçip 344 ve 319 kuponlarına sırasıyla 95 ve 80 girin. 319 daha yüksek sepet gerektirdiğinden elenir.
+
+## B06 kupon kartı ve karar geçmişi
+
+[Panelde](http://127.0.0.1:8030) tohum **1** ile örnek üretin ve **İlk teklifi göster** düğmesine basın. **Teklif analizi ve karar geçmişi** bölümünü açın. Ürünün üç adayını, skor kaynağını, model koşusunu ve partinin aktarım veya doğrulama koşusunu görebilirsiniz. Skorsuz adaylar da listelenir.
+
+1. A teklifini reddedin ve **Başka Teklif İste** düğmesine basın. B kartında indirim 30 TL kalır. Minimum sepet 300 TL’den 250 TL’ye iner.
+2. **Kabul Et** ile B’yi seçin. Karar geçmişinde A’nın reddi, yeni teklif isteği ve B’nin kabulü görünür. B kampanyası 10 puan verir. İlk teklifte A’yı kabul etmek ödülsüzdür.
+3. Alternatif bulunmayan örnek için temiz bir senaryoda tohum **42** kullanın. İlk teklif zaten en düşük sepet koşuluna sahip olduğu için yeni teklif isteği akışı kapatır.
+
+Önizleme, kararları geçici olarak tutar ve ödülü örnek olarak gösterir. PostgreSQL bağlantısında kabul, atama ve varsa ödül aynı işlemde kaydedilir. [Karar sorgusu](sql/b06_gecmis.sql) ekranda açık olan teklif zinciriyle sınırlıdır. Paneldeki kabul gerçek kupon kullanımı olarak sayılmaz.

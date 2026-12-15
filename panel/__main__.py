@@ -35,7 +35,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({"kayit": bool(DSN)})
         if self.path == "/katalog":
             return self.reply(list(CATALOG.values()))
-        mime = {"/": "text/html", "/app.js": "text/javascript", "/style.css": "text/css"}
+        mime = {"/": "text/html", "/app.js": "text/javascript", "/offer.js": "text/javascript", "/style.css": "text/css"}
         if self.path not in mime:
             return self.send_error(404)
         path = "index.html" if self.path == "/" else self.path[1:]

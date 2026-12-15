@@ -1,7 +1,7 @@
 -- Tek bir demo partisinin teklif kesimindeki müşteri ve ürün havuzu.
 SELECT r.parti_id, r.musteri_id, r.urun_id, r.kupon_id, r.kombinasyon_id,
        k.indirim_tutari, k.minimum_sepet_tutari, c.para_birimi,
-       r.gecerlilik_bitisi, s.skor_id, s.skor, s.tur, s.skor_kaynagi,
+       r.gecerlilik_baslangici, r.gecerlilik_bitisi, s.skor_id, s.skor, s.tur, s.skor_kaynagi,
        s.model_kosu_id, p.teklif_kesimi
 FROM demo.parti_satirlari r
 JOIN demo.veri_partileri p USING (parti_id)

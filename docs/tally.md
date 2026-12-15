@@ -27,7 +27,7 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 | B03 | Ürün ve kupon verisi girişi, parti hata görünümü | 14–16 Aralık | **Tamamlandı · 15 Aralık** | [Panel](../panel/index.html) ve [AutoKDD doğrulaması](../autokdd/elle.py). Kalıcı aktarım Y03 kapsamında. |
 | B04 | Tohumla örnek üretim ve demo şeması | 14–16 Aralık | **Tamamlandı · 15 Aralık** | [Üretici](../autokdd/uretici.py), [demo aktarımı](../autokdd/demo.py) ve [alan filtresi](../sql/b04_ozet.sql) |
 | B05 | Ürüne uygun ilk teklif ve yeni teklif isteği | 17–18 Aralık | **Tamamlandı · 15 Aralık** | [Aday sorgusu](../sql/b05_adaylar.sql), [teklif akışı](../autokdd/teklif.py) ve [testler](../tests/test_b05.py) |
-| B06 | Kupon kartı ve analiz görünümü | 17–18 Aralık | Bekliyor | B05, B07 ve Y06 ile doğrula. |
+| B06 | Kupon kartı ve analiz görünümü | 17–18 Aralık | **Tamamlandı · 15 Aralık** | [Kart ve analiz](../panel/offer.js), [karar geçmişi](../sql/b06_gecmis.sql) ve [testler](../tests/test_b06.py) |
 | B07 | Atomik ve tekrara dayanıklı kabul | 17–18 Aralık | Bekliyor | O02, birlikte O04’te test et. |
 | B08 | Demo, panel ve kupon kartı | 21 Aralık | Bekliyor | O05 |
 
@@ -57,6 +57,7 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 | 2026-12-15 | B03 | Elle giriş, hata gösterimi, JSON indirme ve mobil genişlik tarayıcıda doğrulandı. | [Sunucu testleri](../tests/test_b03.py) |
 | 2026-12-15 | B04 | PostgreSQL 17 ile 13 test ve tarayıcı akışı geçti. 42 tohumu için güncel parti demo alanında üç, kaynakta sıfır satır döndürdü. | [B04 testleri](../tests/test_b04.py) |
 | 2026-12-15 | B05 | Tohum 1 ile A → ret → B tarayıcıda doğrulandı. Eşzamanlı iki istekte PostgreSQL yalnız bir karşı teklif kaydetti. | [Teklif testleri](../tests/test_b05.py) |
+| 2026-12-15 | B06 | Tohum 1 ile masaüstü ve mobil görünümde 300 → 250 TL değişimi, adaylar ve karar geçmişi doğrulandı. PostgreSQL testinde B kabulü 10 puan, A kabulü ödülsüz sonuçlandı. | [B06 testi](../tests/test_b06.py) |
 
 ## Demo ve teslim kanıtları
 
@@ -64,7 +65,7 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 - [ ] Elle girilen geçerli parti ve üretilen geçerli parti aynı AutoKDD işleyicisinden geçti. Parti ve koşu kimlikleri kaydedildi.
 - [ ] Geçersiz parti için satır hatası gösterildi ve teklif tablolarına satır yazılmadığı SQL ile doğrulandı.
 - [ ] Aynı parti CLI ile tekrar işlendi. Koşu sonucu izlenebildi ve aktarılmış satırlar çoğalmadı.
-- [ ] Bir ürüne bağlı adaylar listelendi ve başka ürüne bağlı kuponlar elendi. SQL ve analiz ekranı ilk teklifin ürününü, partisini, koşusunu, skor kaynağını ve seçilme gerekçesini gösterdi.
-- [ ] Ret kaydedildi. Yeni teklif isteği aynı ürün için en fazla bir karşı teklif gösterdi. Karttaki değişen koşul ve seçilme gerekçesi doğrulandı.
+- [x] Bir ürüne bağlı adaylar listelendi ve başka ürüne bağlı kuponlar elendi. SQL ve analiz ekranı ilk teklifin ürününü, partisini, koşusunu, skor kaynağını ve seçilme gerekçesini gösterdi.
+- [x] Ret kaydedildi. Yeni teklif isteği aynı ürün için en fazla bir karşı teklif gösterdi. Karttaki değişen koşul ve seçilme gerekçesi doğrulandı.
 - [ ] Çift kabulde tek kupon ataması ve kampanya tanımladıysa tek ödül oluştu.
 - [ ] İkinci ekip üyesi temiz Compose kurulumunda aynı tohum ve üretici sürümüyle partiyi yeniden üretti.

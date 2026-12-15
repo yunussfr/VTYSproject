@@ -41,8 +41,31 @@ strong,#count{background:#e3f1e8;color:#155842;padding:4px 10px;border-radius:7p
 #preview p{font-size:13px;margin:8px 0}
 #form h2+.settings{margin-top:0}
 @media(max-width:760px){.sample{flex-wrap:wrap;gap:10px}.sample label{margin:0;flex:1;min-width:95px}}
-.offer{margin:16px 0 0;padding:16px;background:#e9f4ed;border-radius:12px;white-space:normal}
-.offer h3,#preview .offer h3{margin:0 0 6px}
-.offer button{margin:5px 8px 5px 0}
-.offer button:not([data-action=ret]){background:#12604e;color:white}
-.offer button:not([data-action=ret]):hover{background:#103d34}
+.offer{margin:20px 0 6px;white-space:normal;overflow-wrap:anywhere}
+.offer [data-action=ilk],.offer [data-action=kabul]{background:#12604e;color:white;border-color:#12604e}
+.offer [data-action=ilk]:hover,.offer [data-action=kabul]:hover{background:#103d34}
+.ticket{display:grid;grid-template-columns:1.45fr 1fr;background:#103d34;color:#fff;border-radius:16px;overflow:hidden}
+.terms,.why{padding:24px 28px;min-width:0}
+.ticket small{display:block;color:#c3ded2;letter-spacing:.05em}
+.ticket h3,#preview .ticket h3{margin:8px 0 0;font-size:19px}
+.discount{font-size:clamp(26px,4vw,40px);font-weight:760;color:#d0f287;letter-spacing:-.04em;margin-bottom:8px}
+.why{display:flex;flex-direction:column;justify-content:center;background:#174e43;border-left:2px dashed #7da59b}
+.why b{font-size:23px;margin:4px 0}
+.change{color:#d0f287;font-weight:650;margin-top:10px}
+.decisions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:16px 0}
+.decisions [data-action=ret]{color:#993f35}
+.analysis{border-top:1px solid #d6e2db;padding-top:12px;font-size:14px}
+.analysis summary{cursor:pointer;font-weight:650;color:#14634c;padding:5px 0}
+.analysis h4{font-size:16px;margin:18px 0 8px}
+.comparison{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
+.comparison>div{padding:14px;border:1px solid #dce4dc;border-radius:10px}
+.comparison .shown{border-color:#5b9582;background:#f4faf6}
+.comparison strong{display:inline-block;margin:10px 0 4px}
+.analysis small{display:block;color:#52645e;margin:4px 0}
+.event{border-left:3px solid #73a891;padding:3px 14px;margin:12px 0}
+@media(max-width:650px){
+  .ticket{grid-template-columns:1fr}
+  .terms,.why{padding:18px}
+  .why{border-left:0;border-top:2px dashed #7da59b}
+  .decisions button{flex:auto}
+}

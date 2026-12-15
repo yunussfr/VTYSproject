@@ -1,4 +1,4 @@
-"""B05: demo offer selection and one explicit counteroffer per chain."""
+"""Demo offer selection, decisions and analysis."""
 from collections import OrderedDict
 from datetime import datetime
 from decimal import Decimal
@@ -11,6 +11,7 @@ from psycopg.rows import dict_row
 from .elle import ROOT, validate
 
 SQL = (ROOT / "sql/b05_adaylar.sql").read_text(encoding="utf-8")
+HISTORY = (ROOT / "sql/b06_gecmis.sql").read_text(encoding="utf-8")
 PREVIEWS = OrderedDict()
 LOCK = Lock()
 
@@ -65,23 +66,58 @@ def preview(action, request):
     if action == "ilk":
         rows = list(preview_rows(request.get("parti"), request.get("musteri_id"), request.get("urun_id")))
         offer = choose(rows)
+        history = []
     else:
         state = PREVIEWS.get(request["teklif_id"])
         if not state or state["closed"]:
             raise OfferError("Teklif kapanmış veya önizleme süresi dolmuş.")
         old, rows = state["offer"], state["rows"]
+        history = state["history"]
+        if action == "kabul":
+            if old["karar"]:
+                raise OfferError("Reddedilen teklif kabul edilemez.")
+            old.update(karar="kabul", puan=10 if old["kampanya_id"] == "b02-puan" else None)
+            state["closed"] = True
+            return None
         if action == "ret":
+            old["karar"] = "ret"
             state["closed"] = old["sira"] == 2
             return None
         if old["sira"] != 1:
             raise OfferError("İkinci bir karşı teklif istenemez.")
+        old.update(karar="ret", yeni_istek=True)
         state["closed"] = True
         offer = choose(rows, old)
     if offer:
-        PREVIEWS[offer["teklif_id"]] = dict(offer=offer, rows=rows, closed=False)
+        offer.update(karar=None, yeni_istek=False, atandi=False, puan=None)
+        history.append(offer)
+        PREVIEWS[offer["teklif_id"]] = dict(offer=offer, rows=rows, closed=False, history=history)
         if len(PREVIEWS) > 128:
             PREVIEWS.popitem(last=False)
     return offer
+
+
+def accept(conn, previous):
+    if previous["karar"] == "kabul":
+        return
+    if previous["karar"] is not None:
+        raise OfferError("Reddedilen teklif kabul edilemez.")
+    # Serialize competing assignments for this customer, then recheck eligibility.
+    conn.execute("SELECT 1 FROM demo.kullanicilar WHERE musteri_id=%s FOR UPDATE",
+                 (previous["musteri_id"],))
+    campaign = conn.execute("""
+        SELECT odul_puani FROM demo.kampanyalar WHERE kampanya_id=%s FOR UPDATE
+    """, (previous["kampanya_id"],)).fetchone()
+    scope = (previous["parti_id"], previous["musteri_id"], previous["urun_id"])
+    if not any(r["skor_id"] == previous["skor_id"] for r in conn.execute(SQL, scope)):
+        raise OfferError("Kupon artık atanabilir değil. Yeni bir teklif oluşturun.")
+    key, when = previous["teklif_id"], previous["teklif_zamani"]
+    conn.execute("UPDATE demo.teklifler SET karar='kabul', karar_zamani=%s WHERE teklif_id=%s",
+                 (when, key))
+    conn.execute("INSERT INTO demo.atamalar (teklif_id, atama_zamani) VALUES (%s,%s)", (key, when))
+    if campaign["odul_puani"]:
+        conn.execute("INSERT INTO demo.oduller (teklif_id, puan, hareket_zamani) VALUES (%s,%s,%s)",
+                     (key, campaign["odul_puani"], when))
 
 
 def stored(conn, action, request):
@@ -90,7 +126,7 @@ def stored(conn, action, request):
         scope = (request["parti_id"], request["musteri_id"], request["urun_id"])
     else:
         previous = conn.execute("""
-            SELECT t.*, r.parti_id, r.musteri_id, r.urun_id, k.kombinasyon_id,
+            SELECT t.*, r.parti_id, r.musteri_id, r.urun_id, k.kombinasyon_id, k.kampanya_id,
                    k.indirim_tutari, k.minimum_sepet_tutari, c.para_birimi
             FROM demo.teklifler t
             JOIN demo.skorlar s USING (skor_id)
@@ -99,6 +135,8 @@ def stored(conn, action, request):
             JOIN demo.kampanyalar c USING (kampanya_id)
             WHERE t.teklif_id=%s FOR UPDATE OF t
         """, (request["teklif_id"],)).fetchone()
+        if action == "kabul" and previous:
+            return accept(conn, previous)
         if not previous or previous["karar"] == "kabul" or previous["yeni_teklif_istek_zamani"]:
             raise OfferError("Teklif bulunamadı veya akış kapandı.")
         if action == "yeni" and previous["sira"] != 1:
@@ -122,21 +160,48 @@ def stored(conn, action, request):
     return offer
 
 
+def serial(row):
+    return {key: str(value) if isinstance(value, (Decimal, datetime)) else value
+            for key, value in row.items() if key != "skor_bilgisi"}
+
+
+def analysis(conn, key):
+    history = conn.execute(HISTORY, (key,)).fetchall()
+    first = history[0]
+    candidates = conn.execute("""
+        SELECT r.kupon_id, k.indirim_tutari, k.minimum_sepet_tutari,
+               s.skor, s.tur, s.skor_kaynagi, s.model_kosu_id, r.kosu_id
+        FROM demo.parti_satirlari r
+        JOIN demo.kombinasyonlar k USING (kombinasyon_id)
+        LEFT JOIN demo.skorlar s USING (parti_id, satir_anahtari)
+        WHERE r.parti_id=%s AND r.musteri_id=%s AND r.urun_id=%s
+        ORDER BY r.satir_anahtari
+    """, (first["parti_id"], first["musteri_id"], first["urun_id"])).fetchall()
+    return dict(gecmis=list(map(serial, history)), adaylar=list(map(serial, candidates)))
+
+
 def handle(request, dsn=None):
     action = request.get("islem")
     fields = ("parti_id", "musteri_id", "urun_id") if action == "ilk" else ("teklif_id",)
-    if action not in ("ilk", "ret", "yeni") or any(
+    if action not in ("ilk", "ret", "yeni", "kabul") or any(
             not isinstance(request.get(k), str) or not request[k] for k in fields):
         raise OfferError("Geçersiz teklif isteği.")
+    details = {}
     if dsn:
         with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
             offer = stored(conn, action, request)
+            key = offer["teklif_id"] if offer else request.get("teklif_id")
+            if key:
+                details = analysis(conn, key)
     else:
         with LOCK:
             offer = preview(action, request)
-    if not offer:
-        return {"durum": "reddedildi" if action == "ret" else "aday_yok"}
-    return {"durum": "teklif", "teklif": {
-        key: str(value) if isinstance(value, (Decimal, datetime)) else value
-        for key, value in offer.items() if key != "skor_bilgisi"
-    }}
+            key = offer["teklif_id"] if offer else request.get("teklif_id")
+            if key:
+                details["gecmis"] = list(map(serial, PREVIEWS[key]["history"]))
+    result = dict(kalici=bool(dsn), **details)
+    if offer:
+        result.update(durum="teklif", teklif=serial(offer))
+    else:
+        result["durum"] = {"ret": "reddedildi", "kabul": "kabul_edildi"}.get(action, "aday_yok")
+    return result
