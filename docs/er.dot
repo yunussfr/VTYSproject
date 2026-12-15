@@ -1,0 +1,33 @@
+digraph VTYS {
+  graph [bgcolor="#f8fafc", pad=.3, nodesep=.35, ranksep=.62, fontname="DejaVu Sans", fontsize=19, fontcolor="#102e48", label="Kupon teklifi   /   PostgreSQL veri modeli", labelloc=t]
+  node [shape=box, style=filled, fontname="DejaVu Sans", fontsize=11, color="#527796", fillcolor="#deedfa", fontcolor="#102e48", margin="0.15,0.10"]
+  edge [color="#486683", fontname="DejaVu Sans", fontsize=10, fontcolor="#264562", arrowsize=.7, label=" 0..N"]
+  parti [label="VERİ PARTİSİ\nPK parti_id\lveri_alani, kaynak, sürüm\liçerik özeti, tohum, kesim\l"]
+  kosu [label="AUTOKDD KOŞUSU\nPK kosu_id • FK parti_id\lbaşlangıç, bitiş, durum\lsatır sayıları, hata özeti\l"]
+  hata [label="HATA\nPK hata_id • FK kosu_id\lsatır anahtarı?, alan\lkod, mesaj\l"]
+  satir [label="PARTİ SATIRI\nPK parti_id + satir_anahtari\lFK kosu_id, musteri_id\lFK urun_id + kombinasyon_id\lFK kupon_id + kombinasyon_id\lgeçerlilik aralığı, kaynak oturumu?\l"]
+  skor [label="SKOR\nPK skor_id • FK parti satırı\ldeğer, tür, hedef, kaynak\lmodel koşusu, zaman, kesim veya sıra\l"]
+  parti -> kosu -> hata
+  kosu -> satir
+  satir -> skor [label=" 0..1"]
+  node [fillcolor="#d6f3ec", color="#348578"]
+  kamp [label="KAMPANYA\nPK kampanya_id\lkaynak kodu, aktif, bütçe\lpara birimi, ödül koşulu\l"]
+  komb [label="KOMBİNASYON\nPK kombinasyon_id\lFK kampanya_id\lindirim, minimum sepet\l"]
+  kupon [label="KUPON\nPK kupon_id\lFK kombinasyon_id\lkaynak kupon, atanabilir\l"]
+  urun [label="ÜRÜN\nPK urun_id\lad, kategori\l"]
+  bag [label="ÜRÜN KOMBİNASYONU\nPK/FK urun_id\lPK/FK kombinasyon_id\l"]
+  kisi [label="KULLANICI\nPK musteri_id\lkaynak, anonim kullanıcı kodu\l"]
+  kamp -> komb -> kupon
+  komb -> bag
+  urun -> bag
+  {bag kupon kisi} -> satir
+  node [fillcolor="#ffebc6", color="#b67924"]
+  teklif [label="TEKLİF\nPK teklif_id • FK skor_id\lFK önceki teklif? • sıra, zaman\lkarar, karar zamanı, seçim gerekçesi\lyeni teklif istek zamanı?\l"]
+  atama [label="ATAMA\nPK/FK teklif_id\latama zamanı, gözlenen kullanım?\l"]
+  odul [label="ÖDÜL\nPK/FK teklif_id\lpuan, hareket zamanı\l"]
+  skor -> teklif
+  teklif -> teklif [label=" 0..1 sonraki"]
+  teklif -> atama -> odul [label=" 0..1"]
+  {rank=same; satir skor teklif}
+  {rank=same; atama odul}
+}
