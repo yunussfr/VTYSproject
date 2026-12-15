@@ -7,3 +7,6 @@ Windows’ta `durum-paneli.cmd` dosyasına çift tıkla. Komut dosyası yeni sko
 
 - [DMBGN skor kararı, AutoKDD veri sözleşmesi ve yerel komutlar](docs/y01-y02.md)
 - [Proje planı](docs/phases.md) ve [ilerleme takibi](docs/tally.md)
+
+- [B01 aday havuzu ve O01 ER diyagramı](docs/b01-er.md)
+- [O02 PostgreSQL kurulumu ve testleri](sql/README.md)

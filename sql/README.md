@@ -1,0 +1,19 @@
+# O02 PostgreSQL kurulumu
+
+Proje kökünde, boş bir geliştirme veritabanında ve UTF-8 istemciyle çalıştırın. İlk iki dosya tek seferliktir. Aynı şema veya örnek kayıtlar varsa işlem hata vererek geri alınır. Test dosyası kendi değişikliklerini geri alır.
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -d vtys -f sql/001_init.sql -f sql/002_demo.sql -f sql/test_o02.sql
+```
+
+Yerel veritabanına dokunmadan geçici PostgreSQL 17 üzerinde doğrulamak için proje kökünde çalıştırın.
+
+```sh
+docker run --rm --network none --user postgres -v "$PWD/sql:/work/sql:ro" -v "$PWD/examples/b01:/work/examples/b01:ro" -w /work postgres:17 sh sql/test.sh
+```
+
+[ER modeli](../docs/b01-er.md) her veri alanında ayrı kurulur. [Tablo tanımları](tables.sql) iki şema için ortaktır. Uygulama veri alanını yalnızca demo ve kaynak arasından seçmelidir. Kaynak şeması v1 sözleşmesi uyarınca temsili skoru, XTS birimini ve demo üreticilerini reddeder.
+
+[Demo yüklemesi](002_demo.sql) 4 kampanya, 87 kombinasyon, 183 kupon, 1 müşteri ve 1 ürün içerir. Kampanyalar örnek olarak aktif ve her biri 10.000 XTS bütçeli kabul edildi. Yalnızca 344 ve 319 atanabilir. İki kombinasyon demo ürününe bağlıdır. Kalıcı skor ve parti kayıtlarını Y03 aktaracak. Kampanya, tutarlar ve para birimi kombinasyon üzerinden okunur. Skorun model koşusu model_kosu_id alanına yazılır.
+
+[Test](test_o02.sql) şema ayrımını, katalog sayılarını, iki geçerli satırı ve sekiz ihlalin reddini denetler. Teklif sırasının iş kuralları, kabulün atomikliği ve eşzamanlı istek testleri B05, B07 ve O04 kapsamındadır.
