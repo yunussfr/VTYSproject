@@ -1,5 +1,6 @@
 """AutoKDD v1 validation for manual and generated demo batches, before persistence."""
 import json
+import math
 from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
@@ -21,13 +22,16 @@ CATALOG = {row["kupon_id"]: {k: row[k] for k in FIELDS}
            for row in read("examples/b02/gecerli.json")["satirlar"]}
 
 
+ARCHIVE = {r["kupon_id"]: r for r in read("examples/dmbgn_demo_parti.json")["satirlar"]}
+
+
 def validate(batch):
     errors = []
     result = dict(parti_id=batch.get("parti_id"), kaynak=batch.get("kaynak"),
                   kosu_id=uuid4().hex, durum="hatali", hatalar=errors)
 
     def error(row, field, code, message):
-        errors.append(dict(satir_anahtari=row.get("satir_anahtari") if isinstance(row, dict) else None,
+        errors.append(dict(satir_anahtari=row.get("satir_anahtari") if isinstance(row, dict) and isinstance(row.get("satir_anahtari"), str) else None,
                            alan=field, kod=code, mesaj=message))
 
     for issue in SCHEMA.iter_errors(batch):
@@ -37,8 +41,8 @@ def validate(batch):
         if issue.validator == "required":
             field = issue.message.split("'")[1]
         error(row, field, "sozlesme", "Alan v1 sözleşmesine uymuyor.")
-    if batch.get("veri_alani") != "demo" or batch.get("kaynak") not in ("elle", "uretici"):
-        error(None, "kaynak", "gecersiz_kaynak", "Yalnız elle girilen veya üretilen demo partileri kabul edilir.")
+    if batch.get("veri_alani") != "demo" or batch.get("kaynak") not in ("elle", "uretici", "dmbgn"):
+        error(None, "kaynak", "gecersiz_kaynak", "Yalnız v1 demo partileri kabul edilir.")
     if errors:
         return result
 
@@ -65,8 +69,18 @@ def validate(batch):
                 < datetime.fromisoformat(row["gecerlilik_bitisi"])):
             error(row, "gecerlilik_bitisi", "gecersiz_tarih_araligi", "Teklif zamanı aralığın dışında.")
         score = row.get("skor_bilgisi")
-        if score and (score["tur"] != "temsili" or datetime.fromisoformat(score["skor_zamani"]) > cutoff):
-            error(row, "skor_bilgisi", "gecersiz_skor", "Teklif anında bilinen temsili skor girin.")
+        if batch["kaynak"] == "dmbgn":
+            source = ARCHIVE.get(coupon)
+            if not source or any(row[k] != source[k] for k in ("musteri_id", "dmbgn_esleme")):
+                error(row, "dmbgn_esleme", "kaynak_uyusmazligi", "Arşiv oturumu veya müşteri eşleşmiyor.")
+        elif "dmbgn_esleme" in row:
+            error(row, "dmbgn_esleme", "gecersiz_kaynak", "Arşiv eşlemesi DMBGN partisine aittir.")
+        if score:
+            if (not math.isfinite(score["skor"]) or
+                    (batch["kaynak"] != "dmbgn" and score["tur"] != "temsili") or
+                    datetime.fromisoformat(score["skor_zamani"]) > cutoff or
+                    ("veri_kesimi" in score and datetime.fromisoformat(score["veri_kesimi"]) > cutoff)):
+                error(row, "skor_bilgisi", "gecersiz_skor", "Skor türü, değeri veya zaman aralığı geçersiz.")
     if not errors:
         result["durum"] = "dogrulandi"
     return result

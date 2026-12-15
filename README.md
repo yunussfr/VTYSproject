@@ -93,3 +93,9 @@ VTYS_TEST_DSN='dbname=vtys_test' python -m unittest discover -s tests -p test_b0
 ## O04 ortak entegrasyon testi
 
 Linux ve yerel Docker ile proje kökünde `sh scripts/test_o04.sh` çalıştırın. [Kurulum ve test sonuçları](docs/o04.md) · [SQL kanıtı](docs/o04-sonuc.csv)
+
+## Y03 parti aktarımı
+
+Mevcut O02 ve B02 kurulumuna bir kez `psql -X -d vtys -f sql/004_autokdd.sql` uygulayın. AutoKDD demo alanında elle giriş, üretici ve DMBGN v1 partilerini işler. Girdi, aktarım koşusu ve satır hataları saklanır. Geçersiz başlıklar `demo.gecersiz_girdiler` tablosuna gider. Geçersiz satır içeren bir grup hiçbir aday, skor veya yeni müşteri bırakmaz.
+
+[Arşiv örneği](examples/dmbgn_demo_parti.json) yalnız eşleşme içerir. Gerçek skorlu girdi için [Y01–Y02 dışa aktarımını](docs/y01-y02.md) kullanın. İşleyici arşiv eşleşmesini denetler, modeli yeniden çalıştırmaz. Skorsuz parti ve skorlu sürümü için farklı parti kimlikleri kullanın.

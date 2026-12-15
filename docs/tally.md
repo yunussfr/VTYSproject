@@ -12,7 +12,7 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 | --- | --- | --- | --- | --- |
 | Y01 | Hazır skor kaynağını ve hedefini doğrula | 9–11 Aralık | **Tamamlandı · 13 Aralık** | Tam koşu, skor hedefi ve iki demo kupon eşleşmesi doğrulandı. [Skor kararı](y01-y02.md#y01--skor-kaynağı) |
 | Y02 | AutoKDD giriş ve skor sözleşmesini çıkar | 9–11 Aralık | **Tamamlandı · 13 Aralık** | v1 parti ve skor sözleşmesi, aday skor CSV’si ve örnek parti doğrulandı. [Veri sözleşmesi](y01-y02.md) |
-| Y03 | Parti doğrulaması ve atomik aktarım | 14–16 Aralık | Sırada | AutoKDD v1 partisini O02 şemasına bağla. Geçerli parti ve hatalı kopyasını kullan. |
+| Y03 | Parti doğrulaması ve atomik aktarım | 14–16 Aralık | **Tamamlandı · 15 Aralık** | [İşleyici](../autokdd/demo.py) ve [PostgreSQL testleri](../tests/test_y03.py) |
 | Y04 | Koşu kayıtları, tekrar işleme ve CLI | 14–16 Aralık | Bekliyor | Y03 |
 | Y05 | Docker Compose ve temiz kurulum | 14–16 Aralık | Bekliyor | O02 ve uygulama giriş noktası |
 | Y06 | SQL kontrolleri ve sorgu günlükleri | 17–18 Aralık | Bekliyor | O02, Y04 ve B07 ile doğrula. |
