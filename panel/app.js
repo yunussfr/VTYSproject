@@ -76,13 +76,14 @@ $('generate').onclick = () => {
   $('customer').add(new Option(id,id,true,true));
   reset();
 };
-$('save').onclick = () => {
+function download(batch) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(verified,null,2)],{type:'application/json'}));
-  a.download = verified.parti_id + '.json';
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(batch,null,2)],{type:'application/json'}));
+  a.download = batch.parti_id + '.json';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href),1000);
 };
+$('save').onclick = () => download(verified);
 $('form').onsubmit = async event => {
   event.preventDefault();
   reset();
@@ -96,7 +97,7 @@ $('form').onsubmit = async event => {
     if (current !== revision) return;
     if (!response.ok) return show(data.mesaj);
     const ok = data.durum === 'dogrulandi';
-    const messages = [ok ? 'Doğrulandı · PostgreSQL’e aktarılmadı.' : 'Hatalı · ' + data.hatalar.length + ' hata',
+    const messages = [ok ? statusText(data) : 'Hatalı · ' + data.hatalar.length + ' hata',
       'Parti · ' + data.parti_id + '   /   Kaynak · ' + data.kaynak];
     for (const err of data.hatalar) {
       const card = cards().find((_,i) => 'aday-'+(i+1) === err.satir_anahtari);
@@ -122,3 +123,62 @@ fetch('/katalog').then(r => r.json()).then(data => {
   $('add').onclick = add;
   loadProduct();
 }).catch(() => show('Demo kataloğu alınamadı. Sayfayı yenileyin.'));
+
+function statusText(result) {
+  if (!result.kaydedildi) return 'Doğrulandı · PostgreSQL’e aktarılmadı.';
+  return result.aktarilan ? 'Demo şemasına kaydedildi.' : 'Daha önce kaydedildi · Satırlar tekrarlanmadı.';
+}
+const preview = $('preview');
+$('seed').oninput = () => { preview.hidden = true; };
+$('sample').onsubmit = async event => {
+  event.preventDefault();
+  $('run').disabled = $('seed').disabled = true;
+  preview.hidden = false;
+  preview.classList.remove('bad');
+  preview.textContent = 'Senaryo hazırlanıyor…';
+  try {
+    const response = await fetch('/autokdd/uret', {method:'POST',
+      headers:{'Content-Type':'application/json'}, body:JSON.stringify({tohum:Number($('seed').value)})});
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.mesaj);
+    const current = data.partiler[1];
+    const meta = current.uretici;
+    preview.textContent = current.satirlar[0].musteri_id + ' · Tohum ' + meta.tohum +
+      ' · ' + meta.surum + ' · Kaynak: üretici';
+    for (const index of [1,0]) {
+      const batch = data.partiler[index], result = data.sonuclar[index];
+      const title = document.createElement('h3');
+      title.textContent = index ? 'Kahve seti · 21 Aralık 2026' : 'Geçmiş · 18 Aralık 2026';
+      preview.append(title);
+      for (const row of batch.satirlar) {
+        const line = document.createElement('div');
+        const unit = row.para_birimi === 'TRY' ? 'TL' : row.para_birimi;
+        line.textContent = row.kupon_id + ' · ' + Number(row.minimum_sepet_tutari) + ' ' + unit +
+          ' sepete ' + Number(row.indirim_tutari) + ' ' + unit + ' indirim · Temsili skor %' +
+          Math.round(row.skor_bilgisi.skor * 100);
+        preview.append(line);
+      }
+      const info = document.createElement('p');
+      info.textContent = batch.parti_id + ' · ' + (result.hatalar.length ?
+        result.hatalar.map(e => e.satir_anahtari + ' · ' + e.mesaj).join(' / ') : statusText(result));
+      preview.append(info);
+      if (!result.hatalar.length) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = index ? 'Partiyi indir ↓' : 'Geçmişi indir ↓';
+        button.onclick = () => download(batch);
+        preview.append(button);
+      }
+    }
+  } catch (error) {
+    preview.classList.add('bad');
+    preview.textContent = error.message || 'Üretim tamamlanamadı.';
+  } finally {
+    $('run').disabled = $('seed').disabled = false;
+  }
+};
+fetch('/durum').then(r => r.json()).then(data => {
+  $('mode').textContent = data.kayit
+    ? 'PostgreSQL · Doğrulanan partiler demo şemasına otomatik kaydedilir.'
+    : 'Önizleme · Partileri doğrulayıp indirebilirsiniz. Veritabanına yazılmaz.';
+}).catch(() => { $('mode').textContent = 'Kayıt durumu alınamadı.'; });

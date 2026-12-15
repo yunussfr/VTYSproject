@@ -33,3 +33,11 @@ strong,#count{background:#e3f1e8;color:#155842;padding:4px 10px;border-radius:7p
 @media(max-width:1050px){.fields{grid-template-columns:repeat(4,1fr)}}
 @media(max-width:760px){.settings,.fields{grid-template-columns:repeat(2,minmax(0,1fr))}section{padding:14px}h2{font-size:17px}button{padding:0 9px}.primary{padding:0 12px}header div{font-size:16px}}
 @media(max-width:390px){.fields,.settings{grid-template-columns:1fr}}
+.sample{display:flex;align-items:end;gap:16px;background:#e5efe5;margin-top:24px}
+.sample h2{margin:0 0 4px}
+.sample label{margin-left:auto;width:150px}
+#preview{overflow-wrap:anywhere}
+#preview h3{margin:18px 0 6px}
+#preview p{font-size:13px;margin:8px 0}
+#form h2+.settings{margin-top:0}
+@media(max-width:760px){.sample{flex-wrap:wrap;gap:10px}.sample label{margin:0;flex:1;min-width:95px}}

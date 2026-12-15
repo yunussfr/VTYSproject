@@ -1,0 +1,58 @@
+import os
+import unittest
+
+import psycopg
+
+from autokdd.demo import BatchConflict, process
+from autokdd.elle import read
+from autokdd.uretici import generate
+
+DSN = os.environ.get("VTYS_TEST_DSN")
+
+
+class GeneratorTests(unittest.TestCase):
+    def test_reproducible(self):
+        self.assertEqual(generate(42), generate(42))
+        self.assertNotEqual(generate(42)[1]["satirlar"], generate(43)[1]["satirlar"])
+
+    def test_limits(self):
+        for value in (True, None, "1", -1, 1.2, 2147483648):
+            with self.assertRaises(ValueError):
+                generate(value)
+
+    def test_scenarios(self):
+        for seed in (0, 42, 2147483647):
+            history, current = generate(seed)
+            self.assertEqual(len({r["musteri_id"] for b in (history, current)
+                                  for r in b["satirlar"]}), 1)
+            self.assertEqual(len(history["satirlar"]), 2)
+            self.assertTrue(all(r["gecerlilik_bitisi"] < current["teklif_kesimi"]
+                                for r in history["satirlar"]))
+            self.assertEqual(len({r["minimum_sepet_tutari"] for r in current["satirlar"]}), 3)
+            self.assertEqual([r["durum"] for r in process([history, current])],
+                             ["dogrulandi", "dogrulandi"])
+
+    def test_reject_source_area(self):
+        batches = generate(42)
+        batches[0]["veri_alani"] = "kaynak"
+        self.assertEqual(process(batches)[0]["durum"], "hatali")
+
+
+@unittest.skipUnless(DSN, "VTYS_TEST_DSN ile boş test kataloğu gerekli")
+class DemoImportTests(unittest.TestCase):
+    def test_import(self):
+        batches = generate(42) + [read("examples/b02/gecerli.json")]
+        self.assertEqual([r["aktarilan"] for r in process(batches, DSN)], [2, 3, 5])
+        self.assertEqual([r["aktarilan"] for r in process(batches, DSN)], [0, 0, 0])
+        batches[1]["satirlar"][0]["skor_bilgisi"]["skor"] = 0
+        with self.assertRaises(BatchConflict):
+            process([generate(45)[0], batches[1]], DSN)
+        with psycopg.connect(DSN) as conn:
+            for area, count in (("demo", 10), ("kaynak", 0)):
+                for table in ("parti_satirlari", "skorlar"):
+                    self.assertEqual(conn.execute(f"SELECT count(*) FROM {area}.{table}").fetchone()[0], count)
+            self.assertEqual(conn.execute("""
+                SELECT count(*) FROM demo.veri_partileri
+                WHERE tohum=42 AND uretici_surumu='b04-v1'
+            """).fetchone()[0], 2)
+            self.assertEqual(conn.execute("SELECT count(*) FROM demo.autokdd_kosulari").fetchone()[0], 6)

@@ -1,4 +1,4 @@
-"""AutoKDD v1 validation for manual demo batches, before persistence."""
+"""AutoKDD v1 validation for manual and generated demo batches, before persistence."""
 import json
 from datetime import datetime
 from pathlib import Path
@@ -37,8 +37,8 @@ def validate(batch):
         if issue.validator == "required":
             field = issue.message.split("'")[1]
         error(row, field, "sozlesme", "Alan v1 sözleşmesine uymuyor.")
-    if batch.get("veri_alani") != "demo" or batch.get("kaynak") != "elle":
-        error(None, "kaynak", "gecersiz_kaynak", "Yalnız elle girilen demo partileri kabul edilir.")
+    if batch.get("veri_alani") != "demo" or batch.get("kaynak") not in ("elle", "uretici"):
+        error(None, "kaynak", "gecersiz_kaynak", "Yalnız elle girilen veya üretilen demo partileri kabul edilir.")
     if errors:
         return result
 

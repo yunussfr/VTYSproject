@@ -7,10 +7,20 @@
 <script defer src="/app.js"></script>
 <header><div><b><span>✳</span> Kupon Atölyesi</b><small>VTYS &nbsp; / &nbsp; Demo</small></div></header>
 <main>
-<p class="label">AUTOKDD &nbsp; / &nbsp; ELLE GİRİŞ</p>
+<p class="label">AUTOKDD &nbsp; / &nbsp; DEMO</p>
 <h1>Yeni kupon partisi</h1>
 <p>Bir ürün seçin ve müşteriye sunulabilecek kuponları doğrulayın.</p>
+<p class="note" id="mode"></p>
+<form id="sample">
+<section class="sample">
+<div><h2>Örnek senaryo</h2><p>Aynı tohumla aynı müşteriyi ve kuponları yeniden oluşturun.</p></div>
+<label>Tohum<input id="seed" type="number" min="0" max="2147483647" step="1" value="42" required></label>
+<button class="primary" id="run">Örnek üret →</button>
+</section>
+<section id="preview" role="status" hidden></section>
+</form>
 <form id="form">
+<h2>Elle giriş</h2>
 <section class="settings">
 <label>Anonim müşteri<select id="customer"><option>b02-musteri</option><option>demo-musteri-001</option></select></label>
 <button type="button" id="generate">+ Kod oluştur</button>

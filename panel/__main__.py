@@ -1,8 +1,15 @@
 import json
+import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from autokdd.elle import CATALOG, validate
+import psycopg
+
+from autokdd.demo import BatchConflict, process
+from autokdd.elle import CATALOG
+from autokdd.uretici import generate
+
+DSN = os.environ.get("VTYS_DEMO_DSN")
 
 ROOT = Path(__file__).parent
 
@@ -23,6 +30,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        if self.path == "/durum":
+            return self.reply({"kayit": bool(DSN)})
         if self.path == "/katalog":
             return self.reply(list(CATALOG.values()))
         mime = {"/": "text/html", "/app.js": "text/javascript", "/style.css": "text/css"}
@@ -32,7 +41,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply((ROOT / path).read_bytes(), mime[self.path])
 
     def do_POST(self):
-        if self.path != "/autokdd/dogrula":
+        if self.path not in ("/autokdd/dogrula", "/autokdd/uret"):
             return self.send_error(404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -41,7 +50,18 @@ class Handler(BaseHTTPRequestHandler):
             batch = json.loads(self.rfile.read(size), parse_constant=reject_constant)
             if not isinstance(batch, dict):
                 raise ValueError
-            self.reply(validate(batch))
+            if self.path == "/autokdd/uret":
+                batches = generate(batch.get("tohum"))
+                results = process(batches, DSN)
+                return self.reply({"partiler": batches, "sonuclar": results})
+            if batch.get("kaynak") != "elle" or "uretici" in batch:
+                return self.reply({"mesaj": "Bu adres yalnız elle giriş içindir."}, status=400)
+            self.reply(process([batch], DSN)[0])
+        except BatchConflict:
+            self.reply({"mesaj": "Parti kimliği farklı içerikle kayıtlı."}, status=409)
+        except psycopg.Error:
+            self.reply({"mesaj": "Demo kaydı tamamlanamadı. PostgreSQL bağlantısını ve kataloğu kontrol edin."},
+                       status=503)
         except (ValueError, RecursionError, OverflowError):
             self.reply({"mesaj": "Parti okunamadı. JSON içeriğini kontrol edin."}, status=400)
 
