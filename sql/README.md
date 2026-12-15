@@ -9,7 +9,7 @@ psql -X -v ON_ERROR_STOP=1 -d vtys -f sql/001_init.sql -f sql/002_demo.sql -f sq
 Yerel veritabanına dokunmadan geçici PostgreSQL 17 üzerinde doğrulamak için proje kökünde çalıştırın.
 
 ```sh
-docker run --rm --network none --user postgres -v "$PWD/sql:/work/sql:ro" -v "$PWD/examples/b01:/work/examples/b01:ro" -w /work postgres:17 sh sql/test.sh
+docker run --rm --network none --user postgres -v "$PWD/sql:/work/sql:ro" -v "$PWD/examples:/work/examples:ro" -w /work postgres:17 sh sql/test.sh
 ```
 
 [ER modeli](../docs/b01-er.md) her veri alanında ayrı kurulur. [Tablo tanımları](tables.sql) iki şema için ortaktır. Uygulama veri alanını yalnızca demo ve kaynak arasından seçmelidir. Kaynak şeması v1 sözleşmesi uyarınca temsili skoru, XTS birimini ve demo üreticilerini reddeder.

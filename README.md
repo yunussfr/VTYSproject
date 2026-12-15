@@ -10,3 +10,4 @@ Windows’ta `durum-paneli.cmd` dosyasına çift tıkla. Komut dosyası yeni sko
 
 - [B01 aday havuzu ve O01 ER diyagramı](docs/b01-er.md)
 - [O02 PostgreSQL kurulumu ve testleri](sql/README.md)
+- [B02 demo ve hata senaryoları](examples/b02/README.md)

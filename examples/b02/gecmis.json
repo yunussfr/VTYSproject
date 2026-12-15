@@ -1,0 +1,52 @@
+{
+  "sozlesme_surumu": 1,
+  "parti_id": "b02-gecmis",
+  "veri_alani": "demo",
+  "kaynak": "elle",
+  "olusturma_zamani": "2026-12-18T09:55:00+03:00",
+  "teklif_kesimi": "2026-12-18T10:00:00+03:00",
+  "satirlar": [
+    {
+      "satir_anahtari": "a",
+      "urun_id": "b02-urun",
+      "kampanya_id": "b02-standart",
+      "kombinasyon_id": "b02-a",
+      "kupon_id": "kupon-b02-a",
+      "indirim_tutari": "30.00",
+      "minimum_sepet_tutari": "300.00",
+      "para_birimi": "TRY",
+      "skor_bilgisi": {
+        "skor": 0.64,
+        "tur": "temsili",
+        "skor_hedefi": "voucher_redeemed_if_collected",
+        "skor_kaynagi": "B02",
+        "kosu_id": "b02-v1",
+        "skor_zamani": "2026-12-18T09:50:00+03:00"
+      },
+      "musteri_id": "b02-musteri",
+      "gecerlilik_baslangici": "2026-12-18T00:00:00+03:00",
+      "gecerlilik_bitisi": "2026-12-19T00:00:00+03:00"
+    },
+    {
+      "satir_anahtari": "b",
+      "urun_id": "b02-urun",
+      "kampanya_id": "b02-puan",
+      "kombinasyon_id": "b02-b",
+      "kupon_id": "kupon-b02-b",
+      "indirim_tutari": "30.00",
+      "minimum_sepet_tutari": "250.00",
+      "para_birimi": "TRY",
+      "skor_bilgisi": {
+        "skor": 0.59,
+        "tur": "temsili",
+        "skor_hedefi": "voucher_redeemed_if_collected",
+        "skor_kaynagi": "B02",
+        "kosu_id": "b02-v1",
+        "skor_zamani": "2026-12-18T09:50:00+03:00"
+      },
+      "musteri_id": "b02-musteri",
+      "gecerlilik_baslangici": "2026-12-18T00:00:00+03:00",
+      "gecerlilik_bitisi": "2026-12-19T00:00:00+03:00"
+    }
+  ]
+}
