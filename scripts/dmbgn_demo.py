@@ -34,7 +34,7 @@ def amount(value):
     return Decimal(value)
 
 
-def source_data(path, session_ids):
+def load_verified_log(path):
     with path.open("rb") as file:
         digest = hashlib.file_digest(file, "sha256").hexdigest()
     if digest != DATA_SHA256:
@@ -44,7 +44,11 @@ def source_data(path, session_ids):
     import pickle
 
     with ZipFile(path) as archive, archive.open("kdd_data.pkl") as file:
-        log = pickle.load(file)
+        return pickle.load(file)
+
+
+def source_data(path, session_ids):
+    log = load_verified_log(path)
     selected = log.loc[log["session_id"].isin(session_ids) & log["dtype"].eq("test")]
     selected = selected.set_index("session_id")
     if not selected.index.is_unique:
