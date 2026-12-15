@@ -11,3 +11,18 @@ Windows’ta `durum-paneli.cmd` dosyasına çift tıkla. Komut dosyası yeni sko
 - [B01 aday havuzu ve O01 ER diyagramı](docs/b01-er.md)
 - [O02 PostgreSQL kurulumu ve testleri](sql/README.md)
 - [B02 demo ve hata senaryoları](examples/b02/README.md)
+
+## Kupon giriş paneli (B03)
+
+Python 3.11 veya üstüyle proje kökünde çalıştırın.
+
+```sh
+python -m pip install -r panel/requirements.txt
+python -m panel
+```
+
+[Yerel paneli açın](http://127.0.0.1:8030). İlk iki adayın temsili skorlarına 64 ve 59 yazın. Üçüncü aday için **Aday ekle** düğmesini kullanın. Skor boş bırakılabilir. Teklif saati Türkiye saatiyle 10.00 olarak alınır. Formda seçilen son geçerli günün ertesi 00.00 değeri sözleşmedeki hariç bitiş zamanıdır.
+
+**Partiyi doğrula** düğmesi AutoKDD v1 JSON verisini yerel sunucunun `POST /autokdd/dogrula` adresine gönderir. Sunucu [B02 kataloğundaki](examples/b02/gecerli.json) beş ürün-kupon eşleşmesini, kampanya ve tutarları denetler. İlk indirimi 17 yaparak satır hatasını deneyebilirsiniz. Düzeltip doğruladıktan sonra partiyi JSON olarak indirebilirsiniz. Yeni müşteri kodu ve parti bellekte kalır. PostgreSQL'e kalıcı aktarım ve müşteri kaydı Y03 kapsamında bekliyor.
+
+Testler için `python -m unittest discover -s tests` çalıştırın.

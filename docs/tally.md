@@ -24,7 +24,7 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 | --- | --- | --- | --- | --- |
 | B01 | 87 demo kombinasyonunu ve atanabilir kuponları çıkar | 9–11 Aralık | **Tamamlandı · 15 Aralık** | [87 aday ve 183 kupon eşleşmesi](b01-er.md) |
 | B02 | Anonim demo ve hata senaryoları | 9–11 Aralık | **Tamamlandı · 15 Aralık** | [Senaryolar ve beklenen sonuçlar](../examples/b02/README.md) |
-| B03 | Ürün ve kupon verisi girişi, parti hata görünümü | 14–16 Aralık | Bekliyor | Y02 ve Y03 |
+| B03 | Ürün ve kupon verisi girişi, parti hata görünümü | 14–16 Aralık | **Tamamlandı · 15 Aralık** | [Panel](../panel/index.html) ve [AutoKDD doğrulaması](../autokdd/elle.py). Kalıcı aktarım Y03 kapsamında. |
 | B04 | Tohumla örnek üretim ve demo şeması | 14–16 Aralık | Bekliyor | B01, B02 ve Y03 |
 | B05 | Ürüne uygun ilk teklif ve yeni teklif isteği | 17–18 Aralık | Bekliyor | B01 ve Y02 |
 | B06 | Kupon kartı ve analiz görünümü | 17–18 Aralık | Bekliyor | B05, B07 ve Y06 ile doğrula. |
@@ -54,6 +54,7 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 | 2026-12-15 | B01, O01 | 60.686 kayıt kapsandı. İki demo eşleşmesi doğrulandı ve ER diyagramı çizildi. | [Adaylar ve veri modeli](b01-er.md) |
 | 2026-12-15 | O02 | Geçici PostgreSQL 17 üzerinde demo ve kaynak şemalarında 14’er tablo kuruldu. B01 yüklendi ve sekiz ihlal reddedildi. | [SQL testi](../sql/test_o02.sql) |
 | 2026-12-15 | B02 | Üç parti v1 şemasından geçti. PostgreSQL 17 ile dokuz satırın katalog eşleşmeleri, teklif sırası ve ödül koşulları sınandı. | [B02 testi](../sql/test_b02.sql) |
+| 2026-12-15 | B03 | Elle giriş, hata gösterimi, JSON indirme ve mobil genişlik tarayıcıda doğrulandı. | [Sunucu testleri](../tests/test_b03.py) |
 
 ## Demo ve teslim kanıtları
 

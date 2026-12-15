@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kupon Atölyesi · VTYS</title>
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
+<header><div><b><span>✳</span> Kupon Atölyesi</b><small>VTYS &nbsp; / &nbsp; Demo</small></div></header>
+<main>
+<p class="label">AUTOKDD &nbsp; / &nbsp; ELLE GİRİŞ</p>
+<h1>Yeni kupon partisi</h1>
+<p>Bir ürün seçin ve müşteriye sunulabilecek kuponları doğrulayın.</p>
+<form id="form">
+<section class="settings">
+<label>Anonim müşteri<select id="customer"><option>b02-musteri</option><option>demo-musteri-001</option></select></label>
+<button type="button" id="generate">+ Kod oluştur</button>
+<label>Ürün<select id="product"><option value="b02-urun">Kahve seti · TL</option><option value="demo-urun-001">Demo ürünü · XTS</option></select></label>
+<label>Teklif günü<input id="day" type="date" value="2026-12-21" required></label>
+</section>
+<div class="line"><h2>Kupon adayları <small id="count"></small></h2><button id="add" type="button">+ Aday ekle</button></div>
+<div id="rows"></div>
+<p class="note">Tarihler Türkiye saatine göre değerlendirilir. Bitiş günü dahildir. Temsili skor isteğe bağlıdır.</p>
+<div class="line"><button class="primary" disabled id="submit">Partiyi doğrula →</button><button id="save" type="button" hidden>JSON indir ↓</button></div>
+<section id="result" role="status" hidden></section>
+</form>
+</main>
+<template id="candidate">
+<section class="candidate">
+<div class="line"><strong></strong><button type="button" class="remove">Kaldır</button></div>
+<div class="fields">
+<label>Kupon<select name="kupon_id"></select></label>
+<label>Kampanya kodu<input name="kampanya_id" required pattern="\S+"></label>
+<label>İndirim<input type="number" name="indirim_tutari" min="0" step=".01" required></label>
+<label>Minimum sepet<input type="number" name="minimum_sepet_tutari" min="0" step=".01" required></label>
+<label>Başlangıç<input type="date" name="start" required></label>
+<label>Bitiş<input type="date" name="end" required></label>
+<label>Temsili skor (%)<input name="score" type="number" min="0" max="100" step="any" placeholder="Skorsuz"></label>
+</div>
+<div class="errors"></div>
+</section>
+</template>
+</html>
