@@ -1,6 +1,8 @@
 # VTYSproject
 vtys ( data manager system) Our project for the course, in which we use AutoKDD and PostgreSQL
 
+[21 Aralık sunum rehberi ve SQL kanıtları](docs/y07.md) · [Görev durumu](docs/tally.md)
+
 ## Docker Compose ile başlatma
 
 Proje kökünden çalıştırın. Docker Compose v2 veya üstü gerekir.

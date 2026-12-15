@@ -16,7 +16,7 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 | Y04 | Koşu kayıtları, tekrar işleme ve CLI | 14–16 Aralık | **Tamamlandı · 15 Aralık** | [CLI](../autokdd/__main__.py) ve [tekrar testi](../tests/test_y04.py) |
 | Y05 | Docker Compose ve temiz kurulum | 14–16 Aralık | **Tamamlandı · 15 Aralık** | [Compose](../compose.yaml) ve [migration](../sql/migrate.sql). Temiz CLI aktarımı 5 satır, tekrar 0. |
 | Y06 | SQL kontrolleri ve sorgu günlükleri | 17–18 Aralık | **Tamamlandı · 15 Aralık** | [Koşu özeti](../sql/koşu_ozeti.sql), [teklif geçmişi](../sql/teklif_gecmisi.sql) ve [günlük testi](../tests/test_y06.py) |
-| Y07 | Demo, AutoKDD ve SQL kanıtları | 21 Aralık | Bekliyor | O05 |
+| Y07 | Demo, AutoKDD ve SQL kanıtları | 21 Aralık | Hazır | [Sunum rehberi ve CLI yedeği](y07.md) doğrulandı. Canlı sunum bekliyor. |
 
 ## Bekir Alataş
 
@@ -29,7 +29,7 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 | B05 | Ürüne uygun ilk teklif ve yeni teklif isteği | 17–18 Aralık | **Tamamlandı · 15 Aralık** | [Aday sorgusu](../sql/b05_adaylar.sql), [teklif akışı](../autokdd/teklif.py) ve [testler](../tests/test_b05.py) |
 | B06 | Kupon kartı ve analiz görünümü | 17–18 Aralık | **Tamamlandı · 15 Aralık** | [Kart ve analiz](../panel/offer.js), [karar geçmişi](../sql/b06_gecmis.sql) ve [testler](../tests/test_b06.py) |
 | B07 | Atomik ve tekrara dayanıklı kabul | 17–18 Aralık | **Tamamlandı · 15 Aralık** | [Kabul](../sql/b07_kabul.sql), [SQL kontrolü](../sql/b07_kontrol.sql) ve [eşzamanlılık testleri](../tests/test_b07.py) |
-| B08 | Demo, panel ve kupon kartı | 21 Aralık | Bekliyor | O05 |
+| B08 | Demo, panel ve kupon kartı | 21 Aralık | Hazır | O05 provası tamamlandı. Canlı sunum bekliyor. |
 
 ## Ortak işler
 
