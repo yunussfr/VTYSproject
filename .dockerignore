@@ -1,0 +1,12 @@
+*
+!panel/
+!panel/**
+!autokdd/
+!autokdd/**
+!sql/
+!sql/**
+!contracts/
+!contracts/**
+!examples/
+!examples/**
+**/__pycache__/

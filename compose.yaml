@@ -1,0 +1,53 @@
+x-postgres: &postgres postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+x-client: &client
+  PGHOST: db
+  PGDATABASE: vtys
+  PGUSER: vtys
+  PGPASSWORD: ${POSTGRES_PASSWORD:-local-demo-only}
+
+services:
+  db:
+    image: *postgres
+    environment:
+      POSTGRES_USER: vtys
+      POSTGRES_DB: vtys
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-demo-only}
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "vtys", "-d", "vtys"]
+      interval: 2s
+      retries: 30
+      timeout: 3s
+
+  migrate:
+    image: *postgres
+    depends_on:
+      db:
+        condition: service_healthy
+    working_dir: /work
+    volumes:
+      - ./sql:/work/sql:ro
+      - ./examples:/work/examples:ro
+    environment: *client
+    command: ["psql", "-X", "-f", "sql/migrate.sql"]
+
+  app:
+    build: .
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *client
+      VTYS_DEMO_DSN: dbname=vtys
+      VTYS_BIND: 0.0.0.0
+    ports:
+      - "127.0.0.1:${VTYS_PORT:-8030}:8030"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8030/durum', timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  data:

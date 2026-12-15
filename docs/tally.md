@@ -14,7 +14,7 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 | Y02 | AutoKDD giriş ve skor sözleşmesini çıkar | 9–11 Aralık | **Tamamlandı · 13 Aralık** | v1 parti ve skor sözleşmesi, aday skor CSV’si ve örnek parti doğrulandı. [Veri sözleşmesi](y01-y02.md) |
 | Y03 | Parti doğrulaması ve atomik aktarım | 14–16 Aralık | **Tamamlandı · 15 Aralık** | [İşleyici](../autokdd/demo.py) ve [PostgreSQL testleri](../tests/test_y03.py) |
 | Y04 | Koşu kayıtları, tekrar işleme ve CLI | 14–16 Aralık | **Tamamlandı · 15 Aralık** | [CLI](../autokdd/__main__.py) ve [tekrar testi](../tests/test_y04.py) |
-| Y05 | Docker Compose ve temiz kurulum | 14–16 Aralık | Bekliyor | O02 ve uygulama giriş noktası |
+| Y05 | Docker Compose ve temiz kurulum | 14–16 Aralık | **Tamamlandı · 15 Aralık** | [Compose](../compose.yaml) ve [migration](../sql/migrate.sql). Temiz CLI aktarımı 5 satır, tekrar 0. |
 | Y06 | SQL kontrolleri ve sorgu günlükleri | 17–18 Aralık | Bekliyor | O02, Y04 ve B07 ile doğrula. |
 | Y07 | Demo, AutoKDD ve SQL kanıtları | 21 Aralık | Bekliyor | O05 |
 

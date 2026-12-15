@@ -1,0 +1,16 @@
+\set ON_ERROR_STOP on
+SELECT pg_advisory_lock(8042026);
+SELECT to_regclass('demo.veri_partileri') IS NULL AS schema_missing \gset
+\if :schema_missing
+  \ir 001_init.sql
+\endif
+SELECT NOT EXISTS (SELECT FROM demo.urunler WHERE urun_id='demo-urun-001') AS demo_missing \gset
+\if :demo_missing
+  \ir 002_demo.sql
+\endif
+SELECT NOT EXISTS (SELECT FROM demo.urunler WHERE urun_id='b02-urun') AS b02_missing \gset
+\if :b02_missing
+  \ir 003_b02.sql
+\endif
+\ir 004_autokdd.sql
+SELECT pg_advisory_unlock(8042026);

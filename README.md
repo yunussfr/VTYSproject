@@ -1,6 +1,21 @@
 # VTYSproject
 vtys ( data manager system) Our project for the course, in which we use AutoKDD and PostgreSQL
 
+## Docker Compose ile başlatma
+
+Proje kökünden çalıştırın. Docker Compose v2 veya üstü gerekir.
+
+```sh
+docker compose up -d --build
+docker compose ps -a
+docker compose exec app python -m autokdd --dosya examples/b02/gecerli.json
+docker compose exec app python -m autokdd --parti b02-gecerli
+```
+
+[Kupon paneli](http://127.0.0.1:8030) yalnızca yerel makineden açılır. PostgreSQL 17 hazır olunca `migrate` şemayı ve örnek kataloğu kurar. `Exited (0)` başarılı kurulum anlamına gelir. Uygulama bundan sonra başlar. İlk CLI çağrısı beş satır ekler. Tekrar denemeleri yeni koşu açar ve sıfır satır ekler.
+
+İlk çalıştırmadan önce isterseniz `.env.example` dosyasını `.env` olarak kopyalayıp portu ve yerel parolayı değiştirin. Varsayılan parola yalnız yerel ders demosu içindir. Veritabanı portu ana makineye açılmaz. `docker compose down` servisleri durdurur ve proje verisini yerel volume içinde korur. Aynı portta ayrıca Python panelini başlatmayın.
+
 ## Yerel proje ekranı
 
 Windows’ta `durum-paneli.cmd` dosyasına çift tıkla. Komut dosyası yeni skorları ve `docs/tally.md` değişikliklerini okuyup `durum.html` dosyasını günceller ve tarayıcıda açar. Terminalden yalnızca HTML’yi yenilemek için `uv --no-cache run --offline --python 3.14 python -B scripts/durum_paneli.py` komutunu kullan. Ekran ek Python paketi veya web sunucusu gerektirmez.

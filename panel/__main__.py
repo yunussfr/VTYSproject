@@ -72,6 +72,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    with ThreadingHTTPServer(("127.0.0.1", 8030), Handler) as server:
+    with ThreadingHTTPServer((os.getenv("VTYS_BIND", "127.0.0.1"), 8030), Handler) as server:
         print("http://127.0.0.1:8030", flush=True)
         server.serve_forever()
