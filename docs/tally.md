@@ -13,7 +13,7 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 | Y01 | Hazır skor kaynağını ve hedefini doğrula | 9–11 Aralık | **Tamamlandı · 13 Aralık** | Tam koşu, skor hedefi ve iki demo kupon eşleşmesi doğrulandı. [Skor kararı](y01-y02.md#y01--skor-kaynağı) |
 | Y02 | AutoKDD giriş ve skor sözleşmesini çıkar | 9–11 Aralık | **Tamamlandı · 13 Aralık** | v1 parti ve skor sözleşmesi, aday skor CSV’si ve örnek parti doğrulandı. [Veri sözleşmesi](y01-y02.md) |
 | Y03 | Parti doğrulaması ve atomik aktarım | 14–16 Aralık | **Tamamlandı · 15 Aralık** | [İşleyici](../autokdd/demo.py) ve [PostgreSQL testleri](../tests/test_y03.py) |
-| Y04 | Koşu kayıtları, tekrar işleme ve CLI | 14–16 Aralık | Bekliyor | Y03 |
+| Y04 | Koşu kayıtları, tekrar işleme ve CLI | 14–16 Aralık | **Tamamlandı · 15 Aralık** | [CLI](../autokdd/__main__.py) ve [tekrar testi](../tests/test_y04.py) |
 | Y05 | Docker Compose ve temiz kurulum | 14–16 Aralık | Bekliyor | O02 ve uygulama giriş noktası |
 | Y06 | SQL kontrolleri ve sorgu günlükleri | 17–18 Aralık | Bekliyor | O02, Y04 ve B07 ile doğrula. |
 | Y07 | Demo, AutoKDD ve SQL kanıtları | 21 Aralık | Bekliyor | O05 |
@@ -66,7 +66,7 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 - [x] İki demo kuponunun kaynak eşleşmesi doğrulandı. Aday skor CSV’si ve AutoKDD v1 örnek partisi yerelde üretildi.
 - [ ] Elle girilen geçerli parti ve üretilen geçerli parti aynı AutoKDD işleyicisinden geçti. Parti ve koşu kimlikleri kaydedildi.
 - [ ] Geçersiz parti için satır hatası gösterildi ve teklif tablolarına satır yazılmadığı SQL ile doğrulandı.
-- [ ] Aynı parti CLI ile tekrar işlendi. Koşu sonucu izlenebildi ve aktarılmış satırlar çoğalmadı.
+- [x] Aynı parti CLI ile tekrar işlendi. Koşu sonucu izlenebildi ve aktarılmış satırlar çoğalmadı.
 - [x] Bir ürüne bağlı adaylar listelendi ve başka ürüne bağlı kuponlar elendi. SQL ve analiz ekranı ilk teklifin ürününü, partisini, koşusunu, skor kaynağını ve seçilme gerekçesini gösterdi.
 - [x] Ret kaydedildi. Yeni teklif isteği aynı ürün için en fazla bir karşı teklif gösterdi. Karttaki değişen koşul ve seçilme gerekçesi doğrulandı.
 - [x] Çift kabulde tek kupon ataması ve kampanya tanımladıysa tek ödül oluştu.

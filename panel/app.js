@@ -98,7 +98,7 @@ $('form').onsubmit = async event => {
     if (!response.ok) return show(data.mesaj);
     const ok = data.durum === 'dogrulandi';
     const messages = [ok ? statusText(data) : 'Hatalı · ' + data.hatalar.length + ' hata',
-      'Parti · ' + data.parti_id + '   /   Kaynak · ' + data.kaynak];
+      'Parti · ' + data.parti_id + '   /   Kaynak · ' + data.kaynak, 'Koşu · ' + data.kosu_id];
     for (const err of data.hatalar) {
       const card = cards().find((_,i) => 'aday-'+(i+1) === err.satir_anahtari);
       const name = ({gecerlilik_bitisi:'end',skor_bilgisi:'score'})[err.alan] || err.alan;
@@ -163,7 +163,7 @@ $('sample').onsubmit = async event => {
         preview.append(line);
       }
       const info = document.createElement('p');
-      info.textContent = batch.parti_id + ' · ' + (result.hatalar.length ?
+      info.textContent = batch.parti_id + ' · Koşu ' + result.kosu_id + ' · ' + (result.hatalar.length ?
         result.hatalar.map(e => e.satir_anahtari + ' · ' + e.mesaj).join(' / ') : statusText(result));
       preview.append(info);
       if (!result.hatalar.length) {

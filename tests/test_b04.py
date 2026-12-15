@@ -55,4 +55,9 @@ class DemoImportTests(unittest.TestCase):
                 SELECT count(*) FROM demo.veri_partileri
                 WHERE tohum=42 AND uretici_surumu='b04-v1'
             """).fetchone()[0], 2)
-            self.assertEqual(conn.execute("SELECT count(*) FROM demo.autokdd_kosulari").fetchone()[0], 6)
+            self.assertEqual(conn.execute("""
+                SELECT count(*) FILTER (WHERE durum='basarili'),
+                       count(*) FILTER (WHERE hata_ozeti='parti_icerigi_degisti')
+                FROM demo.autokdd_kosulari
+            """).fetchone(), (6, 1))
+            self.assertIsNone(conn.execute("SELECT 1 FROM demo.veri_partileri WHERE tohum=45").fetchone())

@@ -99,3 +99,14 @@ Linux ve yerel Docker ile proje kökünde `sh scripts/test_o04.sh` çalıştır�
 Mevcut O02 ve B02 kurulumuna bir kez `psql -X -d vtys -f sql/004_autokdd.sql` uygulayın. AutoKDD demo alanında elle giriş, üretici ve DMBGN v1 partilerini işler. Girdi, aktarım koşusu ve satır hataları saklanır. Geçersiz başlıklar `demo.gecersiz_girdiler` tablosuna gider. Geçersiz satır içeren bir grup hiçbir aday, skor veya yeni müşteri bırakmaz.
 
 [Arşiv örneği](examples/dmbgn_demo_parti.json) yalnız eşleşme içerir. Gerçek skorlu girdi için [Y01–Y02 dışa aktarımını](docs/y01-y02.md) kullanın. İşleyici arşiv eşleşmesini denetler, modeli yeniden çalıştırmaz. Skorsuz parti ve skorlu sürümü için farklı parti kimlikleri kullanın.
+
+## Y04 komut satırı
+
+Panelle aynı `VTYS_DEMO_DSN` bağlantısını ve Python ortamını kullanın. İlk komut dosyayı işler. İkinci komut depolanmış özgün girdiyi yeni koşu kimliğiyle yeniden işler.
+
+```sh
+python -m autokdd --dosya examples/b02/gecerli.json
+python -m autokdd --parti b02-gecerli
+```
+
+Başarıda çıkış kodu 0, reddedilen partide 1, dosya veya bağlantı hatasında 2 olur. Aynı kimlikle değişmiş içerik gönderilirse özgün girdi korunur ve başarısız deneme kaydedilir.

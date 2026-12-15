@@ -12,12 +12,16 @@ from .elle import validate
 
 
 class BatchConflict(ValueError):
-    pass
+    def __init__(self, result):
+        super().__init__("Parti kimliği farklı içerikle kayıtlı.")
+        self.result = result
 
 
 def register(conn, batch, result):
     pid = batch["parti_id"]
     run = result["kosu_id"]
+    rows = batch.get("satirlar")
+    result["satir_sayisi"] = len(rows) if isinstance(rows, list) else 0
     digest = sha256(json.dumps(batch, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     meta = batch.get("uretici", {})
     conn.execute("""
@@ -31,11 +35,11 @@ def register(conn, batch, result):
         SELECT icerik_sha256 FROM demo.veri_partileri WHERE parti_id=%s FOR UPDATE
     """, (pid,)).fetchone()
     if stored[0] != digest:
-        raise BatchConflict(pid)
+        fail(result, {}, "parti_id", "parti_icerigi_degisti", "Parti kimliği farklı içerikle kayıtlı.")
+        result.update(aktarilan=0, kaydedildi=False)
+        raise BatchConflict(result)
     conn.execute("UPDATE demo.veri_partileri SET girdi=%s WHERE parti_id=%s AND girdi IS NULL",
                  (Jsonb(batch), pid))
-    rows = batch.get("satirlar")
-    result["satir_sayisi"] = len(rows) if isinstance(rows, list) else 0
     conn.execute("""
         INSERT INTO demo.autokdd_kosulari (kosu_id, parti_id, durum, satir_sayisi)
         VALUES (%s,%s,'suruyor',%s)
@@ -114,48 +118,68 @@ def process(batches, dsn=None):
     results = [validate(batch) for batch in batches]
     if not dsn:
         return results
-    with psycopg.connect(dsn, connect_timeout=4) as conn, conn.transaction():
-        registered = set()
-        for batch, result in zip(batches, results):
-            try:
-                with conn.transaction():
-                    if (batch.get("veri_alani") != "demo" or not isinstance(batch.get("parti_id"), str)
-                            or not isinstance(batch.get("uretici", {}), dict)):
-                        raise ValueError
-                    datetime.fromisoformat(batch["olusturma_zamani"])
-                    json.dumps(batch, allow_nan=False)
-                    register(conn, batch, result)
-                registered.add(result["kosu_id"])
-            except BatchConflict:
-                raise
-            except (KeyError, ValueError, TypeError, psycopg.DataError, psycopg.IntegrityError):
-                if not result["hatalar"]:
-                    fail(result, {}, "parti", "gecersiz_baslik", "Parti başlığı geçersiz.")
-                conn.execute("INSERT INTO demo.gecersiz_girdiler (kosu_id,girdi,hatalar) VALUES (%s,%s,%s)",
-                             (result["kosu_id"], json.dumps(batch), Jsonb(result["hatalar"])))
+    try:
+        with psycopg.connect(dsn, connect_timeout=4) as conn, conn.transaction():
+            persist(conn, batches, results)
+    except BatchConflict as exc:
+        # The group rolled back. Record just the failed retry against the original batch.
+        result = exc.result
+        with psycopg.connect(dsn, connect_timeout=4) as conn:
+            conn.execute("""
+                INSERT INTO demo.autokdd_kosulari
+                  (kosu_id,parti_id,durum,bitis,satir_sayisi,hata_ozeti)
+                VALUES (%(kosu_id)s,%(parti_id)s,'hatali',clock_timestamp(),
+                        %(satir_sayisi)s,'parti_icerigi_degisti')
+            """, result)
+            conn.execute("""
+                INSERT INTO demo.hatalar (kosu_id,alan,kod,mesaj)
+                VALUES (%s,'parti_id','parti_icerigi_degisti',%s)
+            """, (result["kosu_id"], str(exc)))
+        raise
+    return results
+
+
+def persist(conn, batches, results):
+    registered = set()
+    for batch, result in zip(batches, results):
         try:
             with conn.transaction():
-                if any(r["hatalar"] for r in results):
-                    raise InvalidGroup
-                for batch, result in zip(batches, results):
-                    save(conn, batch, result)
-                if any(r["hatalar"] for r in results):
-                    raise InvalidGroup
-        except (InvalidGroup, psycopg.DataError, psycopg.IntegrityError) as exc:
-            for result in results:
-                if result["kosu_id"] not in registered:
-                    continue
-                if not result["hatalar"]:
-                    code = "grup_iptal" if isinstance(exc, InvalidGroup) else "aktarim_hatasi"
-                    fail(result, {}, "parti", code, "Aktarım geri alındı.")
-                result.update(kaydedildi=False, aktarilan=0)
-                for error in result["hatalar"]:
-                    conn.execute("""
-                        INSERT INTO demo.hatalar (kosu_id,satir_anahtari,alan,kod,mesaj)
-                        VALUES (%(kosu_id)s,%(satir_anahtari)s,%(alan)s,%(kod)s,%(mesaj)s)
-                    """, dict(error, kosu_id=result["kosu_id"]))
+                if (batch.get("veri_alani") != "demo" or not isinstance(batch.get("parti_id"), str)
+                        or not isinstance(batch.get("uretici", {}), dict)):
+                    raise ValueError
+                datetime.fromisoformat(batch["olusturma_zamani"])
+                json.dumps(batch, allow_nan=False)
+                register(conn, batch, result)
+            registered.add(result["kosu_id"])
+        except BatchConflict:
+            raise
+        except (KeyError, ValueError, TypeError, psycopg.DataError, psycopg.IntegrityError):
+            if not result["hatalar"]:
+                fail(result, {}, "parti", "gecersiz_baslik", "Parti başlığı geçersiz.")
+            conn.execute("INSERT INTO demo.gecersiz_girdiler (kosu_id,girdi,hatalar) VALUES (%s,%s,%s)",
+                         (result["kosu_id"], json.dumps(batch), Jsonb(result["hatalar"])))
+    try:
+        with conn.transaction():
+            if any(r["hatalar"] for r in results):
+                raise InvalidGroup
+            for batch, result in zip(batches, results):
+                save(conn, batch, result)
+            if any(r["hatalar"] for r in results):
+                raise InvalidGroup
+    except (InvalidGroup, psycopg.DataError, psycopg.IntegrityError) as exc:
+        for result in results:
+            if result["kosu_id"] not in registered:
+                continue
+            if not result["hatalar"]:
+                code = "grup_iptal" if isinstance(exc, InvalidGroup) else "aktarim_hatasi"
+                fail(result, {}, "parti", code, "Aktarım geri alındı.")
+            result.update(kaydedildi=False, aktarilan=0)
+            for error in result["hatalar"]:
                 conn.execute("""
-                    UPDATE demo.autokdd_kosulari SET durum='hatali', bitis=clock_timestamp(), hata_ozeti=%s
-                    WHERE kosu_id=%s
-                """, (result["hatalar"][0]["kod"], result["kosu_id"]))
-    return results
+                    INSERT INTO demo.hatalar (kosu_id,satir_anahtari,alan,kod,mesaj)
+                    VALUES (%(kosu_id)s,%(satir_anahtari)s,%(alan)s,%(kod)s,%(mesaj)s)
+                """, dict(error, kosu_id=result["kosu_id"]))
+            conn.execute("""
+                UPDATE demo.autokdd_kosulari SET durum='hatali', bitis=clock_timestamp(), hata_ozeti=%s
+                WHERE kosu_id=%s
+            """, (result["hatalar"][0]["kod"], result["kosu_id"]))

@@ -62,8 +62,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(process([batch], DSN)[0])
         except OfferError as exc:
             self.reply({"mesaj": str(exc)}, status=409)
-        except BatchConflict:
-            self.reply({"mesaj": "Parti kimliği farklı içerikle kayıtlı."}, status=409)
+        except BatchConflict as exc:
+            self.reply(dict(exc.result, mesaj=str(exc)), status=409)
         except psycopg.Error:
             self.reply({"mesaj": "Demo kaydı tamamlanamadı. PostgreSQL bağlantısını ve kataloğu kontrol edin."},
                        status=503)
