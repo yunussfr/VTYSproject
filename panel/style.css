@@ -42,6 +42,17 @@ strong,#count{background:#e3f1e8;color:#155842;padding:4px 10px;border-radius:7p
 #form h2+.settings{margin-top:0}
 @media(max-width:760px){.sample{flex-wrap:wrap;gap:10px}.sample label{margin:0;flex:1;min-width:95px}}
 .offer{margin:20px 0 6px;white-space:normal;overflow-wrap:anywhere}
+.customer-list{list-style:none;padding:0;margin:12px 0;display:grid;gap:6px;grid-template-columns:repeat(auto-fill,minmax(min(132px,100%),1fr))}
+.customer-list button{width:100%;height:auto;min-height:34px;padding:5px 8px;overflow-wrap:anywhere}
+.customer-list button[aria-pressed=true]{background:#12604e;color:white;border-color:#12604e}
+.customer-offers{margin-top:16px}
+.customer-offers h3{margin:0 0 4px}
+.customer-pagination,.candidate-summary{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#customer-manual{margin:8px 0}
+.candidate-summary small{color:#52645e}
+input[readonly]{background:#f4f6f1;color:#52645e}
+.offer-sources{margin:12px 0;color:#52645e;font-size:13px;overflow-wrap:anywhere}
+.offer-sources summary{cursor:pointer}
 .offer [data-action=ilk],.offer [data-action=kabul]{background:#12604e;color:white;border-color:#12604e}
 .offer [data-action=ilk]:hover,.offer [data-action=kabul]:hover{background:#103d34}
 .ticket{display:grid;grid-template-columns:1.45fr 1fr;background:#103d34;color:#fff;border-radius:16px;overflow:hidden}

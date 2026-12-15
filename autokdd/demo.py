@@ -10,6 +10,7 @@ from .queries import query
 from psycopg.types.json import Jsonb
 
 from .elle import validate
+from .katalog import validation_catalog
 
 
 class BatchConflict(ValueError):
@@ -116,11 +117,12 @@ class InvalidGroup(Exception):
 
 
 def process(batches, dsn=None):
-    results = [validate(batch) for batch in batches]
     if not dsn:
-        return results
+        return [validate(batch) for batch in batches]
     try:
         with psycopg.connect(dsn, connect_timeout=4) as conn, conn.transaction():
+            catalog = validation_catalog(conn)
+            results = [validate(batch, catalog) for batch in batches]
             persist(conn, batches, results)
     except BatchConflict as exc:
         # The group rolled back. Record just the failed retry against the original batch.

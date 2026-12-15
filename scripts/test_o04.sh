@@ -23,7 +23,7 @@ until docker exec "$db" sh -c 'test "$(cat /proc/1/comm)" = postgres && pg_isrea
     sleep 1
 done
 docker exec "$db" psql -Xq -v ON_ERROR_STOP=1 -U postgres \
-    -f sql/001_init.sql -f sql/002_demo.sql -f sql/003_b02.sql -f sql/004_autokdd.sql
+    -f sql/migrate.sql
 export VTYS_TEST_DSN="host=$dir/socket dbname=postgres user=postgres"
 python - <<'PY'
 import unittest

@@ -18,6 +18,36 @@ docker compose exec app python -m autokdd --parti b02-gecerli
 
 İlk çalıştırmadan önce isterseniz `.env.example` dosyasını `.env` olarak kopyalayıp portu ve yerel parolayı değiştirin. Varsayılan parola yalnız yerel ders demosu içindir. Veritabanı portu ana makineye açılmaz. `docker compose down` servisleri durdurur ve proje verisini yerel volume içinde korur. Aynı portta ayrıca Python panelini başlatmayın.
 
+## DMBGN arşivini PostgreSQL’e aktarma
+
+Compose kurulumu B01 kataloğundaki 87 kombinasyonu `demo-urun-001` ürününe `dmbgn_demo` olarak bağlar. Her kombinasyondaki en sık görülen kupon, eşitlikte kupon kimliğiyle seçilir. Ürün bağı demo kataloğuna aittir. Arşiv müşterileri ve mevcut model koşusunun skorları için Compose çalışırken proje kökünde PowerShell ile çalıştırın.
+
+```powershell
+$arsiv = 'artifacts/dmbgn/dmbgn_runs/bebfb57bfab2da18/dmbgn_postgresql.json'
+uv --no-cache run --offline --python 3.14 python -B scripts/dmbgn_archive.py --run bebfb57bfab2da18 --output $arsiv
+if ($LASTEXITCODE -eq 0) {
+    Get-Content -Raw -Encoding utf8 -LiteralPath $arsiv |
+        docker compose exec -T app python -m autokdd.dmbgn --dosya /dev/stdin
+}
+```
+
+İçe aktarma kaynak müşteri kimliği eşlemesini ve önceden verilmiş uygulama kimliklerini korur. Skor, kaynak kuponu ve koşulları katalogla birebir eşleşirse eklenir. Kaynak oturum ve anonim arşiv kesimi her skorla saklanır. Panelde **Müşterilerimiz** bölümünden müşteri seçin. Bir kuponun birden fazla skoru varsa teklif sıralaması en son uygun kaynak kesimindeki skoru kullanır.
+
+## DMBGN ağırlıklarından model skoru
+
+[Drive koşusundaki](https://drive.google.com/drive/folders/1FhGqxtz6ZYVibAd4GRibHRFXvhUTycDo) sabit ağırlıklar, graf dosyaları ve ön işleme bilgileri yerel `artifacts/dmbgn/` dizininde kullanılır. [Arşiv dizin yapısı](docs/y01-y02.md#yerel-çalıştırma) doğrulandıktan sonra Docker Compose açıkken proje kökünde PowerShell ile çalıştırın.
+
+```powershell
+$parti = 'artifacts/dmbgn/dmbgn_runs/bebfb57bfab2da18/autokdd_dmbgn_replay_parti.json'
+uv --no-cache run --offline --python 3.14 python -B scripts/dmbgn_replay.py --run bebfb57bfab2da18 --export-batch $parti
+if ($LASTEXITCODE -eq 0) {
+    Get-Content -Raw -Encoding utf8 -LiteralPath $parti |
+        docker compose exec -T app python -m autokdd --dosya /dev/stdin
+}
+```
+
+Yeniden puanlama 12.480 arşiv test oturumunu doğrular. İki adaylı prova partisinde ürün ve müşteri eşlemesi doğrulanmış skorlar, model koşusu kimliği ve orijinal arşiv kesimi vardır.
+
 ## Yerel proje ekranı
 
 Windows’ta `durum-paneli.cmd` dosyasına çift tıkla. Komut dosyası yeni skorları ve `docs/tally.md` değişikliklerini okuyup `durum.html` dosyasını günceller ve tarayıcıda açar. Terminalden yalnızca HTML’yi yenilemek için `uv --no-cache run --offline --python 3.14 python -B scripts/durum_paneli.py` komutunu kullan. Ekran ek Python paketi veya web sunucusu gerektirmez.
@@ -40,7 +70,9 @@ python -m panel
 
 [Yerel paneli açın](http://127.0.0.1:8030). İlk iki adayın temsili skorlarına 64 ve 59 yazın. Üçüncü aday için **Aday ekle** düğmesini kullanın. Skor boş bırakılabilir. Teklif saati Türkiye saatiyle 10.00 olarak alınır. Formda seçilen son geçerli günün ertesi 00.00 değeri sözleşmedeki hariç bitiş zamanıdır.
 
-**Partiyi doğrula** düğmesi AutoKDD v1 JSON verisini yerel sunucunun `POST /autokdd/dogrula` adresine gönderir. Sunucu [B02 kataloğundaki](examples/b02/gecerli.json) beş ürün-kupon eşleşmesini, kampanya ve tutarları denetler. İlk indirimi 17 yaparak satır hatasını deneyebilirsiniz. Düzeltip doğruladıktan sonra partiyi JSON olarak indirebilirsiniz. PostgreSQL bağlantısı ayarlanmışsa geçerli elle girişler de demo şemasına yazılır.
+**Doğrula ve kaydet** düğmesi AutoKDD v1 JSON verisini `POST /autokdd/dogrula` adresine gönderir. Müşteri, ürün, kupon, teklif günü ve geçerlilik tarihleri zorunludur. Kampanya ve tutarlar PostgreSQL’deki seçili kombinasyondan gelir. Temsili skor isteğe bağlıdır. Skorsuz bir aday kaydedilebilir ve teklif oluşturmaz. Satır hatasını görmek için teklif gününü kuponun geçerlilik aralığı dışında bırakabilirsiniz. Aday kartındaki sayı, aynı kombinasyonun `demo.atamalar` tablosunda kupon atanmış benzersiz müşteri sayısıdır. PostgreSQL bağlantısı olmayan önizleme [B02 örnek kataloğunu](examples/b02/gecerli.json) kullanır.
+
+**Uygun kupon adayları** alanı seçili müşterinin model skorlarını gösterir. **Bu teklif akışının kararları** alanı ilk teklif oluşturulduğunda açılır ve o akışın teklif, ret, kabul, atama ve ödül kayıtlarını gösterir. Parti, aktarım koşusu ve skorun teknik kaynağı **Veri ve skor kaynağı** altında yer alır.
 
 Testler için `python -m unittest discover -s tests` çalıştırın.
 

@@ -1,5 +1,5 @@
 // Each verified batch owns a separate offer chain.
-function offerFlow(parent, batch, run) {
+function offerFlow(parent, batch, run, rankedOptions) {
   function add(target, tag, text, cls) {
     const node = document.createElement(tag);
     if (cls) node.className = cls;
@@ -19,7 +19,7 @@ function offerFlow(parent, batch, run) {
     Number(row.skor).toLocaleString('tr-TR', {style:'percent',maximumFractionDigits:2});
   const previewRows = batch.satirlar.filter(r => r.urun_id === first.urun_id &&
     r.musteri_id === first.musteri_id).map(r => ({
-      ...r, ...r.skor_bilgisi, model_kosu_id:r.skor_bilgisi?.kosu_id, kosu_id:run.kosu_id
+      ...r, ...r.skor_bilgisi, model_kosu_id:r.skor_bilgisi?.kosu_id || r.model_kosu_id, kosu_id:run.kosu_id
     }));
   let active;
   function button(target, text, action) {
@@ -28,32 +28,35 @@ function offerFlow(parent, batch, run) {
     btn.dataset.action = action;
     btn.onclick = () => send(action);
   }
-  function analysis(data, product, history, expanded) {
+  function analysis(data, product, history, expanded, ranked = false) {
     const section = add(box, 'details', null, 'analysis');
     section.open = expanded;
-    add(section, 'summary', 'Teklif analizi ve karar geçmişi');
-    add(section, 'h4', product + ' · ' + first.urun_id);
-    add(section, 'div', 'Müşteri ' + first.musteri_id + ' · Parti ' + batch.parti_id + ' · ' + batch.kaynak);
     const rows = data.adaylar || previewRows;
-    add(section, 'div', 'Aktarım / doğrulama koşusu · ' + rows[0].kosu_id);
-    add(section, 'h4', 'Ürüne bağlı adaylar (' + rows.length + ')');
+    const title = ranked ? 'Uygun kupon adayları' : 'Aday karşılaştırması';
+    add(section, 'summary', title + ' (' + rows.length + ')');
+    add(section, 'h4', product + ' · ' + first.musteri_id);
+    if (ranked) add(section, 'p', 'Model skoru, müşteri kuponu toplarsa kullanma olasılığını tahmin eder.');
     const grid = add(section, 'div', null, 'comparison');
-    for (const row of rows) {
+    for (const [index, row] of rows.entries()) {
       const match = history.find(t => t.kupon_id === row.kupon_id);
       const item = add(grid, 'div', null, match ? 'shown' : '');
-      add(item, 'b', row.kupon_id);
+      add(item, 'b', (ranked ? `${index + 1}. ` : '') + row.kupon_id);
       add(item, 'div', money(row.minimum_sepet_tutari) + ' sepete ' + money(row.indirim_tutari) + ' indirim');
       add(item, 'strong', score(row));
-      if (row.skor != null) {
-        add(item, 'small', 'Skor kaynağı · ' + row.skor_kaynagi);
-        add(item, 'small', 'Model koşusu · ' + row.model_kosu_id);
-      }
-      add(item, 'small', match ? match.sira + '. teklif' : 'Gösterilmedi');
+      if (!ranked) add(item, 'small', match ? match.sira + '. teklif' : 'Bu akışta gösterilmedi');
     }
-    add(section, 'h4', 'Karar geçmişi');
-    if (!history.length) add(section, 'div', 'Teklif oluşturulmadı.');
+    const sources = add(section, 'details', null, 'offer-sources');
+    add(sources, 'summary', 'Veri ve skor kaynağı');
+    add(sources, 'div', `Parti ${batch.parti_id} · ${batch.kaynak} · Aktarım ${rows[0]?.kosu_id || run.kosu_id}`);
+    for (const row of rows.filter(row => row.skor != null)) {
+      const origin = row.kaynak_oturum_id ? ` · Kaynak oturum ${row.kaynak_oturum_id} · Arşiv kesimi ${row.kaynak_toplama_sirasi}` : '';
+      add(sources, 'div', `${row.kupon_id} · ${row.skor_kaynagi} · Skor koşusu ${row.model_kosu_id}${origin}`);
+    }
+    if (!history.length) return;
+    const decisions = add(box, 'div', null, 'analysis');
+    add(decisions, 'h4', 'Bu teklif akışının kararları');
     for (const row of history) {
-      const entry = add(section, 'div', null, 'event');
+      const entry = add(decisions, 'div', null, 'event');
       const decision = {kabul:'Kabul edildi',ret:'Reddedildi'}[row.karar] || 'Karar bekliyor';
       add(entry, 'b', row.sira + '. teklif · ' + row.kupon_id + ' · ' + decision);
       add(entry, 'div', row.secim_gerekcesi + ' · ' + score(row));
@@ -67,7 +70,7 @@ function offerFlow(parent, batch, run) {
     const expanded = box.querySelector('details')?.open || false;
     box.replaceChildren();
     const history = data.gecmis || [];
-    const product = history[0]?.urun_adi || (first.urun_id === 'b02-urun' ? 'Örnek kahve seti' : 'Demo ürünü');
+    const product = history[0]?.urun_adi || run.urun_adi || (first.urun_id === 'b02-urun' ? 'Örnek kahve seti' : 'Demo ürünü');
     const last = history.at(-1);
     const t = data.teklif || active;
     if (t) {
@@ -81,7 +84,7 @@ function offerFlow(parent, batch, run) {
       const end = date(new Date(t.gecerlilik_bitisi).getTime() - 1);
       add(main, 'div', 'Geçerlilik · ' + (start === end ? start : start + ' – ' + end));
       const side = add(card, 'div', null, 'why');
-      add(side, 'small', 'KULLANIM OLASILIĞI');
+      add(side, 'small', 'KUPON TOPLANIRSA KULLANIM OLASILIĞI');
       add(side, 'b', score(t));
       add(side, 'div', t.secim_gerekcesi);
       if (t.sira === 2) {
@@ -114,7 +117,8 @@ function offerFlow(parent, batch, run) {
   async function send(action) {
     box.querySelectorAll('button').forEach(b => b.disabled = true);
     const payload = action === 'ilk'
-      ? {islem:action, parti_id:batch.parti_id, parti:batch, musteri_id:first.musteri_id, urun_id:first.urun_id}
+      ? {islem:action, parti_id:batch.parti_id, parti:rankedOptions ? undefined : batch,
+        musteri_id:first.musteri_id, urun_id:first.urun_id}
       : {islem:action, teklif_id:active.teklif_id};
     try {
       const response = await fetch('/teklif', {method:'POST',
@@ -122,10 +126,18 @@ function offerFlow(parent, batch, run) {
       const data = await response.json();
       if (!response.ok) throw new Error(data.mesaj);
       render(data, action);
+      if (data.kalici && data.durum === 'kabul_edildi') document.dispatchEvent(new Event('kupon-atandi'));
     } catch (err) {
       box.querySelector('.bad')?.remove();
       add(box, 'div', err.message || 'Teklif isteği tamamlanamadı.', 'bad');
       box.querySelectorAll('button').forEach(b => b.disabled = false);
+    }
+  }
+  if (rankedOptions) {
+    analysis({adaylar:rankedOptions}, 'Demo ürünü', [], true, true);
+    if (!rankedOptions.length) {
+      add(box, 'p', 'Bu parti için şu anda atanabilir kupon yok.');
+      return;
     }
   }
   button(box, 'İlk teklifi göster','ilk');

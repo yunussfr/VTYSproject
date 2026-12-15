@@ -5,13 +5,14 @@ import logging
 from autokdd.queries import trace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import psycopg
 
 from autokdd.demo import BatchConflict, process
-from autokdd.elle import CATALOG
+from autokdd.katalog import form_catalog
 from autokdd.uretici import generate
-from autokdd.teklif import OfferError, handle
+from autokdd.teklif import OfferError, archive_options, customer_page, handle
 
 DSN = os.environ.get("VTYS_DEMO_DSN")
 
@@ -37,7 +38,23 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/durum":
             return self.reply({"kayit": bool(DSN)})
         if self.path == "/katalog":
-            return self.reply(list(CATALOG.values()))
+            try:
+                with trace():
+                    return self.reply(form_catalog(DSN))
+            except psycopg.Error:
+                return self.reply({"mesaj": "PostgreSQL kupon kataloğu okunamadı."}, status=503)
+        url = urlsplit(self.path)
+        if url.path in ("/autokdd/dmbgn", "/musteriler"):
+            try:
+                params = parse_qs(url.query, max_num_fields=4)
+                with trace():
+                    if url.path == "/musteriler":
+                        return self.reply(customer_page(DSN, params.get("sonra", [""])[0]))
+                    return self.reply(archive_options(DSN, params.get("musteri", ["demo-musteri-001"])[0]))
+            except ValueError:
+                return self.reply({"mesaj": "Müşteri sorgusu geçersiz."}, status=400)
+            except psycopg.Error:
+                return self.reply({"mesaj": "Müşteriler veya DMBGN adayları PostgreSQL’den okunamadı."}, status=503)
         mime = {"/": "text/html", "/app.js": "text/javascript", "/offer.js": "text/javascript", "/style.css": "text/css"}
         if self.path not in mime:
             return self.send_error(404)

@@ -1,6 +1,13 @@
+import os
 import unittest
 
-from autokdd.elle import read, validate
+from autokdd.demo import process
+from autokdd.elle import FIELDS, read, validate
+from autokdd.katalog import form_catalog
+from autokdd.teklif import handle
+
+
+DSN = os.environ.get("VTYS_TEST_DSN")
 
 
 class ManualBatchTests(unittest.TestCase):
@@ -43,3 +50,25 @@ class ManualBatchTests(unittest.TestCase):
     def test_missing_key(self):
         del self.first["kupon_id"]
         self.assertIn("sozlesme", self.codes())
+
+
+@unittest.skipUnless(DSN, "VTYS_TEST_DSN gerekli")
+class LiveCatalogTests(unittest.TestCase):
+    def test_new_catalog_candidate_and_real_assignment_count(self):
+        def find_coupon():
+            return next(row for row in form_catalog(DSN) if row["kupon_id"] == "demo-kupon-13")
+
+        coupon = find_coupon()
+        initial_count = coupon["atanan_musteri"]
+        batch = read("examples/b02/gecerli.json")
+        batch["parti_id"] = "test-b03-katalog"
+        row = batch["satirlar"][0]
+        row.update({key: coupon[key] for key in FIELDS}, musteri_id="test-b03-katalog")
+        batch["satirlar"] = [row]
+        self.assertEqual(process([batch], DSN)[0]["aktarilan"], 1)
+        offer = handle(dict(islem="ilk", parti_id=batch["parti_id"], musteri_id=row["musteri_id"],
+                            urun_id=row["urun_id"]), DSN)["teklif"]
+        self.assertEqual(find_coupon()["atanan_musteri"], initial_count)
+        for _ in range(2):
+            handle(dict(islem="kabul", teklif_id=offer["teklif_id"]), DSN)
+        self.assertEqual(find_coupon()["atanan_musteri"], initial_count + 1)
