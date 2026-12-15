@@ -38,7 +38,7 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 | O01 | PostgreSQL oturumu 1, ER diyagramı | 9–11 Aralık | **Tamamlandı · 15 Aralık** | [ER diyagramı](er.svg) ve [bütünlük kuralları](b01-er.md) |
 | O02 | PostgreSQL oturumu 2, şema ve örnek veri | 14–16 Aralık | **Tamamlandı · 15 Aralık** | [PostgreSQL 17 kurulumu ve testleri](../sql/README.md) |
 | O03 | PostgreSQL oturumu 3, aktarım ve sorgular | 17–18 Aralık | Bekliyor | Y03–Y06, B03–B04 |
-| O04 | PostgreSQL oturumu 4, teklif ve çift kabul testleri | 17–18 Aralık | Bekliyor | B05–B07, Y06. 18 Aralık’ta kalan işleri dengele. |
+| O04 | PostgreSQL oturumu 4, teklif ve çift kabul testleri | 17–18 Aralık | **Tamamlandı · 15 Aralık** | [Ortak testler](o04.md) ve [SQL çıktısı](o04-sonuc.csv). 18 Aralık iş dağılımı değerlendirmesi ayrıca yapılacak. |
 | O05 | Uçtan uca demo provası | 21 Aralık öncesi | Bekliyor | O03 ve O04 |
 | O06 | Düzeltmeler, temiz kurulum tekrarı ve teslim | 22–23 Aralık | Bekliyor | Y07 ve B08 |
 
@@ -59,6 +59,7 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 | 2026-12-15 | B05 | Tohum 1 ile A → ret → B tarayıcıda doğrulandı. Eşzamanlı iki istekte PostgreSQL yalnız bir karşı teklif kaydetti. | [Teklif testleri](../tests/test_b05.py) |
 | 2026-12-15 | B06 | Tohum 1 ile masaüstü ve mobil görünümde 300 → 250 TL değişimi, adaylar ve karar geçmişi doğrulandı. PostgreSQL testinde B kabulü 10 puan, A kabulü ödülsüz sonuçlandı. | [B06 testi](../tests/test_b06.py) |
 | 2026-12-15 | B07 | PostgreSQL 17 üzerinde 25 test geçti. Eşzamanlı ve art arda kabulde B için 1 atama ve 10 puanlık 1 ödül, A için 1 atama ve 0 ödül doğrulandı. Ödül hatası sonrası karar ve atama geri alındı. | [Senaryolar ve doğrulama](../README.md#b07-kabulün-doğrulanması) |
+| 2026-12-15 | O04 | PostgreSQL 17 üzerinde 30 test geçti. Ürün filtresi, skorsuz aday, eşitlik, ret, karşı teklif sınırı, çift kabul ve geri alma doğrulandı. | [Test komutu](../scripts/test_o04.sh) · [Kanıt sorgusu](../sql/o04_kanit.sql) |
 
 ## Demo ve teslim kanıtları
 

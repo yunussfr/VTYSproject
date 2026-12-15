@@ -1,0 +1,17 @@
+parti_id,urun_id,aday,skorlu,sira,kupon_id,karar,yeni_istek,atama,odul,puan
+b07-puan,b02-urun,3,3,1,kupon-b02-a,ret,t,0,0,0
+b07-puan,b02-urun,3,3,2,kupon-b02-b,kabul,f,1,1,10
+b07-rollback,b02-urun,3,3,1,kupon-b02-a,ret,t,0,0,0
+b07-rollback,b02-urun,3,3,2,kupon-b02-b,kabul,f,1,1,10
+b07-standart,b02-urun,3,3,1,kupon-b02-a,kabul,f,1,0,0
+o04-alternatifsiz,b02-urun,3,3,,,,,0,0,0
+o04-alternatifsiz,demo-urun-001,2,2,1,demo-kupon-344,ret,t,0,0,0
+o04-bos,b02-urun,3,0,,,,,0,0,0
+o04-bos,demo-urun-001,2,2,,,,,0,0,0
+o04-esit,b02-urun,3,3,1,kupon-b02-a,,f,0,0,0
+o04-esit,demo-urun-001,2,2,1,demo-kupon-344,,f,0,0,0
+o04-skorsuz,b02-urun,3,2,1,kupon-b02-b,,f,0,0,0
+o04-skorsuz,demo-urun-001,2,2,,,,,0,0,0
+o04-zincir,b02-urun,3,3,1,kupon-b02-a,ret,t,0,0,0
+o04-zincir,b02-urun,3,3,2,kupon-b02-b,ret,f,0,0,0
+o04-zincir,demo-urun-001,2,2,,,,,0,0,0

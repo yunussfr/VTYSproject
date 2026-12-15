@@ -89,3 +89,7 @@ B04 bölümünde tarif edilen ayrı ve temiz test veritabanında, tabloların sa
 ```sh
 VTYS_TEST_DSN='dbname=vtys_test' python -m unittest discover -s tests -p test_b07.py -v
 ```
+
+## O04 ortak entegrasyon testi
+
+Linux ve yerel Docker ile proje kökünde `sh scripts/test_o04.sh` çalıştırın. [Kurulum ve test sonuçları](docs/o04.md) · [SQL kanıtı](docs/o04-sonuc.csv)
