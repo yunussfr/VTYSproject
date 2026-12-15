@@ -37,7 +37,7 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 | --- | --- | --- | --- | --- |
 | O01 | PostgreSQL oturumu 1, ER diyagramı | 9–11 Aralık | **Tamamlandı · 15 Aralık** | [ER diyagramı](er.svg) ve [bütünlük kuralları](b01-er.md) |
 | O02 | PostgreSQL oturumu 2, şema ve örnek veri | 14–16 Aralık | **Tamamlandı · 15 Aralık** | [PostgreSQL 17 kurulumu ve testleri](../sql/README.md) |
-| O03 | PostgreSQL oturumu 3, aktarım ve sorgular | 17–18 Aralık | Bekliyor | Y03–Y06, B03–B04 |
+| O03 | PostgreSQL oturumu 3, aktarım ve sorgular | 17–18 Aralık | **Tamamlandı · 15 Aralık** | [Panel, CLI ve SQL testi](../scripts/test_o03.py). Elle 5 + 0, üretici 2 ve 3, hatalı 0 satır. |
 | O04 | PostgreSQL oturumu 4, teklif ve çift kabul testleri | 17–18 Aralık | **Tamamlandı · 15 Aralık** | [Ortak testler](o04.md) ve [SQL çıktısı](o04-sonuc.csv). 18 Aralık iş dağılımı değerlendirmesi ayrıca yapılacak. |
 | O05 | Uçtan uca demo provası | 21 Aralık öncesi | Bekliyor | O03 ve O04 |
 | O06 | Düzeltmeler, temiz kurulum tekrarı ve teslim | 22–23 Aralık | Bekliyor | Y07 ve B08 |
@@ -61,12 +61,13 @@ Bir işe başlarken durumunu `Sürüyor` yap. Bekleyen bir bağımlılık işi d
 | 2026-12-15 | B07 | PostgreSQL 17 üzerinde 25 test geçti. Eşzamanlı ve art arda kabulde B için 1 atama ve 10 puanlık 1 ödül, A için 1 atama ve 0 ödül doğrulandı. Ödül hatası sonrası karar ve atama geri alındı. | [Senaryolar ve doğrulama](../README.md#b07-kabulün-doğrulanması) |
 | 2026-12-15 | O04 | PostgreSQL 17 üzerinde 30 test geçti. Ürün filtresi, skorsuz aday, eşitlik, ret, karşı teklif sınırı, çift kabul ve geri alma doğrulandı. | [Test komutu](../scripts/test_o04.sh) · [Kanıt sorgusu](../sql/o04_kanit.sql) |
 | 2026-12-15 | Y03–Y06 | PostgreSQL 17 ile 37 test geçti. Compose üzerinde b02-gecerli iki kez işlendi. İlk koşuda 5, ikincide 0 satır aktarıldı. Kaynak alanına demo verisi yazılmadı. | [Çalıştırma ve sorgular](../README.md) |
+| 2026-12-15 | O03 | o03-4c54ba163a29 için ilk koşu `5e6212c70f394b969d8b144ddec48b73`, CLI tekrarı `753069a83c894cfeae95f905ac7f2381`. Hatalı panel koşusu `79d0f7ff0c9645829cc90af668409b7e` için SQL satır, skor ve teklif sayılarını sıfır gösterdi. | [Entegrasyon testi](../scripts/test_o03.py) |
 
 ## Demo ve teslim kanıtları
 
 - [x] İki demo kuponunun kaynak eşleşmesi doğrulandı. Aday skor CSV’si ve AutoKDD v1 örnek partisi yerelde üretildi.
-- [ ] Elle girilen geçerli parti ve üretilen geçerli parti aynı AutoKDD işleyicisinden geçti. Parti ve koşu kimlikleri kaydedildi.
-- [ ] Geçersiz parti için satır hatası gösterildi ve teklif tablolarına satır yazılmadığı SQL ile doğrulandı.
+- [x] Elle girilen geçerli parti ve üretilen geçerli parti aynı AutoKDD işleyicisinden geçti. Parti ve koşu kimlikleri kaydedildi.
+- [x] Geçersiz parti için satır hatası gösterildi ve teklif tablolarına satır yazılmadığı SQL ile doğrulandı.
 - [x] Aynı parti CLI ile tekrar işlendi. Koşu sonucu izlenebildi ve aktarılmış satırlar çoğalmadı.
 - [x] Bir ürüne bağlı adaylar listelendi ve başka ürüne bağlı kuponlar elendi. SQL ve analiz ekranı ilk teklifin ürününü, partisini, koşusunu, skor kaynağını ve seçilme gerekçesini gösterdi.
 - [x] Ret kaydedildi. Yeni teklif isteği aynı ürün için en fazla bir karşı teklif gösterdi. Karttaki değişen koşul ve seçilme gerekçesi doğrulandı.

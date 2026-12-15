@@ -139,3 +139,9 @@ docker compose logs --tail 20 app
 İlk sorgu her denemenin durumunu, satır sayılarını ve varsa satır hatalarını verir. İkinci sorgu henüz gösterilmeyen adayları da listeler. Tek bir kabulü incelemek için ikinci komuta yönlendirmeden önce `-v teklif_id=TEKLIF_ID` ekleyin. Aynı kimlikleri `veri_alani=kaynak` ile sorguladığınızda demo kayıtları dönmez.
 
 SQL günlükleri sorgu adı, istek kimliği, milisaniye cinsinden süre, satır sayısı ve hata işareti içerir. CLI sonuç JSON’unu standart çıktıya, günlükleri standart hata akışına yazar.
+
+## O03 panel ve CLI entegrasyonu
+
+Çalışan Compose projesinde `python scripts/test_o03.py` komutu yerel demo kayıtları ekler. Elle gönderilen partiyi CLI ile tekrar işler, 31415 tohumu ile iki parti üretir ve hatalı ürün bağlantısını dener. SQL sonuçlarını kontrol eder. Her çalıştırmada yeni elle giriş kimlikleri kullanır. Aynı tohumla üretilen satırlar çoğalmaz.
+
+15 Aralık provasındaki üretici partileri `b04-v1-31415-18` ve `b04-v1-31415-21` için koşu kimlikleri sırasıyla `4ed98918c49c4ab2941a3fa90b475479` ve `a0b0e40e9c4f432cbf90c3f6e418260b` idi. Yeni bir kurulumda komutun yazdırdığı kimlikleri kullanın.
