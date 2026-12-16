@@ -4,6 +4,7 @@ header{background:#103d34;color:white}
 header div,main{width:min(1140px,92%);margin:auto}
 header div,.line{display:flex;align-items:center;justify-content:space-between;gap:10px}
 header div{height:70px;font-size:19px}
+header a{color:inherit;font-size:14px;font-weight:650;text-underline-offset:4px}
 header span{color:#cfed88;font-size:26px;vertical-align:middle;margin-right:6px}
 main{padding:38px 0 64px}
 p{margin:0;color:#52645e}
@@ -36,6 +37,8 @@ strong,#count{background:#e3f1e8;color:#155842;padding:4px 10px;border-radius:7p
 .offer{margin:20px 0 6px;white-space:normal;overflow-wrap:anywhere}
 .customer-list{list-style:none;padding:0;margin:12px 0;display:grid;gap:6px;grid-template-columns:repeat(auto-fill,minmax(min(132px,100%),1fr))}
 .customer-list button{width:100%;height:auto;min-height:34px;padding:5px 8px;overflow-wrap:anywhere}
+.customer-list b,.customer-list small{display:block}
+.customer-list small{font-size:11px}
 .customer-list button[aria-pressed=true]{background:#12604e;color:white;border-color:#12604e}
 .customer-offers{margin-top:16px}
 .customer-offers h3{margin:0 0 4px}

@@ -68,13 +68,17 @@ python -m pip install -r panel/requirements.txt
 python -m panel
 ```
 
-[Yerel paneli açın](http://127.0.0.1:8030). Elle girişte müşteri kodunu arayın veya **Kod oluştur** düğmesini kullanın. Ürünü seçip kupon kataloğunda **Adaya ekle** ile kuponları forma alın. Katalog atanamayan kuponları da işaretleyerek gösterir. Teklif saati Türkiye saatiyle 10.00 olarak alınır. Formda seçilen son geçerli günün ertesi 00.00 değeri sözleşmedeki hariç bitiş zamanıdır.
+[Yerel paneli açın](http://127.0.0.1:8030). Elle girişte müşteri kodunu arayın veya **Örnek müşteri oluştur** düğmesini kullanın. Ürünü seçip kupon kataloğunda **Adaya ekle** ile kuponları forma alın. Katalog atanamayan kuponları da işaretleyerek gösterir. Teklif saati Türkiye saatiyle 10.00 olarak alınır. Formda seçilen son geçerli günün ertesi 00.00 değeri sözleşmedeki hariç bitiş zamanıdır.
 
-**Doğrula ve kaydet** düğmesi AutoKDD v1 JSON verisini `POST /autokdd/dogrula` adresine gönderir. Müşteri, ürün, kupon, teklif günü ve geçerlilik tarihleri zorunludur. Kampanya ve tutarlar PostgreSQL’deki seçili kombinasyondan gelir. Temsili skor isteğe bağlıdır. Skorsuz bir aday kaydedilebilir ve teklif oluşturmaz. Satır hatasını görmek için teklif gününü kuponun geçerlilik aralığı dışında bırakabilirsiniz. Aday kartındaki sayı, aynı kombinasyonun `demo.atamalar` tablosunda kupon atanmış benzersiz müşteri sayısıdır. PostgreSQL bağlantısı olmayan önizleme [B02 örnek kataloğunu](examples/b02/gecerli.json) kullanır.
+**Kuponları kontrol et ve kaydet** düğmesi AutoKDD v1 verisini `POST /autokdd/dogrula` adresine gönderir. Müşteri, ürün, kupon, teklif günü ve geçerlilik tarihleri zorunludur. Kampanya ve tutarlar PostgreSQL’deki seçili kombinasyondan gelir. **Tahmini kullanım olasılığı (%) · örnek değer** isteğe bağlıdır. Skorsuz bir aday kaydedilebilir ve teklif oluşturmaz. Satır hatasını görmek için teklif gününü kuponun geçerlilik aralığı dışında bırakabilirsiniz. Aday kartındaki sayı, aynı kombinasyonun `demo.atamalar` tablosunda kupon atanmış benzersiz müşteri sayısıdır. Önizleme [B02 örnek kataloğunu](examples/b02/gecerli.json) kullanır.
 
-**İlk teklif için uygun adaylar** alanı seçili müşterinin model skorlarını gösterir. İlk teklif açılınca **Bu teklif akışının kararları** görünür. **Önceden kabul edilen teklifler** alanı seçili müşterinin PostgreSQL’deki atamalarını ve teklif anındaki skorunu listeler. Kabul geçmişi müşteri değiştiğinde ve yeni kupon atandığında güncellenir.
+**İlk teklif için uygun adaylar** alanı seçili müşterinin kullanım tahminlerini gösterir. İlk teklif açılınca **Bu teklif akışının kararları** görünür. **Önceden kabul edilen teklifler** alanı müşterinin atamalarını ve teklif anındaki tahmini listeler. **Teknik ayrıntılar** altında SQL kanıtı için kimlikler ve doğrulama sonrası **JSON indir** bulunur.
 
 Testler için `python -m unittest discover -s tests` çalıştırın.
+
+## Mağaza vitrini
+
+[Kahve seti vitrini](http://127.0.0.1:8030/magaza), bir mağazanın ürün sayfasında mevcut teklif API’siyle kuponu nasıl gösterip müşteri kararını kaydedebildiğini örnekler. **Kuponu göster** örnek veriyi arka planda hazırlar. A’yı **Reddet** ile kapatın, **Başka Teklif İste** ile B’ye geçin ve **Kabul Et** sonrasında paneldeki kabul geçmişini açın. Karar alışverişi gerçekleştirmez.
 
 ## B04 örnek üretimi
 

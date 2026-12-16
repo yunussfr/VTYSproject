@@ -6,10 +6,10 @@
 <link rel="stylesheet" href="/style.css">
 <script defer src="/offer.js"></script>
 <script defer src="/app.js"></script>
-<header><div><b><span>✳</span> Kupon Atölyesi</b><small>VTYS &nbsp; / &nbsp; Demo</small></div></header>
+<header><div><b><span>✳</span> Kupon Atölyesi</b><a href="/magaza">Mağaza vitrini</a></div></header>
 <main>
-<p class="label">AUTOKDD &nbsp; / &nbsp; DEMO</p>
-<h1>Yeni kupon partisi</h1>
+<p class="label">Kupon yönetimi</p>
+<h1>Kupon adaylarını yükle</h1>
 <p>Bir ürün seçin ve müşteriye sunulabilecek kuponları doğrulayın.</p>
 <p class="note" id="mode"></p>
 <section id="dmbgn">
@@ -21,12 +21,11 @@
 <div class="pagination"><button data-more type="button" hidden>Daha fazla göster</button><button data-less type="button" hidden>Daha az göster</button></div>
 </div>
 <div class="customer-offers">
-<h3>DMBGN teklifleri</h3>
-<p>Ürün ve kupon bağları demo kataloğuna aittir.</p>
+<h3>Müşteriye uygun teklifler</h3>
 <button id="customer-manual" type="button" hidden>Seçili müşteriyi elle girişte kullan</button>
 <div id="dmbgn-result" aria-live="polite">Teklifleri görmek için müşteri seçin.</div>
 </div>
-<div class="customer-offers">
+<div class="customer-offers" id="kabul-gecmisi">
 <h3>Önceden kabul edilen teklifler</h3>
 <div id="accepted-offers" aria-live="polite">Geçmişi görmek için müşteri seçin.</div>
 </div>
@@ -41,7 +40,7 @@
 </section>
 <section class="settings">
 <label>Seçili müşteri<input id="customer" readonly></label>
-<button type="button" id="generate">+ Kod oluştur</button>
+<button type="button" id="generate">+ Örnek müşteri oluştur</button>
 <label>Ürün<select id="product" required></select></label>
 <label>Teklif günü<input id="day" type="date" required></label>
 </section>
@@ -54,8 +53,8 @@
 </section>
 <h2>Kupon adayları <small id="count"></small></h2>
 <div id="rows"></div>
-<p class="note">Kampanya koşulları katalogdan gelir. Teklif günü geçerlilik aralığında olmalı. Temsili skor isteğe bağlıdır.</p>
-<div class="line"><button class="primary" disabled id="submit">Doğrula ve kaydet →</button><button id="save" type="button" hidden>JSON indir ↓</button></div>
+<p class="note">Kampanya koşulları katalogdan gelir. Teklif günü, kuponun geçerlilik tarihleri arasında olmalı. Kullanım olasılığını boş bırakabilirsiniz.</p>
+<button class="primary" disabled id="submit">Kuponları kontrol et ve kaydet</button>
 <section id="result" role="status" hidden></section>
 </form>
 </main>
@@ -69,7 +68,7 @@
 <label>Minimum sepet<input type="number" name="minimum_sepet_tutari" readonly></label>
 <label>Başlangıç<input type="date" name="start" required></label>
 <label>Bitiş<input type="date" name="end" required></label>
-<label>Temsili skor (%)<input name="score" type="number" min="0" max="100" step="any" placeholder="Skorsuz"></label>
+<label>Tahmini kullanım olasılığı (%) · örnek değer<input name="score" type="number" min="0" max="100" step="any" placeholder="İsteğe bağlı"></label>
 </div>
 <div class="errors"></div>
 </section>

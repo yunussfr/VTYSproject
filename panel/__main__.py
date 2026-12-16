@@ -17,6 +17,9 @@ from autokdd.teklif import OfferError, accepted_offers, archive_options, custome
 DSN = os.environ.get("VTYS_DEMO_DSN")
 
 ROOT = Path(__file__).parent
+PAGES = {"/": "index.html", "/magaza": "magaza.html"}
+ASSETS = {"/style.css": "text/css", "/magaza.css": "text/css", "/app.js": "text/javascript",
+          "/offer.js": "text/javascript", "/magaza.js": "text/javascript"}
 
 
 def reject_constant(value):
@@ -64,11 +67,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply({"mesaj": "Müşteri sorgusu geçersiz."}, status=400)
             except psycopg.Error:
                 return self.reply({"mesaj": "Müşteriler veya DMBGN adayları PostgreSQL’den okunamadı."}, status=503)
-        mime = {"/": "text/html", "/app.js": "text/javascript", "/offer.js": "text/javascript", "/style.css": "text/css"}
-        if self.path not in mime:
-            return self.send_error(404)
-        path = "index.html" if self.path == "/" else self.path[1:]
-        self.reply((ROOT / path).read_bytes(), mime[self.path])
+        if url.path in PAGES:
+            return self.reply((ROOT / PAGES[url.path]).read_bytes(), "text/html")
+        if url.path in ASSETS:
+            return self.reply((ROOT / url.path[1:]).read_bytes(), ASSETS[url.path])
+        self.send_error(404)
 
     def log_request(self, code="-", size="-"):
         # BaseHTTPRequestHandler would include the caller and the URL.

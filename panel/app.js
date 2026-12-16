@@ -2,11 +2,11 @@ const $ = id => document.getElementById(id);
 const field = (card, name) => card.querySelector('[name="' + name + '"]');
 const candidateCards = () => [...$('rows').children];
 const number = value => Number(value).toLocaleString('tr-TR');
-const money = (value, unit) => number(value) + ' ' + (unit === 'TRY' ? 'TL' : unit);
+const money = couponMoney;
 const catalogFields = ['urun_id','kampanya_id','kombinasyon_id','kupon_id',
   'indirim_tutari','minimum_sepet_tutari','para_birimi'];
 const candidateCoupons = new Map();
-let verified, revision = 0, selectedCustomer, selectionRevision = 0, historyRevision = 0;
+let revision = 0, selectedCustomer, manualCustomer = '', selectionRevision = 0, historyRevision = 0;
 
 async function get(path, params = {}) {
   const query = new URLSearchParams(params).toString();
@@ -92,7 +92,12 @@ function customerItem(id, current, select) {
   const item = document.createElement('li');
   const button = document.createElement('button');
   button.type = 'button';
-  button.textContent = id;
+  button.dataset.customer = id;
+  const name = document.createElement('b');
+  name.textContent = customerName(id);
+  const code = document.createElement('small');
+  code.textContent = id;
+  button.append(name, code);
   button.setAttribute('aria-pressed', String(id === current));
   button.onclick = () => select(id);
   item.append(button);
@@ -101,7 +106,7 @@ function customerItem(id, current, select) {
 
 function highlightCustomers(picker, id) {
   for (const button of $(picker).querySelectorAll('[data-list] button')) {
-    button.setAttribute('aria-pressed', String(button.textContent === id));
+    button.setAttribute('aria-pressed', String(button.dataset.customer === id));
   }
 }
 
@@ -110,7 +115,7 @@ const customerLabel = (shown, total) => number(total) + ' müşteri · ' + numbe
 const customerPicker = pager('customer-picker', requestCustomers, 'musteriler',
   id => customerItem(id, selectedCustomer, selectCustomer), customerLabel, 'Müşteri bulunamadı.');
 const manualPicker = pager('manual-picker', requestCustomers, 'musteriler',
-  id => customerItem(id, $('customer').value, customer => {
+  id => customerItem(id, manualCustomer, customer => {
     useManualCustomer(customer);
     if (selectedCustomer !== customer) selectCustomer(customer);
   }), customerLabel, 'Müşteri bulunamadı.');
@@ -133,12 +138,19 @@ function setAccepted(customer) {
       const title = document.createElement('b');
       title.textContent = row.kupon_id + ' · ' + row.urun_adi;
       const info = document.createElement('div');
-      const score = (row.tur === 'temsili' ? 'Temsili skor ' : 'Model skoru ') +
+      const score = (row.tur === 'temsili' ? 'Örnek tahmin ' : 'Kullanım tahmini ') +
         Number(row.skor).toLocaleString('tr-TR',{style:'percent',maximumFractionDigits:2});
       const date = new Date(row.atama_zamani).toLocaleDateString('tr-TR',{timeZone:'Europe/Istanbul'});
       info.textContent = money(row.minimum_sepet_tutari,row.para_birimi) + ' sepete ' +
         money(row.indirim_tutari,row.para_birimi) + ' indirim · ' + score + ' · Atama günü ' + date;
       item.append(title,info);
+      if (row.puan) {
+        const reward = document.createElement('div');
+        reward.textContent = number(row.puan) + ' puan verildi';
+        item.append(reward);
+      }
+      technicalDetails(item, [`Teklif kimliği ${row.teklif_id}`, `Parti ${row.parti_id}`,
+        `Aktarım koşusu ${row.kosu_id}`, `Skor koşusu ${row.model_kosu_id} · Para birimi ${row.para_birimi}`]);
       list.append(item);
     }
     target.append(list);
@@ -159,13 +171,13 @@ async function selectCustomer(customer) {
     const data = await get('/autokdd/dmbgn', {musteri:customer});
     if (current !== selectionRevision) return;
     if (!data?.adaylar.length) {
-      result.textContent = 'Bu müşteri için uygun model skoru bulunamadı';
+      result.textContent = 'Bu müşteri için kullanım olasılığı hesaplanmış uygun bir kupon yok.';
       return;
     }
     result.replaceChildren();
     offerFlow(result, data.parti, data, data.adaylar);
   } catch {
-    if (current === selectionRevision) result.textContent = 'DMBGN adayları alınamadı. Müşteriyi yeniden seçin.';
+    if (current === selectionRevision) result.textContent = 'Kuponlar yüklenemedi. Müşteriyi yeniden seçin.';
   }
 }
 
@@ -204,10 +216,9 @@ $('day').value = previousDay;
 
 function reset() {
   revision++;
-  verified = null;
-  $('result').hidden = $('save').hidden = true;
+  $('result').hidden = true;
   $('count').textContent = candidateCards().length;
-  $('submit').disabled = !candidateCards().length || !$('customer').value;
+  $('submit').disabled = !candidateCards().length || !manualCustomer;
   candidateCards().forEach((card, index) => {
     card.querySelector('strong').textContent = 'Aday ' + (index + 1);
     card.querySelector('.errors').replaceChildren();
@@ -239,7 +250,8 @@ function add(coupon) {
 }
 
 function useManualCustomer(id) {
-  $('customer').value = id;
+  manualCustomer = id;
+  $('customer').value = id ? customerName(id) + ' (' + id + ')' : '';
   highlightCustomers('manual-picker', id);
   reset();
 }
@@ -280,7 +292,7 @@ function build() {
     const val = name => field(card,name).value;
     const item = candidateCoupons.get(val('kupon_id'));
     const row = {...Object.fromEntries(catalogFields.map(key => [key,item[key]])),
-      satir_anahtari:'aday-' + (index+1), musteri_id:$('customer').value,
+      satir_anahtari:'aday-' + (index+1), musteri_id:manualCustomer,
       gecerlilik_baslangici:val('start')+'T00:00:00+03:00',
       gecerlilik_bitisi:nextDay(val('end'))+'T00:00:00+03:00'};
     if (val('score') !== '') row.skor_bilgisi = {
@@ -298,12 +310,21 @@ function show(message, bad=true) {
   $('result').textContent = message;
 }
 
-$('save').onclick = () => {
+function download(batch) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(verified,null,2)],{type:'application/json'}));
-  a.download = verified.parti_id + '.json';
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(batch,null,2)],{type:'application/json'}));
+  a.download = batch.parti_id + '.json';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href),1000);
+}
+
+const correction = {
+  urun_kombinasyon_eslesmiyor:'Bu ürün için katalogdan farklı bir kupon seçin.',
+  katalog_uyusmazligi:'Kuponu katalogdan yeniden seçip kampanya koşullarını güncelleyin.',
+  bilinmeyen_kupon:'Katalogdan atanabilir bir kupon seçin.',
+  gecersiz_tarih_araligi:'Teklif gününü kuponun başlangıç ve bitiş tarihleri arasına alın.',
+  gecersiz_skor:'Kullanım olasılığını yüzde 0 ile 100 arasında girin ya da boş bırakın.',
+  tekrar_kupon:'Aynı kuponu adaylardan bir kez seçin.'
 };
 
 $('form').onsubmit = async event => {
@@ -317,31 +338,42 @@ $('form').onsubmit = async event => {
       headers:{'Content-Type':'application/json'}, body:JSON.stringify(batch)});
     const data = await response.json();
     if (current !== revision) return;
-    if (!response.ok) return show(data.mesaj);
+    if (!response.ok) {
+      show('İsteği yeniden gönderin. Sorun sürerse seçili müşteri ve kuponları kontrol edin.');
+      technicalDetails($('result'), [data.mesaj]);
+      return;
+    }
     const ok = data.durum === 'dogrulandi';
-    const status = !ok ? 'Hatalı · ' + data.hatalar.length + ' hata' :
-      data.kaydedildi ? 'PostgreSQL’e ' + data.aktarilan + ' aday kaydedildi.' :
-      'Doğrulandı · PostgreSQL’e aktarılmadı.';
-    const messages = [status, 'Parti · ' + data.parti_id, 'Koşu · ' + data.kosu_id];
+    const status = !ok ? 'İşaretlenen bilgileri düzeltin ve yeniden deneyin.' :
+      data.kaydedildi ? 'Kaydedilen kupon adayı sayısı ' + number(data.aktarilan) + '.' :
+      'Kuponlar kontrol edildi. Önizleme bağlantısında kayıt yapılmaz.';
+    const messages = [status];
+    const technical = ['Parti kimliği ' + data.parti_id, 'Koşu kimliği ' + data.kosu_id];
     for (const err of data.hatalar) {
+      const hint = correction[err.kod] || 'Kupon bilgilerini ve tarihleri kontrol edin.';
+      technical.push(`${err.satir_anahtari || 'Genel'} · ${err.alan || ''} · ${err.kod} · ${err.mesaj}`);
       const index = Number(err.satir_anahtari?.split('-').at(-1)) - 1;
       const card = candidateCards()[index];
       if (card) {
         const name = ({gecerlilik_bitisi:'end',skor_bilgisi:'score'})[err.alan] || err.alan;
         field(card,name)?.setAttribute('aria-invalid','true');
         const line = document.createElement('div');
-        line.textContent = err.alan + ' · ' + err.mesaj;
+        line.textContent = hint;
         card.querySelector('.errors').append(line);
-      } else messages.push(err.alan + ' · ' + err.mesaj);
+      } else messages.push(hint);
     }
     show(messages.join('\n'),!ok);
+    const details = technicalDetails($('result'), technical);
     if (ok) {
-      verified = batch;
-      $('save').hidden = false;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = 'JSON indir';
+      button.onclick = () => download(batch);
+      details.append(button);
       if (batch.satirlar.some(row => row.skor_bilgisi)) {
         offerFlow($('result'), batch, {...data, urun_adi:$('product').selectedOptions[0].textContent});
       } else {
-        $('result').append('\nBu partide teklif üretilebilecek skorlu aday yok.');
+        $('result').append('\nTeklif göstermek için en az bir adaya kullanım tahmini girin.');
       }
     }
   } catch {
@@ -365,16 +397,19 @@ document.addEventListener('kupon-atandi', async () => {
 });
 
 get('/durum').then(data => {
-  $('mode').textContent = data.kayit ? 'PostgreSQL · Doğrulanan partiler demo şemasına kaydedilir.' :
-    'Önizleme · Partileri doğrulayıp indirebilirsiniz.';
-  if (!data.kayit) $('submit').textContent = 'Partiyi doğrula →';
+  $('mode').textContent = data.kayit ? 'Kontrolü geçen kupon adayları kaydedilir.' :
+    'Önizleme · Kupon adaylarını kontrol edip indirebilirsiniz.';
+  if (!data.kayit) $('submit').textContent = 'Kuponları kontrol et';
 }).catch(() => { $('mode').textContent = 'Kayıt durumu alınamadı.'; });
 
 customerPicker.restart().then(rows => {
-  if (rows.length && !selectedCustomer) selectCustomer(rows.includes('demo-musteri-001') ? 'demo-musteri-001' : rows[0]);
+  const requestedCustomer = new URLSearchParams(location.search).get('musteri');
+  if (!selectedCustomer && (requestedCustomer || rows.length)) {
+    selectCustomer(requestedCustomer || (rows.includes('demo-musteri-001') ? 'demo-musteri-001' : rows[0]));
+  }
 });
 manualPicker.restart().then(rows => {
-  if (!$('customer').value) useManualCustomer(rows.includes('b02-musteri') ? 'b02-musteri' : rows[0] || '');
+  if (!manualCustomer) useManualCustomer(rows.includes('b02-musteri') ? 'b02-musteri' : rows[0] || '');
 });
 get('/urunler').then(async rows => {
   for (const row of rows) $('product').add(new Option(row.urun_adi, row.urun_id));

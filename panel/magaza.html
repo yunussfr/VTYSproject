@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kahve Seti · Mağaza Vitrini</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/magaza.css">
+<script defer src="/offer.js"></script>
+<script defer src="/magaza.js"></script>
+<body class="store">
+<header><div><b>Mağaza Vitrini</b><a href="/">Kupon yönetimi</a></div></header>
+<main>
+<article class="store-product" aria-labelledby="product-title">
+  <div class="store-product-placeholder" aria-hidden="true"></div>
+  <div class="store-product-copy">
+    <h1 id="product-title">Kahve Seti</h1>
+    <p class="store-price">349 TL</p>
+    <button type="button" disabled title="Bu vitrinde sepet kapalı">Sepete ekle</button>
+  </div>
+</article>
+<section class="store-coupon" aria-labelledby="coupon-title">
+  <h2 id="coupon-title">Kupon teklifiniz</h2>
+  <p id="store-status" role="status"></p>
+  <button type="button" class="primary" id="store-start">Kuponu göster</button>
+  <div id="store-offer" aria-live="polite"></div>
+  <a href="/" id="store-history" hidden>Kabul geçmişini panelde aç</a>
+</section>
+</main>
+</body>
+</html>

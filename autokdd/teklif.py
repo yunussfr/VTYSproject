@@ -227,7 +227,8 @@ def accepted_offers(dsn, customer):
     with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
         rows = query(conn, "musteri_kabul_gecmisi", """
             SELECT r.kupon_id, u.ad AS urun_adi, k.indirim_tutari, k.minimum_sepet_tutari,
-                   c.para_birimi, s.skor, s.tur, a.atama_zamani, o.puan
+                   c.para_birimi, s.skor, s.tur, a.atama_zamani, o.puan,
+                   t.teklif_id, r.parti_id, r.kosu_id, s.model_kosu_id
             FROM demo.atamalar a JOIN demo.teklifler t USING (teklif_id)
             JOIN demo.skorlar s USING (skor_id)
             JOIN demo.parti_satirlari r USING (parti_id, satir_anahtari)
