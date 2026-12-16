@@ -68,17 +68,21 @@ python -m pip install -r panel/requirements.txt
 python -m panel
 ```
 
-[Yerel paneli açın](http://127.0.0.1:8030). İlk iki adayın temsili skorlarına 64 ve 59 yazın. Üçüncü aday için **Aday ekle** düğmesini kullanın. Skor boş bırakılabilir. Teklif saati Türkiye saatiyle 10.00 olarak alınır. Formda seçilen son geçerli günün ertesi 00.00 değeri sözleşmedeki hariç bitiş zamanıdır.
+[Yerel paneli açın](http://127.0.0.1:8030). Elle girişte müşteri kodunu arayın veya **Kod oluştur** düğmesini kullanın. Ürünü seçip kupon kataloğunda **Adaya ekle** ile kuponları forma alın. Katalog atanamayan kuponları da işaretleyerek gösterir. Teklif saati Türkiye saatiyle 10.00 olarak alınır. Formda seçilen son geçerli günün ertesi 00.00 değeri sözleşmedeki hariç bitiş zamanıdır.
 
 **Doğrula ve kaydet** düğmesi AutoKDD v1 JSON verisini `POST /autokdd/dogrula` adresine gönderir. Müşteri, ürün, kupon, teklif günü ve geçerlilik tarihleri zorunludur. Kampanya ve tutarlar PostgreSQL’deki seçili kombinasyondan gelir. Temsili skor isteğe bağlıdır. Skorsuz bir aday kaydedilebilir ve teklif oluşturmaz. Satır hatasını görmek için teklif gününü kuponun geçerlilik aralığı dışında bırakabilirsiniz. Aday kartındaki sayı, aynı kombinasyonun `demo.atamalar` tablosunda kupon atanmış benzersiz müşteri sayısıdır. PostgreSQL bağlantısı olmayan önizleme [B02 örnek kataloğunu](examples/b02/gecerli.json) kullanır.
 
-**Uygun kupon adayları** alanı seçili müşterinin model skorlarını gösterir. **Bu teklif akışının kararları** alanı ilk teklif oluşturulduğunda açılır ve o akışın teklif, ret, kabul, atama ve ödül kayıtlarını gösterir. Parti, aktarım koşusu ve skorun teknik kaynağı **Veri ve skor kaynağı** altında yer alır.
+**İlk teklif için uygun adaylar** alanı seçili müşterinin model skorlarını gösterir. İlk teklif açılınca **Bu teklif akışının kararları** görünür. **Önceden kabul edilen teklifler** alanı seçili müşterinin PostgreSQL’deki atamalarını ve teklif anındaki skorunu listeler. Kabul geçmişi müşteri değiştiğinde ve yeni kupon atandığında güncellenir.
 
 Testler için `python -m unittest discover -s tests` çalıştırın.
 
 ## B04 örnek üretimi
 
-Panelde **Örnek üret** düğmesine basın. Tohum 42 ve sürüm `b04-v1` ile aynı anonim müşteri için 18 Aralık tarihli iki geçmiş aday ve 21 Aralık tarihli üç kahve seti kuponu üretilir. Her parti ayrı bir v1 JSON dosyası olarak indirilebilir. Geçmiş kayıtları aday verisidir. Kabul veya kullanım sonucu içermez. Skorlar temsilidir. Tohum 42 için A, B, C skorları sırasıyla %53, %52, %69 olur. A → B karşı teklif akışını denemek için 1 kullanın (%85, %81, %67).
+Örnek üretici testler ve prova için `POST /autokdd/uret` üzerinden çalışır. Tohum 42 ve sürüm `b04-v1` ile aynı anonim müşteri için 18 Aralık tarihli iki geçmiş aday ve 21 Aralık tarihli üç kahve seti kuponu üretilir. Skorlar temsilidir.
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8030/autokdd/uret -Method Post -ContentType 'application/json' -Body '{"tohum":42}'
+```
 
 ### PostgreSQL bağlantısı
 
@@ -88,7 +92,7 @@ Bağlantı tanımlanmazsa panel yalnız doğrulama ve indirme yapar. [O02 kurulu
 VTYS_DEMO_DSN='dbname=vtys' python -m panel
 ```
 
-Bu modda **Partiyi doğrula** ve **Örnek üret** geçerli partileri otomatik kaydeder. Üretici geçmiş ve güncel partiyi tek işlemde yazar. Aynı içerik ve kimlikle yeniden deneme yeni koşu açar, satırları çoğaltmaz. Değişen içerik aynı kimlikle kabul edilmez. Elle giriş formu her gönderimde yeni bir parti kimliği üretir.
+Bu modda elle giriş ve üretici geçerli partileri otomatik kaydeder. Üretici geçmiş ve güncel partiyi tek işlemde yazar. Aynı içerik ve kimlikle yeniden deneme yeni koşu açar, satırları çoğaltmaz. Değişen içerik aynı kimlikle kabul edilmez. Elle giriş formu her gönderimde yeni bir parti kimliği üretir.
 
 ```sh
 psql -X -d vtys -v veri_alani=demo -v parti_id=b04-v1-42-21 -f sql/b04_ozet.sql
@@ -98,7 +102,7 @@ Test için yalnız 001, 002 ve 003 SQL dosyalarının uygulandığı **ayrı, te
 
 ## B05 ilk teklif ve karşı teklif
 
-**Örnek üret** için tohum 1 girip **İlk teklifi göster** düğmesine basın. A kuponu 300 TL sepete 30 TL indirim sunar. **Reddet** tek başına yeni teklif oluşturmaz. **Başka Teklif İste** ile 250 TL sepete aynı indirimi veren B gösterilir. Bu düğmeyi doğrudan kullanmak da ilk teklifi reddeder. Her akışta en fazla bir karşı teklif vardır.
+Elle girişte kahve setinin A, B ve C kuponlarına sırasıyla 64, 59 ve 55 temsili skorlarını verip partiyi kaydedin. **İlk teklifi göster** A kuponunu seçer. **Reddet** mevcut kararı kaydeder. Uygun aday varsa **Başka Teklif İste** ile 250 TL sepete aynı indirimi veren B gösterilir. Her akışta en fazla bir karşı teklif vardır.
 
 - [Aday sorgusu](sql/b05_adaylar.sql) seçili demo partisini, müşteriyi ve ürünü esas alır. Başarılı aktarım, kampanya durumu, bütçe, kuponun atanabilirliği, önceki atamalar, geçerlilik ve skor zamanları PostgreSQL'de denetlenir. Skorsuz satırlar elenir.
 - [Sıralama](autokdd/teklif.py) yüksek skoru önceler. Ayrı maliyet alanı bulunmadığından eşit skorda indirim tutarı düşük olan kazanır. Son eşitlikler kombinasyon ve kupon kimliğine göre çözülür. Karşı teklifte aynı para biriminde en az bir koşul iyileşmeli ve diğer koşul kötüleşmemelidir.
@@ -107,11 +111,11 @@ Test için yalnız 001, 002 ve 003 SQL dosyalarının uygulandığı **ayrı, te
 
 ## B06 kupon kartı ve karar geçmişi
 
-[Panelde](http://127.0.0.1:8030) tohum **1** ile örnek üretin ve **İlk teklifi göster** düğmesine basın. **Teklif analizi ve karar geçmişi** bölümünü açın. Ürünün üç adayını, skor kaynağını, model koşusunu ve partinin aktarım veya doğrulama koşusunu görebilirsiniz. Skorsuz adaylar da listelenir.
+[Panelde](http://127.0.0.1:8030) B05’teki elle giriş senaryosunu kullanın. **Bu teklif akışının kararları** bölümünde gösterilen teklifleri ve kararları takip edin.
 
 1. A teklifini reddedin ve **Başka Teklif İste** düğmesine basın. B kartında indirim 30 TL kalır. Minimum sepet 300 TL’den 250 TL’ye iner.
 2. **Kabul Et** ile B’yi seçin. Karar geçmişinde A’nın reddi, yeni teklif isteği ve B’nin kabulü görünür. B kampanyası 10 puan verir. İlk teklifte A’yı kabul etmek ödülsüzdür.
-3. Alternatif bulunmayan örnek için temiz bir senaryoda tohum **42** kullanın. İlk teklif zaten en düşük sepet koşuluna sahip olduğu için yeni teklif isteği akışı kapatır.
+3. Karşı teklif çıkmayan bir örnek için demo ürününde 344 ve 319 kuponlarını deneyin. 344 seçildiğinde 319 minimum sepeti yükselttiği için panel karşı teklif düğmesi yerine kuralı açıklar.
 
 Önizleme, kararları geçici olarak tutar ve ödülü örnek olarak gösterir. PostgreSQL bağlantısında kabul, atama ve varsa ödül aynı işlemde kaydedilir. [Karar sorgusu](sql/b06_gecmis.sql) ekranda açık olan teklif zinciriyle sınırlıdır. Paneldeki kabul gerçek kupon kullanımı olarak sayılmaz.
 

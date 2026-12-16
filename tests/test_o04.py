@@ -65,7 +65,9 @@ class OfferIntegrationTests(unittest.TestCase):
 
     def test_rejection_does_not_automatically_request(self):
         request = self.prepare("zincir")
-        first = handle(request, DSN)["teklif"]
+        offered = handle(request, DSN)
+        self.assertTrue(offered["karsi_teklif_var"])
+        first = offered["teklif"]
         self.assertEqual(first["kupon_id"], "kupon-b02-a")
         rejected = decide(first, "ret")
         self.assertEqual(len(rejected["gecmis"]), 1)
@@ -86,7 +88,9 @@ class OfferIntegrationTests(unittest.TestCase):
     def test_unsuitable_alternative_closes_chain(self):
         request = self.prepare("alternatifsiz")
         request["urun_id"] = "demo-urun-001"
-        first = handle(request, DSN)["teklif"]
+        offered = handle(request, DSN)
+        self.assertFalse(offered["karsi_teklif_var"])
+        first = offered["teklif"]
         result = decide(first, "yeni")
         self.assertEqual(result["durum"], "aday_yok")
         self.assertEqual(len(result["gecmis"]), 1)

@@ -14,11 +14,11 @@
 <p class="note" id="mode"></p>
 <section id="dmbgn">
 <h2>Müşterilerimiz</h2>
-<p id="customer-total" role="status">Müşteriler yükleniyor…</p>
-<ul id="customer-list" class="customer-list"></ul>
-<div class="customer-pagination">
-<button id="customer-more" type="button" hidden>Daha fazla göster</button>
-<button id="customer-less" type="button" hidden>Daha az göster</button>
+<div id="customer-picker">
+<label>Müşteri ara<input type="search" name="ara" placeholder="Müşteri kodu"></label>
+<p data-status role="status"></p>
+<ul data-list class="customer-list"></ul>
+<div class="pagination"><button data-more type="button" hidden>Daha fazla göster</button><button data-less type="button" hidden>Daha az göster</button></div>
 </div>
 <div class="customer-offers">
 <h3>DMBGN teklifleri</h3>
@@ -26,24 +26,33 @@
 <button id="customer-manual" type="button" hidden>Seçili müşteriyi elle girişte kullan</button>
 <div id="dmbgn-result" aria-live="polite">Teklifleri görmek için müşteri seçin.</div>
 </div>
+<div class="customer-offers">
+<h3>Önceden kabul edilen teklifler</h3>
+<div id="accepted-offers" aria-live="polite">Geçmişi görmek için müşteri seçin.</div>
+</div>
 </section>
-<form id="sample">
-<section class="sample">
-<div><h2>Örnek senaryo</h2><p>Aynı tohum, demo tarihleri ve temsili skorlarla aynı adayları üretir.</p></div>
-<label>Tohum<input id="seed" type="number" min="0" max="2147483647" step="1" value="42" required></label>
-<button class="primary" id="run">Örnek üret →</button>
-</section>
-<section id="preview" role="status" hidden></section>
-</form>
 <form id="form">
 <h2>Elle giriş</h2>
+<section id="manual-picker" aria-label="Elle giriş müşterisi">
+<label>Elle giriş için müşteri ara<input type="search" name="ara" placeholder="Müşteri kodu"></label>
+<p data-status role="status"></p>
+<ul data-list class="customer-list"></ul>
+<div class="pagination"><button data-more type="button" hidden>Daha fazla göster</button><button data-less type="button" hidden>Daha az göster</button></div>
+</section>
 <section class="settings">
-<label>Anonim müşteri<select id="customer" required><option>b02-musteri</option><option>demo-musteri-001</option></select></label>
+<label>Seçili müşteri<input id="customer" readonly></label>
 <button type="button" id="generate">+ Kod oluştur</button>
 <label>Ürün<select id="product" required></select></label>
 <label>Teklif günü<input id="day" type="date" required></label>
 </section>
-<div class="line"><h2>Kupon adayları <small id="count"></small></h2><button id="add" type="button">+ Aday ekle</button></div>
+<section id="coupon-picker">
+<h2>Kupon kataloğu</h2>
+<label>Kupon veya kampanya ara<input type="search" name="ara" placeholder="Kupon ya da kampanya kodu"></label>
+<p data-status role="status"></p>
+<ul data-list class="catalog-list"></ul>
+<div class="pagination"><button data-more type="button" hidden>Daha fazla göster</button><button data-less type="button" hidden>Daha az göster</button></div>
+</section>
+<h2>Kupon adayları <small id="count"></small></h2>
 <div id="rows"></div>
 <p class="note">Kampanya koşulları katalogdan gelir. Teklif günü geçerlilik aralığında olmalı. Temsili skor isteğe bağlıdır.</p>
 <div class="line"><button class="primary" disabled id="submit">Doğrula ve kaydet →</button><button id="save" type="button" hidden>JSON indir ↓</button></div>
@@ -54,7 +63,7 @@
 <section class="candidate">
 <div class="line"><div class="candidate-summary"><strong></strong><small class="assignment-count"></small></div><button type="button" class="remove">Kaldır</button></div>
 <div class="fields">
-<label>Kupon<select name="kupon_id"></select></label>
+<label>Kupon<input name="kupon_id" readonly></label>
 <label>Kampanya kodu<input name="kampanya_id" readonly></label>
 <label>İndirim<input type="number" name="indirim_tutari" readonly></label>
 <label>Minimum sepet<input type="number" name="minimum_sepet_tutari" readonly></label>

@@ -202,17 +202,43 @@ def archive_options(dsn, customer="demo-musteri-001"):
     return dict(parti=batch, kosu_id=archive["kosu_id"], adaylar=ranked)
 
 
-def customer_page(dsn, after):
+def customer_page(dsn, after, search=""):
     if not dsn:
         return dict(toplam=0, musteriler=[], sonraki=None)
     with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
-        total = query(conn, "musteri_sayisi", "SELECT count(*) AS n FROM demo.kullanicilar", ()).fetchone()["n"]
-        customers = query(conn, "musteri_sayfasi", """
-            SELECT musteri_id FROM demo.kullanicilar WHERE musteri_id > %s
+        filter_sql = """
+            strpos(lower(musteri_id), lower(%(search)s)) > 0
+            OR strpos(lower(kaynak_kullanici_id), lower(%(search)s)) > 0
+        """
+        params = dict(search=search, after=after)
+        total = query(conn, "musteri_sayisi", f"SELECT count(*) AS n FROM demo.kullanicilar WHERE {filter_sql}",
+                      params).fetchone()["n"]
+        customers = query(conn, "musteri_sayfasi", f"""
+            SELECT musteri_id FROM demo.kullanicilar WHERE musteri_id > %(after)s AND ({filter_sql})
             ORDER BY musteri_id LIMIT 21
-        """, (after,)).fetchall()
+        """, params).fetchall()
     page = [row["musteri_id"] for row in customers[:20]]
     return dict(toplam=total, musteriler=page, sonraki=page[-1] if len(customers) > 20 else None)
+
+
+def accepted_offers(dsn, customer):
+    if not dsn or not customer:
+        return []
+    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+        rows = query(conn, "musteri_kabul_gecmisi", """
+            SELECT r.kupon_id, u.ad AS urun_adi, k.indirim_tutari, k.minimum_sepet_tutari,
+                   c.para_birimi, s.skor, s.tur, a.atama_zamani, o.puan
+            FROM demo.atamalar a JOIN demo.teklifler t USING (teklif_id)
+            JOIN demo.skorlar s USING (skor_id)
+            JOIN demo.parti_satirlari r USING (parti_id, satir_anahtari)
+            JOIN demo.urunler u USING (urun_id)
+            JOIN demo.kombinasyonlar k USING (kombinasyon_id)
+            JOIN demo.kampanyalar c USING (kampanya_id)
+            LEFT JOIN demo.oduller o USING (teklif_id)
+            WHERE t.karar='kabul' AND r.musteri_id=%s
+            ORDER BY a.atama_zamani DESC, t.teklif_id
+        """, (customer,)).fetchall()
+    return list(map(serial, rows))
 
 
 def analysis(conn, key):
@@ -228,7 +254,11 @@ def analysis(conn, key):
         WHERE r.parti_id=%s AND r.musteri_id=%s AND r.urun_id=%s
         ORDER BY r.kupon_id, s.kaynak_toplama_sirasi DESC NULLS LAST, s.skor_zamani DESC, r.satir_anahtari
     """, (first["parti_id"], first["musteri_id"], first["urun_id"])).fetchall()
-    return dict(gecmis=list(map(serial, history)), adaylar=list(map(serial, candidates)))
+    counter = False
+    if len(history) == 1 and not first["yeni_istek"] and first["karar"] != "kabul":
+        scope = (first["parti_id"], first["musteri_id"], first["urun_id"])
+        counter = any(better(row, first) for row in query(conn, "karsi_teklif_uygunlugu", SQL, scope))
+    return dict(gecmis=list(map(serial, history)), adaylar=list(map(serial, candidates)), karsi_teklif_var=counter)
 
 
 def handle(request, dsn=None):
@@ -249,7 +279,10 @@ def handle(request, dsn=None):
             offer = preview(action, request)
             key = offer["teklif_id"] if offer else request.get("teklif_id")
             if key:
-                details["gecmis"] = list(map(serial, PREVIEWS[key]["history"]))
+                state = PREVIEWS[key]
+                details["gecmis"] = list(map(serial, state["history"]))
+                details["karsi_teklif_var"] = not state["closed"] and len(state["history"]) == 1 and any(
+                    better(row, state["offer"]) for row in state["rows"])
     result = dict(kalici=bool(dsn), **details)
     if offer:
         result.update(durum="teklif", teklif=serial(offer))

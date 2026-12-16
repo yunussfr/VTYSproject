@@ -33,21 +33,17 @@ strong,#count{background:#e3f1e8;color:#155842;padding:4px 10px;border-radius:7p
 @media(max-width:1050px){.fields{grid-template-columns:repeat(4,1fr)}}
 @media(max-width:760px){.settings,.fields{grid-template-columns:repeat(2,minmax(0,1fr))}section{padding:14px}h2{font-size:17px}button{padding:0 9px}.primary{padding:0 12px}header div{font-size:16px}}
 @media(max-width:390px){.fields,.settings{grid-template-columns:1fr}}
-.sample{display:flex;align-items:end;gap:16px;background:#e5efe5;margin-top:24px}
-.sample h2{margin:0 0 4px}
-.sample label{margin-left:auto;width:150px}
-#preview{overflow-wrap:anywhere}
-#preview h3{margin:18px 0 6px}
-#preview p{font-size:13px;margin:8px 0}
-#form h2+.settings{margin-top:0}
-@media(max-width:760px){.sample{flex-wrap:wrap;gap:10px}.sample label{margin:0;flex:1;min-width:95px}}
 .offer{margin:20px 0 6px;white-space:normal;overflow-wrap:anywhere}
 .customer-list{list-style:none;padding:0;margin:12px 0;display:grid;gap:6px;grid-template-columns:repeat(auto-fill,minmax(min(132px,100%),1fr))}
 .customer-list button{width:100%;height:auto;min-height:34px;padding:5px 8px;overflow-wrap:anywhere}
 .customer-list button[aria-pressed=true]{background:#12604e;color:white;border-color:#12604e}
 .customer-offers{margin-top:16px}
 .customer-offers h3{margin:0 0 4px}
-.customer-pagination,.candidate-summary{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.pagination,.candidate-summary{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.catalog-list{list-style:none;padding:0;display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}
+.catalog-list li{background:#fff;border:1px solid #dce4dc;border-radius:10px;padding:12px;overflow-wrap:anywhere}
+.catalog-list li button{margin-top:8px}
+[data-status]{margin:8px 0}
 #customer-manual{margin:8px 0}
 .candidate-summary small{color:#52645e}
 input[readonly]{background:#f4f6f1;color:#52645e}
@@ -58,7 +54,7 @@ input[readonly]{background:#f4f6f1;color:#52645e}
 .ticket{display:grid;grid-template-columns:1.45fr 1fr;background:#103d34;color:#fff;border-radius:16px;overflow:hidden}
 .terms,.why{padding:24px 28px;min-width:0}
 .ticket small{display:block;color:#c3ded2;letter-spacing:.05em}
-.ticket h3,#preview .ticket h3{margin:8px 0 0;font-size:19px}
+.ticket h3{margin:8px 0 0;font-size:19px}
 .discount{font-size:clamp(26px,4vw,40px);font-weight:760;color:#d0f287;letter-spacing:-.04em;margin-bottom:8px}
 .why{display:flex;flex-direction:column;justify-content:center;background:#174e43;border-left:2px dashed #7da59b}
 .why b{font-size:23px;margin:4px 0}
@@ -70,7 +66,6 @@ input[readonly]{background:#f4f6f1;color:#52645e}
 .analysis h4{font-size:16px;margin:18px 0 8px}
 .comparison{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
 .comparison>div{padding:14px;border:1px solid #dce4dc;border-radius:10px}
-.comparison .shown{border-color:#5b9582;background:#f4faf6}
 .comparison strong{display:inline-block;margin:10px 0 4px}
 .analysis small{display:block;color:#52645e;margin:4px 0}
 .event{border-left:3px solid #73a891;padding:3px 14px;margin:12px 0}

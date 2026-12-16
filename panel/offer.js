@@ -17,10 +17,6 @@ function offerFlow(parent, batch, run, rankedOptions) {
   const score = row => row.skor == null ? 'Skorsuz' :
     (row.tur === 'temsili' ? 'Temsili ' : 'Model ') +
     Number(row.skor).toLocaleString('tr-TR', {style:'percent',maximumFractionDigits:2});
-  const previewRows = batch.satirlar.filter(r => r.urun_id === first.urun_id &&
-    r.musteri_id === first.musteri_id).map(r => ({
-      ...r, ...r.skor_bilgisi, model_kosu_id:r.skor_bilgisi?.kosu_id || r.model_kosu_id, kosu_id:run.kosu_id
-    }));
   let active;
   function button(target, text, action) {
     const btn = add(target, 'button', text);
@@ -28,22 +24,18 @@ function offerFlow(parent, batch, run, rankedOptions) {
     btn.dataset.action = action;
     btn.onclick = () => send(action);
   }
-  function analysis(data, product, history, expanded, ranked = false) {
+  function showCandidates(rows) {
     const section = add(box, 'details', null, 'analysis');
-    section.open = expanded;
-    const rows = data.adaylar || previewRows;
-    const title = ranked ? 'Uygun kupon adayları' : 'Aday karşılaştırması';
-    add(section, 'summary', title + ' (' + rows.length + ')');
-    add(section, 'h4', product + ' · ' + first.musteri_id);
-    if (ranked) add(section, 'p', 'Model skoru, müşteri kuponu toplarsa kullanma olasılığını tahmin eder.');
+    section.open = true;
+    add(section, 'summary', 'İlk teklif için uygun adaylar (' + rows.length + ')');
+    add(section, 'h4', 'Demo ürünü · ' + first.musteri_id);
+    add(section, 'p', 'Model skoru, müşteri kuponu toplarsa kullanma olasılığını tahmin eder.');
     const grid = add(section, 'div', null, 'comparison');
     for (const [index, row] of rows.entries()) {
-      const match = history.find(t => t.kupon_id === row.kupon_id);
-      const item = add(grid, 'div', null, match ? 'shown' : '');
-      add(item, 'b', (ranked ? `${index + 1}. ` : '') + row.kupon_id);
+      const item = add(grid, 'div');
+      add(item, 'b', `${index + 1}. ${row.kupon_id}`);
       add(item, 'div', money(row.minimum_sepet_tutari) + ' sepete ' + money(row.indirim_tutari) + ' indirim');
       add(item, 'strong', score(row));
-      if (!ranked) add(item, 'small', match ? match.sira + '. teklif' : 'Bu akışta gösterilmedi');
     }
     const sources = add(section, 'details', null, 'offer-sources');
     add(sources, 'summary', 'Veri ve skor kaynağı');
@@ -52,6 +44,8 @@ function offerFlow(parent, batch, run, rankedOptions) {
       const origin = row.kaynak_oturum_id ? ` · Kaynak oturum ${row.kaynak_oturum_id} · Arşiv kesimi ${row.kaynak_toplama_sirasi}` : '';
       add(sources, 'div', `${row.kupon_id} · ${row.skor_kaynagi} · Skor koşusu ${row.model_kosu_id}${origin}`);
     }
+  }
+  function showDecisions(history) {
     if (!history.length) return;
     const decisions = add(box, 'div', null, 'analysis');
     add(decisions, 'h4', 'Bu teklif akışının kararları');
@@ -67,7 +61,6 @@ function offerFlow(parent, batch, run, rankedOptions) {
     }
   }
   function render(data, action) {
-    const expanded = box.querySelector('details')?.open || false;
     box.replaceChildren();
     const history = data.gecmis || [];
     const product = history[0]?.urun_adi || run.urun_adi || (first.urun_id === 'b02-urun' ? 'Örnek kahve seti' : 'Demo ürünü');
@@ -88,8 +81,7 @@ function offerFlow(parent, batch, run, rankedOptions) {
       add(side, 'b', score(t));
       add(side, 'div', t.secim_gerekcesi);
       if (t.sira === 2) {
-        const old = active?.sira === 1 ? active : history[0];
-        const prior = (data.adaylar || previewRows).find(r => r.kupon_id === old.kupon_id);
+        const prior = history[0];
         for (const [key, title] of [['minimum_sepet_tutari','Minimum sepet'],['indirim_tutari','İndirim']]) {
           if (prior && +prior[key] !== +t[key])
             add(side, 'div', title + ' · ' + money(prior[key]) + ' → ' + money(t[key]), 'change');
@@ -98,21 +90,24 @@ function offerFlow(parent, batch, run, rankedOptions) {
       active = t;
     }
     const controls = add(box, 'div', null, 'decisions');
+    const noCounter = 'Karşı teklif için minimum sepet yükselmemeli, indirim azalmamalı ve koşullardan en az biri iyileşmeli. Bu kurala uyan aday yok.';
     if (data.durum === 'teklif') {
       button(controls, 'Kabul Et', 'kabul');
       button(controls, 'Reddet', 'ret');
-      if (t.sira === 1) button(controls, 'Başka Teklif İste', 'yeni');
     } else if (data.durum === 'reddedildi') {
       add(controls, 'b', t.sira === 1 ? 'İlk teklif reddedildi.' : 'Karşı teklif reddedildi. Akış tamamlandı.');
-      if (t.sira === 1) button(controls, 'Başka Teklif İste', 'yeni');
     } else if (data.durum === 'kabul_edildi') {
       add(controls, 'b', (data.kalici ? 'Kupon kabul edildi ve atandı.' :
         'Önizlemede kabul edildi. Kalıcı atama yapılmadı.') + (last.puan ? ' · +' + last.puan + ' puan' : ''));
     } else {
       add(controls, 'b', action === 'ilk' ? 'Bu ürün için uygun, skorlu kupon yok.' :
-        'Daha avantajlı bir kupon bulunamadı. Akış tamamlandı.');
+        'Karşı teklif artık uygun değil. Akış tamamlandı.');
     }
-    analysis(data, product, history, expanded);
+    if (t?.sira === 1 && ['teklif','reddedildi'].includes(data.durum)) {
+      if (data.karsi_teklif_var) button(controls, 'Başka Teklif İste', 'yeni');
+      else add(box, 'p', noCounter);
+    }
+    showDecisions(history);
   }
   async function send(action) {
     box.querySelectorAll('button').forEach(b => b.disabled = true);
@@ -134,7 +129,7 @@ function offerFlow(parent, batch, run, rankedOptions) {
     }
   }
   if (rankedOptions) {
-    analysis({adaylar:rankedOptions}, 'Demo ürünü', [], true, true);
+    showCandidates(rankedOptions);
     if (!rankedOptions.length) {
       add(box, 'p', 'Bu parti için şu anda atanabilir kupon yok.');
       return;

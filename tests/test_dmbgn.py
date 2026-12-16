@@ -42,6 +42,8 @@ class DmbgnArchiveTests(unittest.TestCase):
         self.assertEqual(first["musteriler"], ordered[:20])
         self.assertEqual(second["musteriler"], ordered[20:])
         self.assertIsNone(second["sonraki"])
+        self.assertEqual(customer_page(DSN, "", "98900022")["musteriler"], ["dmbgn-98900022"])
+        self.assertEqual(customer_page(DSN, "", "9990")["musteriler"], ["demo-musteri-001"])
         self.assertIsNone(archive_options(DSN, f"dmbgn-{users[1]}"))
         options = archive_options(DSN, f"dmbgn-{user}")
         self.assertEqual([(row["kupon_id"], row["kaynak_oturum_id"], row["kaynak_toplama_sirasi"])

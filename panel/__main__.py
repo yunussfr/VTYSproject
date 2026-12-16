@@ -10,9 +10,9 @@ from urllib.parse import parse_qs, urlsplit
 import psycopg
 
 from autokdd.demo import BatchConflict, process
-from autokdd.katalog import form_catalog
+from autokdd.katalog import coupon_page, form_catalog, products
 from autokdd.uretici import generate
-from autokdd.teklif import OfferError, archive_options, customer_page, handle
+from autokdd.teklif import OfferError, accepted_offers, archive_options, customer_page, handle
 
 DSN = os.environ.get("VTYS_DEMO_DSN")
 
@@ -44,13 +44,22 @@ class Handler(BaseHTTPRequestHandler):
             except psycopg.Error:
                 return self.reply({"mesaj": "PostgreSQL kupon kataloğu okunamadı."}, status=503)
         url = urlsplit(self.path)
-        if url.path in ("/autokdd/dmbgn", "/musteriler"):
+        if url.path in ("/autokdd/dmbgn", "/musteriler", "/musteri-atamalari", "/urunler", "/kuponlar"):
             try:
                 params = parse_qs(url.query, max_num_fields=4)
+                after = params.get("sonra", [""])[0]
+                search = params.get("ara", [""])[0].strip()
+                customer = params.get("musteri", ["demo-musteri-001"])[0]
                 with trace():
                     if url.path == "/musteriler":
-                        return self.reply(customer_page(DSN, params.get("sonra", [""])[0]))
-                    return self.reply(archive_options(DSN, params.get("musteri", ["demo-musteri-001"])[0]))
+                        return self.reply(customer_page(DSN, after, search))
+                    if url.path == "/musteri-atamalari":
+                        return self.reply(accepted_offers(DSN, customer))
+                    if url.path == "/urunler":
+                        return self.reply(products(DSN))
+                    if url.path == "/kuponlar":
+                        return self.reply(coupon_page(DSN, params.get("urun", [""])[0], after, search))
+                    return self.reply(archive_options(DSN, customer))
             except ValueError:
                 return self.reply({"mesaj": "Müşteri sorgusu geçersiz."}, status=400)
             except psycopg.Error:
