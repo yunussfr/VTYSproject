@@ -20,12 +20,13 @@ FIELDS = ("urun_id", "kampanya_id", "kombinasyon_id", "kupon_id", "indirim_tutar
           "minimum_sepet_tutari", "para_birimi")
 CATALOG = {row["kupon_id"]: {k: row[k] for k in FIELDS}
            for row in read("examples/b02/gecerli.json")["satirlar"]}
+PREVIEW_CATALOG = {(row["urun_id"], row["kupon_id"]): row for row in CATALOG.values()}
 
 
 ARCHIVE = {r["kupon_id"]: r for r in read("examples/dmbgn_demo_parti.json")["satirlar"]}
 
 
-def validate(batch):
+def validate(batch, catalog=PREVIEW_CATALOG):
     errors = []
     result = dict(parti_id=batch.get("parti_id"), kaynak=batch.get("kaynak"),
                   kosu_id=uuid4().hex, durum="hatali", hatalar=errors)
@@ -48,6 +49,7 @@ def validate(batch):
 
     cutoff = datetime.fromisoformat(batch.get("teklif_kesimi", batch["olusturma_zamani"]))
     keys, coupons = set(), set()
+    known_coupons = {coupon for _, coupon in catalog}
     for row in batch["satirlar"]:
         key, coupon = row["satir_anahtari"], row["kupon_id"]
         if key in keys:
@@ -57,9 +59,12 @@ def validate(batch):
         if pair in coupons:
             error(row, "kupon_id", "tekrar_kupon", "Bu müşteriye aynı kupon iki kez girildi.")
         coupons.add(pair)
-        expected = CATALOG.get(coupon)
+        expected = catalog.get((row["urun_id"], coupon))
         if not expected:
-            error(row, "kupon_id", "bilinmeyen_kupon", "Kupon demo kataloğunda yok.")
+            if coupon in known_coupons:
+                error(row, "urun_id", "urun_kombinasyon_eslesmiyor", "Kupon seçili ürünle eşleşmiyor.")
+            else:
+                error(row, "kupon_id", "bilinmeyen_kupon", "Kupon atanabilir katalogda yok.")
         else:
             for field, value in expected.items():
                 if row[field] != value:

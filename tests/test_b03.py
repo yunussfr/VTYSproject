@@ -1,6 +1,13 @@
+import os
 import unittest
 
-from autokdd.elle import read, validate
+from autokdd.demo import process
+from autokdd.elle import FIELDS, read, validate
+from autokdd.katalog import coupon_page, form_catalog
+from autokdd.teklif import accepted_offers, handle
+
+
+DSN = os.environ.get("VTYS_TEST_DSN")
 
 
 class ManualBatchTests(unittest.TestCase):
@@ -43,3 +50,33 @@ class ManualBatchTests(unittest.TestCase):
     def test_missing_key(self):
         del self.first["kupon_id"]
         self.assertIn("sozlesme", self.codes())
+
+
+@unittest.skipUnless(DSN, "VTYS_TEST_DSN gerekli")
+class LiveCatalogTests(unittest.TestCase):
+    def test_new_catalog_candidate_and_real_assignment_count(self):
+        def find_coupon():
+            return next(row for row in form_catalog(DSN) if row["kupon_id"] == "demo-kupon-13")
+
+        coupon = find_coupon()
+        first_page = coupon_page(DSN, "demo-urun-001", "", "")
+        next_page = coupon_page(DSN, "demo-urun-001", first_page["sonraki"], "")
+        self.assertEqual(len({record["kupon_id"] for record in first_page["kuponlar"] + next_page["kuponlar"]}), 40)
+        unassignable = coupon_page(DSN, "demo-urun-001", "", "demo-kupon-436")["kuponlar"]
+        self.assertEqual([(record["kupon_id"], record["atanabilir"]) for record in unassignable],
+                         [("demo-kupon-436", False)])
+        initial_count = coupon["atanan_musteri"]
+        batch = read("examples/b02/gecerli.json")
+        batch["parti_id"] = "test-b03-katalog"
+        row = batch["satirlar"][0]
+        row.update({key: coupon[key] for key in FIELDS}, musteri_id="test-b03-katalog")
+        batch["satirlar"] = [row]
+        self.assertEqual(process([batch], DSN)[0]["aktarilan"], 1)
+        offer = handle(dict(islem="ilk", parti_id=batch["parti_id"], musteri_id=row["musteri_id"],
+                            urun_id=row["urun_id"]), DSN)["teklif"]
+        self.assertEqual(find_coupon()["atanan_musteri"], initial_count)
+        self.assertEqual(accepted_offers(DSN, row["musteri_id"]), [])
+        for _ in range(2):
+            handle(dict(islem="kabul", teklif_id=offer["teklif_id"]), DSN)
+        self.assertEqual(find_coupon()["atanan_musteri"], initial_count + 1)
+        self.assertEqual([record["kupon_id"] for record in accepted_offers(DSN, row["musteri_id"])], ["demo-kupon-13"])

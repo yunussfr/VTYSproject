@@ -5,17 +5,30 @@ import logging
 from autokdd.queries import trace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import psycopg
 
 from autokdd.demo import BatchConflict, process
-from autokdd.elle import CATALOG
+from autokdd.katalog import coupon_page, form_catalog, products
+from autokdd.musteri import (
+    ProfileValidationError,
+    customer_predictions,
+    customer_profile,
+    generate_storefront_offer,
+    save_customer_profile,
+    storefront_offer_source,
+)
 from autokdd.uretici import generate
-from autokdd.teklif import OfferError, handle
+from autokdd.teklif import OfferError, accepted_offers, archive_options, customer_page, handle
+from autokdd.uzay import customer_space
 
 DSN = os.environ.get("VTYS_DEMO_DSN")
 
 ROOT = Path(__file__).parent
+PAGES = {"/": "index.html", "/magaza": "magaza.html"}
+ASSETS = {"/style.css": "text/css", "/magaza.css": "text/css", "/app.js": "text/javascript",
+          "/offer.js": "text/javascript", "/magaza.js": "text/javascript", "/uzay.js": "text/javascript"}
 
 
 def reject_constant(value):
@@ -37,12 +50,61 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/durum":
             return self.reply({"kayit": bool(DSN)})
         if self.path == "/katalog":
-            return self.reply(list(CATALOG.values()))
-        mime = {"/": "text/html", "/app.js": "text/javascript", "/offer.js": "text/javascript", "/style.css": "text/css"}
-        if self.path not in mime:
-            return self.send_error(404)
-        path = "index.html" if self.path == "/" else self.path[1:]
-        self.reply((ROOT / path).read_bytes(), mime[self.path])
+            try:
+                with trace():
+                    return self.reply(form_catalog(DSN))
+            except psycopg.Error:
+                return self.reply({"mesaj": "PostgreSQL kupon kataloğu okunamadı."}, status=503)
+        url = urlsplit(self.path)
+        if url.path in (
+            "/autokdd/dmbgn",
+            "/musteriler",
+            "/musteri-uzayi",
+            "/musteri-profil",
+            "/musteri-tahminleri",
+            "/magaza-teklifleri",
+            "/musteri-atamalari",
+            "/urunler",
+            "/kuponlar",
+        ):
+            try:
+                params = parse_qs(url.query, max_num_fields=8)
+                after = params.get("sonra", [""])[0]
+                search = params.get("ara", [""])[0].strip()
+                customer = params.get("musteri", ["demo-musteri-001"])[0]
+                with trace():
+                    if url.path == "/musteriler":
+                        return self.reply(customer_page(DSN, after, search))
+                    if url.path == "/musteri-uzayi":
+                        limit = int(params.get("limit", ["300"])[0])
+                        min_weight = float(params.get("min_weight", ["0.60"])[0])
+                        cluster = params.get("kume", [""])[0]
+                        selected = params.get("secili", [""])[0]
+                        return self.reply(customer_space(DSN, limit, min_weight, cluster, search, selected))
+                    if url.path == "/musteri-profil":
+                        return self.reply(customer_profile(DSN, customer))
+                    if url.path == "/musteri-tahminleri":
+                        return self.reply(customer_predictions(DSN, customer))
+                    if url.path == "/magaza-teklifleri":
+                        return self.reply(storefront_offer_source(DSN, customer, params.get("urun", [""])[0]))
+                    if url.path == "/musteri-atamalari":
+                        return self.reply(accepted_offers(DSN, customer))
+                    if url.path == "/urunler":
+                        return self.reply(products(DSN))
+                    if url.path == "/kuponlar":
+                        return self.reply(coupon_page(DSN, params.get("urun", [""])[0], after, search))
+                    return self.reply(archive_options(DSN, customer))
+            except ProfileValidationError as exc:
+                return self.reply({"mesaj": str(exc)}, status=400)
+            except ValueError:
+                return self.reply({"mesaj": "Müşteri sorgusu geçersiz."}, status=400)
+            except psycopg.Error:
+                return self.reply({"mesaj": "Müşteriler veya DMBGN adayları PostgreSQL’den okunamadı."}, status=503)
+        if url.path in PAGES:
+            return self.reply((ROOT / PAGES[url.path]).read_bytes(), "text/html")
+        if url.path in ASSETS:
+            return self.reply((ROOT / url.path[1:]).read_bytes(), ASSETS[url.path])
+        self.send_error(404)
 
     def log_request(self, code="-", size="-"):
         # BaseHTTPRequestHandler would include the caller and the URL.
@@ -50,7 +112,7 @@ class Handler(BaseHTTPRequestHandler):
 
     @trace()
     def do_POST(self):
-        if self.path not in ("/autokdd/dogrula", "/autokdd/uret", "/teklif"):
+        if self.path not in ("/autokdd/dogrula", "/autokdd/uret", "/teklif", "/musteri-profil", "/magaza-teklif-uret"):
             return self.send_error(404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -61,6 +123,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
             if self.path == "/teklif":
                 return self.reply(handle(batch, DSN))
+            if self.path == "/musteri-profil":
+                return self.reply(save_customer_profile(DSN, batch))
+            if self.path == "/magaza-teklif-uret":
+                return self.reply(
+                    generate_storefront_offer(DSN, batch.get("musteri_id", ""), batch.get("urun_id", "b02-urun"))
+                )
             if self.path == "/autokdd/uret":
                 batches = generate(batch.get("tohum"))
                 results = process(batches, DSN)
@@ -68,6 +136,8 @@ class Handler(BaseHTTPRequestHandler):
             if batch.get("kaynak") != "elle" or "uretici" in batch:
                 return self.reply({"mesaj": "Bu adres yalnız elle giriş içindir."}, status=400)
             self.reply(process([batch], DSN)[0])
+        except ProfileValidationError as exc:
+            self.reply({"mesaj": str(exc)}, status=400)
         except OfferError as exc:
             self.reply({"mesaj": str(exc)}, status=409)
         except BatchConflict as exc:

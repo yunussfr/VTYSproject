@@ -1,0 +1,1000 @@
+// 3B Müşteri Uzayı & Etkileşimli Korelasyon Ağ Haritası
+(function () {
+  const CLUSTER_STYLE = {
+    0: {
+      name: 'Premium',
+      label: 'Sadık Müşteri Kümesi',
+      core: '#fff8d4',
+      mid: '#f7cf64',
+      glow: 'rgba(246, 189, 66, 0.28)',
+      edge: 'rgba(247, 207, 100, 0.88)',
+      halo: 'rgba(247, 207, 100, 0.28)',
+    },
+    1: {
+      name: 'Yeni',
+      label: 'Yeni Müşteri Kümesi',
+      core: '#e8faff',
+      mid: '#54c6ff',
+      glow: 'rgba(66, 178, 255, 0.26)',
+      edge: 'rgba(92, 204, 255, 0.86)',
+      halo: 'rgba(84, 198, 255, 0.25)',
+    },
+    2: {
+      name: 'Standart',
+      label: 'Standart Müşteri Kümesi',
+      core: '#ffffff',
+      mid: '#d7e5f7',
+      glow: 'rgba(195, 218, 248, 0.22)',
+      edge: 'rgba(216, 232, 252, 0.82)',
+      halo: 'rgba(215, 230, 248, 0.22)',
+    },
+  };
+
+  const CLUSTER_CENTERS = {
+    0: [-0.52, 0.24, 0.30],
+    1: [0.58, -0.14, 0.24],
+    2: [-0.06, -0.48, -0.34],
+  };
+
+  const CLUSTER_FILTERS = [
+    { key: '', label: 'Tüm Kümelenmeler' },
+    { key: '0', label: 'Premium (Sarı)' },
+    { key: '1', label: 'Yeni (Mavi)' },
+    { key: '2', label: 'Standart (Beyaz)' },
+  ];
+
+  const CORR_STEPS = [
+    { value: 0.60, label: '> 0.60' },
+    { value: 0.70, label: '> 0.70' },
+    { value: 0.80, label: '> 0.80' },
+    { value: 0.85, label: '> 0.85' },
+    { value: 0.0, label: 'Tümü' },
+  ];
+
+  function makeGlowSprite(core, mid, glow) {
+    const size = 96;
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const g = c.getContext('2d');
+    const half = size / 2;
+    const grad = g.createRadialGradient(half, half, 0.5, half, half, half);
+    grad.addColorStop(0.0, '#ffffff');
+    grad.addColorStop(0.14, core);
+    grad.addColorStop(0.28, mid);
+    grad.addColorStop(0.54, glow);
+    grad.addColorStop(1.0, 'rgba(0,0,0,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, size, size);
+    return c;
+  }
+
+  function uniquenessTier(score) {
+    if (score >= 0.80) return 'Yüksek';
+    if (score >= 0.55) return 'Orta';
+    return 'Düşük';
+  }
+
+  function formatNumber(n) {
+    return Number(n || 0).toLocaleString('tr-TR');
+  }
+
+  function createCustomerSpace({ onSelect, onSubtitle }) {
+    const stage = document.getElementById('space-stage');
+    const canvas = document.getElementById('space-canvas');
+    if (!stage || !canvas) return null;
+    const ctx = canvas.getContext('2d');
+
+    const elFps = document.getElementById('space-fps');
+    const elChip = document.getElementById('space-cluster-chip');
+    const elAutoRotate = document.getElementById('space-autorotate-btn');
+    const elZoomMain = document.getElementById('space-zoom-label');
+    const elZoomIn = document.getElementById('space-zoom-in-btn');
+    const elZoomPlus = document.getElementById('space-zoom-plus');
+    const elZoomMinus = document.getElementById('space-zoom-minus');
+    const elReset = document.getElementById('space-reset-btn');
+    const elCorrBtn = document.getElementById('space-corr-btn');
+    const elCorrLabel = document.getElementById('space-corr-label');
+    const elGroupBtn = document.getElementById('space-group-btn');
+    const elLoadMore = document.getElementById('space-load-more');
+    const elLoadSummary = document.getElementById('space-load-summary');
+    const elCallout = document.getElementById('space-callout');
+    const elCalloutTitle = document.getElementById('callout-title');
+    const elCalloutSegment = document.getElementById('callout-segment');
+    const elCalloutUniqueness = document.getElementById('callout-uniqueness');
+    const elCalloutEdges = document.getElementById('callout-edges');
+    const elCalloutStrongest = document.getElementById('callout-strongest');
+    const elHoverTip = document.getElementById('space-hover-tip');
+    const elEmpty = document.getElementById('space-empty');
+
+    const sprites = {
+      0: makeGlowSprite(CLUSTER_STYLE[0].core, CLUSTER_STYLE[0].mid, CLUSTER_STYLE[0].glow),
+      1: makeGlowSprite(CLUSTER_STYLE[1].core, CLUSTER_STYLE[1].mid, CLUSTER_STYLE[1].glow),
+      2: makeGlowSprite(CLUSTER_STYLE[2].core, CLUSTER_STYLE[2].mid, CLUSTER_STYLE[2].glow),
+    };
+
+    // Derin uzay yıldız tozu (deterministik)
+    const stars = [];
+    for (let i = 0; i < 190; i++) {
+      const a = (i * 137.508) % 360;
+      const r = Math.sqrt((i + 1) / 190);
+      stars.push({
+        x: Math.cos(a) * r * 1.15,
+        y: Math.sin(a * 1.3) * r * 1.15,
+        size: 0.6 + (i % 5) * 0.28,
+        alpha: 0.12 + (i % 7) * 0.055,
+        phase: i * 0.43,
+        tint: i % 9 === 0 ? '#9ed4ff' : i % 13 === 0 ? '#ffe6a3' : '#d8e6f8',
+      });
+    }
+
+    const state = {
+      visible: true,
+      width: 960,
+      height: 540,
+      dpr: Math.min(window.devicePixelRatio || 1, 2),
+      limit: 300,
+      clusterIdx: 0,
+      corrIdx: 0,
+      groupMode: false,
+      groupFactor: 0,
+      autoRotate: true,
+      search: '',
+      selectedId: 'demo-musteri-001',
+      hoveredId: null,
+      loading: false,
+      fetchVersion: 0,
+
+      // Veri
+      totalCustomers: 0,
+      spaceTotal: 0,
+      filterTotal: 0,
+      hasMore: false,
+      nodes: [],
+      nodeMap: new Map(),
+      edges: [],
+      adjacency: new Map(),
+
+      // 3B Kamera
+      rotY: -0.42,
+      rotX: 0.24,
+      targetRotY: -0.42,
+      targetRotX: 0.24,
+      velY: 0,
+      velX: 0,
+      zoom: 1.28,
+      targetZoom: 1.28,
+      panX: 0,
+      panY: 0,
+      targetPanX: 0,
+      targetPanY: 0,
+
+      // Etkileşim
+      dragging: false,
+      panning: false,
+      moved: false,
+      lastX: 0,
+      lastY: 0,
+
+      // Ekran koordinatları
+      projected: [],
+      projectedMap: new Map(),
+
+      // FPS ölçümü
+      frames: 0,
+      fpsTime: performance.now(),
+      rafId: 0,
+    };
+
+    function resize() {
+      const rect = stage.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      state.width = rect.width;
+      state.height = rect.height;
+      state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(rect.width * state.dpr);
+      canvas.height = Math.round(rect.height * state.dpr);
+    }
+
+    const ro = new ResizeObserver(resize);
+    ro.observe(stage);
+    resize();
+
+    function currentCluster() {
+      return CLUSTER_FILTERS[state.clusterIdx];
+    }
+
+    function currentCorr() {
+      return CORR_STEPS[state.corrIdx];
+    }
+
+    function updateControlsUI() {
+      if (elChip) {
+        elChip.innerHTML = 'Aktif Filtre: <b>' + currentCluster().label + '</b>';
+      }
+      if (elCorrLabel) {
+        elCorrLabel.textContent = 'Korelasyon Filtresi: ' + currentCorr().label;
+      }
+      if (elAutoRotate) {
+        elAutoRotate.setAttribute('aria-pressed', String(state.autoRotate));
+      }
+      if (elGroupBtn) {
+        elGroupBtn.setAttribute('aria-pressed', String(state.groupMode));
+      }
+      if (elLoadSummary) {
+        const shown = state.nodes.length;
+        const total = state.totalCustomers || state.spaceTotal;
+        elLoadSummary.textContent = '(' + formatNumber(total) + ' müşteri arasından ' + formatNumber(shown) + ' gösteriliyor)';
+      }
+      if (elLoadMore) {
+        elLoadMore.disabled = state.loading || !state.hasMore;
+        const mainSpan = elLoadMore.querySelector('.load-more-main');
+        if (mainSpan) {
+          mainSpan.textContent = state.loading
+            ? 'Noktalar yükleniyor…'
+            : state.hasMore
+              ? '+ Daha Fazla Nokta Yükle'
+              : 'Tüm Uzay Noktaları Gösteriliyor';
+        }
+      }
+      if (onSubtitle) {
+        onSubtitle(state.totalCustomers);
+      }
+    }
+
+    function updateCallout(node, sx, sy) {
+      if (!node || !state.visible) {
+        elCallout.hidden = true;
+        return;
+      }
+      elCallout.hidden = false;
+      elCalloutTitle.textContent = 'Müşteri: ' + node.id + ' [Seçili]';
+      elCalloutSegment.textContent = 'Segment: ' + node.segment_etiketi;
+      const pct = Math.round(node.uniqueness_score * 100);
+      elCalloutUniqueness.textContent = 'Veri Özgünlüğü: %' + pct + ' (' + uniquenessTier(node.uniqueness_score) + ')';
+      elCalloutEdges.textContent = 'Korelasyon Bağı: ' + formatNumber(node.bag_sayisi) + ' Müşteri';
+      if (node.en_guclu_bag) {
+        elCalloutStrongest.textContent =
+          'En Güçlü Bağ: ' + node.en_guclu_bag.hedef + ' (Korelasyon: ' + node.en_guclu_bag.weight.toFixed(2) + ')';
+      } else {
+        elCalloutStrongest.textContent = 'En Güçlü Bağ: Bu eşikte bağ yok';
+      }
+
+      const cardW = elCallout.offsetWidth || 268;
+      const cardH = elCallout.offsetHeight || 118;
+      const pad = 16;
+      const leftSafe = state.width >= 760 ? 228 : pad;
+      const rightLimit = state.width - cardW - pad;
+      const preferRight = sx + 26 + cardW <= state.width - pad || sx - cardW - 26 < leftSafe;
+      let left = preferRight ? sx + 26 : sx - cardW - 26;
+      left = Math.max(leftSafe, Math.min(Math.max(leftSafe, rightLimit), left));
+      let top = sy - cardH * 0.45;
+      top = Math.max(60, Math.min(state.height - cardH - 90, top));
+
+      elCallout.style.left = Math.round(left) + 'px';
+      elCallout.style.top = Math.round(top) + 'px';
+
+      const anchorRightSide = left >= sx;
+      return {
+        anchorX: anchorRightSide ? left : left + cardW,
+        anchorY: top + cardH * 0.45,
+      };
+    }
+
+    function buildAdjacency() {
+      state.adjacency.clear();
+      for (const edge of state.edges) {
+        if (!state.adjacency.has(edge.kaynak)) state.adjacency.set(edge.kaynak, []);
+        if (!state.adjacency.has(edge.hedef)) state.adjacency.set(edge.hedef, []);
+        state.adjacency.get(edge.kaynak).push(edge);
+        state.adjacency.get(edge.hedef).push(edge);
+      }
+    }
+
+    async function fetchSpace() {
+      const version = ++state.fetchVersion;
+      state.loading = true;
+      updateControlsUI();
+      if (!state.nodes.length) {
+        elEmpty.hidden = false;
+        elEmpty.textContent = '3D uzay verisi yükleniyor…';
+      }
+      try {
+        const params = new URLSearchParams({
+          limit: String(state.limit),
+          min_weight: String(currentCorr().value),
+          kume: currentCluster().key,
+          ara: state.search,
+          secili: state.selectedId || '',
+        });
+        const response = await fetch('/musteri-uzayi?' + params.toString());
+        const data = await response.json();
+        if (version !== state.fetchVersion) return;
+        if (!response.ok) throw new Error(data.mesaj || 'Uzay verisi alınamadı');
+
+        state.totalCustomers = data.toplam_musteri || 0;
+        state.spaceTotal = data.uzay_toplam || 0;
+        state.filterTotal = data.filtre_toplam || 0;
+        state.hasMore = Boolean(data.daha_fazla_var);
+        state.nodes = data.dugumler || [];
+        state.edges = data.baglar || [];
+        state.nodeMap = new Map(state.nodes.map(n => [n.id, n]));
+        buildAdjacency();
+
+        if (!state.nodes.length) {
+          elEmpty.hidden = false;
+          elEmpty.textContent = 'Henüz 3B uzay koordinatı bulunamadı. Uzay tablosunu doldurup sayfayı yenileyin.';
+        } else {
+          elEmpty.hidden = true;
+          if (!state.selectedId || !state.nodeMap.has(state.selectedId)) {
+            const fallback = state.nodeMap.has('demo-musteri-001') ? 'demo-musteri-001' : state.nodes[0].id;
+            state.selectedId = fallback;
+          }
+        }
+      } catch {
+        if (version === state.fetchVersion && !state.nodes.length) {
+          elEmpty.hidden = false;
+          elEmpty.textContent = '3D uzay verisi PostgreSQL’den alınamadı.';
+        }
+      } finally {
+        if (version === state.fetchVersion) {
+          state.loading = false;
+          updateControlsUI();
+        }
+      }
+    }
+
+    function worldPos(node) {
+      if (state.groupFactor <= 0.001) {
+        return [node.x, node.y, node.z];
+      }
+      const center = CLUSTER_CENTERS[node.cluster_id] || [0, 0, 0];
+      const push = 0.56 * state.groupFactor;
+      return [
+        node.x + center[0] * push,
+        node.y + center[1] * push,
+        node.z + center[2] * push,
+      ];
+    }
+
+    function projectPoint(x, y, z, cosY, sinY, cosX, sinX, cx, cy, scale) {
+      // Y ekseni etrafında dönme
+      const x1 = x * cosY - z * sinY;
+      const z1 = x * sinY + z * cosY;
+      // X ekseni etrafında dönme
+      const y2 = y * cosX - z1 * sinX;
+      const z2 = y * sinX + z1 * cosX;
+
+      const cameraDist = 3.65;
+      const depth = cameraDist + z2;
+      if (depth <= 0.25) return null;
+      const p = scale / depth;
+      return {
+        sx: cx + x1 * p,
+        sy: cy - y2 * p,
+        z: z2,
+        scale: p,
+      };
+    }
+
+    function drawArrowAxis(ctx, origin, tip, label1, label2, alignRight) {
+      if (!origin || !tip) return;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(148, 178, 214, 0.34)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(origin.sx, origin.sy);
+      ctx.lineTo(tip.sx, tip.sy);
+      ctx.stroke();
+
+      const dx = tip.sx - origin.sx;
+      const dy = tip.sy - origin.sy;
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len;
+      const uy = dy / len;
+      const ah = 7;
+      ctx.fillStyle = 'rgba(170, 200, 235, 0.52)';
+      ctx.beginPath();
+      ctx.moveTo(tip.sx, tip.sy);
+      ctx.lineTo(tip.sx - ux * ah - uy * 3.5, tip.sy - uy * ah + ux * 3.5);
+      ctx.lineTo(tip.sx - ux * ah + uy * 3.5, tip.sy - uy * ah - ux * 3.5);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.font = '500 12px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = 'rgba(182, 206, 234, 0.72)';
+      const lx = tip.sx + ux * 12;
+      const ly = tip.sy + uy * 12;
+      ctx.textAlign = alignRight ? 'right' : 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label1, lx, ly);
+      if (label2) {
+        ctx.font = '400 11px system-ui, -apple-system, sans-serif';
+        ctx.fillStyle = 'rgba(150, 178, 210, 0.62)';
+        ctx.fillText(label2, lx, ly + 15);
+      }
+      ctx.restore();
+    }
+
+    function drawScene(now) {
+      state.rafId = requestAnimationFrame(drawScene);
+      if (!state.visible) return;
+
+      // FPS güncelle
+      state.frames++;
+      if (now - state.fpsTime >= 500) {
+        const fps = Math.min(60, Math.round((state.frames * 1000) / (now - state.fpsTime)));
+        if (elFps) elFps.textContent = String(fps);
+        state.frames = 0;
+        state.fpsTime = now;
+      }
+
+      // Yumuşak animasyonlar
+      const targetGroup = state.groupMode ? 1 : 0;
+      state.groupFactor += (targetGroup - state.groupFactor) * 0.08;
+
+      if (state.autoRotate && !state.dragging) {
+        state.targetRotY += 0.0022;
+      }
+      if (!state.dragging) {
+        state.targetRotY += state.velY;
+        state.targetRotX += state.velX;
+        state.velY *= 0.92;
+        state.velX *= 0.92;
+      }
+      state.targetRotX = Math.max(-1.25, Math.min(1.25, state.targetRotX));
+      state.rotY += (state.targetRotY - state.rotY) * 0.14;
+      state.rotX += (state.targetRotX - state.rotX) * 0.14;
+      state.zoom += (state.targetZoom - state.zoom) * 0.14;
+      state.panX += (state.targetPanX - state.panX) * 0.14;
+      state.panY += (state.targetPanY - state.panY) * 0.14;
+
+      const w = state.width;
+      const h = state.height;
+      ctx.save();
+      ctx.scale(state.dpr, state.dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      // Arka plan yumuşak nebula ışıltısı
+      const cx = w * 0.5 + state.panX;
+      const cy = h * 0.52 + state.panY;
+      const nebula = ctx.createRadialGradient(cx, cy, 12, cx, cy, Math.max(w, h) * 0.58);
+      nebula.addColorStop(0, 'rgba(30, 68, 112, 0.24)');
+      nebula.addColorStop(0.45, 'rgba(13, 30, 56, 0.14)');
+      nebula.addColorStop(1, 'rgba(4, 9, 18, 0)');
+      ctx.fillStyle = nebula;
+      ctx.fillRect(0, 0, w, h);
+
+      // Arka plan yıldız tozu (hafif paralaks)
+      for (const s of stars) {
+        const sx = w * 0.5 + (s.x * w * 0.48) + Math.sin(state.rotY * 0.6 + s.phase) * 14;
+        const sy = h * 0.5 + (s.y * h * 0.48) + Math.cos(state.rotX * 0.6 + s.phase) * 10;
+        const twinkle = 0.72 + 0.28 * Math.sin(now * 0.0018 + s.phase);
+        ctx.globalAlpha = s.alpha * twinkle;
+        ctx.fillStyle = s.tint;
+        ctx.beginPath();
+        ctx.arc(sx, sy, s.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      const cosY = Math.cos(state.rotY);
+      const sinY = Math.sin(state.rotY);
+      const cosX = Math.cos(state.rotX);
+      const sinX = Math.sin(state.rotX);
+      const baseScale = Math.min(w, h) * 0.70 * state.zoom;
+
+      // 3B Koordinat Eksenleri
+      const origin = projectPoint(0, 0, 0, cosY, sinY, cosX, sinX, cx, cy, baseScale);
+      const axisLen = 1.32;
+      const tipZ = projectPoint(0, axisLen, 0, cosY, sinY, cosX, sinX, cx, cy, baseScale);
+      const negZ = projectPoint(0, -axisLen * 0.85, 0, cosY, sinY, cosX, sinX, cx, cy, baseScale);
+      const tipX = projectPoint(axisLen, -0.18, 0.12, cosY, sinY, cosX, sinX, cx, cy, baseScale);
+      const negX = projectPoint(-axisLen * 0.85, 0.14, -0.1, cosY, sinY, cosX, sinX, cx, cy, baseScale);
+      const tipY = projectPoint(-0.22, -0.25, axisLen, cosY, sinY, cosX, sinX, cx, cy, baseScale);
+      const negY = projectPoint(0.18, 0.2, -axisLen * 0.85, cosY, sinY, cosX, sinX, cx, cy, baseScale);
+
+      // Eksenlerin negatif uzantıları (ince kesik çizgi)
+      ctx.save();
+      ctx.strokeStyle = 'rgba(130, 162, 200, 0.18)';
+      ctx.lineWidth = 1;
+      for (const neg of [negZ, negX, negY]) {
+        if (origin && neg) {
+          ctx.beginPath();
+          ctx.moveTo(origin.sx, origin.sy);
+          ctx.lineTo(neg.sx, neg.sy);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+
+      drawArrowAxis(ctx, origin, tipZ, 'Z: Veri Özgünlüğü', '(Eksen 3)', false);
+      drawArrowAxis(ctx, origin, tipX, 'X: Davranışsal Benzerlik', '(Eksen 1)', false);
+      drawArrowAxis(ctx, origin, tipY, 'Y: Alışveriş Sıklığı', '(Eksen 2)', true);
+
+      // Kümelere göre gruplama modunda hafif küme haleleri
+      if (state.groupFactor > 0.04) {
+        ctx.save();
+        for (const cid of [0, 1, 2]) {
+          const c = CLUSTER_CENTERS[cid];
+          const push = 1 + 0.56 * state.groupFactor;
+          const p = projectPoint(c[0] * push, c[1] * push, c[2] * push, cosY, sinY, cosX, sinX, cx, cy, baseScale);
+          if (!p) continue;
+          const style = CLUSTER_STYLE[cid];
+          const rad = 64 * (p.scale / 160);
+          ctx.strokeStyle = style.halo;
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([4, 5]);
+          ctx.globalAlpha = state.groupFactor * 0.85;
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, Math.max(24, rad), 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.font = '600 11.5px system-ui, sans-serif';
+          ctx.fillStyle = style.mid;
+          ctx.textAlign = 'center';
+          ctx.fillText(style.name, p.sx, p.sy - Math.max(24, rad) - 8);
+        }
+        ctx.restore();
+      }
+
+      // Tüm düğümleri projekte et
+      state.projected.length = 0;
+      state.projectedMap.clear();
+      const query = state.search.toLowerCase();
+
+      for (const node of state.nodes) {
+        const [wx, wy, wz] = worldPos(node);
+        const p = projectPoint(wx, wy, wz, cosY, sinY, cosX, sinX, cx, cy, baseScale);
+        if (!p) continue;
+        const depthFade = Math.max(0.26, Math.min(1.0, (2.2 - p.z) / 3.0));
+        const densityScale = state.nodes.length > 450 ? 0.82 : 1.0;
+        const baseRadius = (1.6 + node.uniqueness_score * 3.4) * (p.scale / 138) * densityScale;
+        const isSelected = node.id === state.selectedId;
+        const isHovered = node.id === state.hoveredId;
+        const isMatch = query ? node.id.toLowerCase().includes(query) : false;
+
+        const item = {
+          node,
+          sx: p.sx,
+          sy: p.sy,
+          z: p.z,
+          scale: p.scale,
+          depthFade,
+          radius: isSelected
+            ? Math.max(6.2, Math.min(11.5, baseRadius * 1.45))
+            : Math.max(1.6, Math.min(7.2, baseRadius)),
+          isSelected,
+          isHovered,
+          isMatch,
+        };
+        state.projected.push(item);
+        state.projectedMap.set(node.id, item);
+      }
+
+      const activeId = state.hoveredId || state.selectedId;
+      const connectedToSelected = new Set();
+      if (state.selectedId) {
+        const list = state.adjacency.get(state.selectedId) || [];
+        for (const e of list) {
+          connectedToSelected.add(e.kaynak === state.selectedId ? e.hedef : e.kaynak);
+        }
+      }
+
+      // 1) Arka plan korelasyon çizgileri
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const edge of state.edges) {
+        const a = state.projectedMap.get(edge.kaynak);
+        const b = state.projectedMap.get(edge.hedef);
+        if (!a || !b) continue;
+        const touchesSelected =
+          edge.kaynak === state.selectedId || edge.hedef === state.selectedId;
+        const touchesHovered =
+          state.hoveredId && (edge.kaynak === state.hoveredId || edge.hedef === state.hoveredId);
+        if (touchesSelected || touchesHovered) continue;
+
+        const strength = Math.max(0, (edge.weight - 0.55) / 0.45);
+        const depthAlpha = Math.min(a.depthFade, b.depthFade);
+        const dimForSearch = query && !(a.isMatch || b.isMatch) ? 0.25 : 1;
+        const alpha = (0.13 + strength * 0.28) * depthAlpha * dimForSearch;
+        const styleA = CLUSTER_STYLE[a.node.cluster_id] || CLUSTER_STYLE[2];
+        const styleB = CLUSTER_STYLE[b.node.cluster_id] || CLUSTER_STYLE[2];
+
+        ctx.lineWidth = 0.7 + strength * 1.25;
+        if (a.node.cluster_id === b.node.cluster_id) {
+          ctx.strokeStyle = styleA.mid;
+          ctx.globalAlpha = alpha;
+        } else {
+          const grad = ctx.createLinearGradient(a.sx, a.sy, b.sx, b.sy);
+          grad.addColorStop(0, styleA.mid);
+          grad.addColorStop(1, styleB.mid);
+          ctx.strokeStyle = grad;
+          ctx.globalAlpha = alpha * 0.9;
+        }
+        ctx.beginPath();
+        ctx.moveTo(a.sx, a.sy);
+        ctx.lineTo(b.sx, b.sy);
+        ctx.stroke();
+      }
+
+      // 2) Seçili ve üzerine gelinen düğümün parlak korelasyon ışınları
+      const pulseT = (now * 0.00075) % 1;
+      for (const edge of state.edges) {
+        const isSelEdge = edge.kaynak === state.selectedId || edge.hedef === state.selectedId;
+        const isHovEdge =
+          state.hoveredId &&
+          state.hoveredId !== state.selectedId &&
+          (edge.kaynak === state.hoveredId || edge.hedef === state.hoveredId);
+        if (!isSelEdge && !isHovEdge) continue;
+
+        const a = state.projectedMap.get(edge.kaynak);
+        const b = state.projectedMap.get(edge.hedef);
+        if (!a || !b) continue;
+
+        const strength = Math.max(0.15, (edge.weight - 0.58) / 0.42);
+        const focusNode = isSelEdge ? state.projectedMap.get(state.selectedId) : state.projectedMap.get(state.hoveredId);
+        const otherNode = focusNode === a ? b : a;
+        const focusStyle = CLUSTER_STYLE[focusNode.node.cluster_id] || CLUSTER_STYLE[0];
+        const otherStyle = CLUSTER_STYLE[otherNode.node.cluster_id] || CLUSTER_STYLE[1];
+
+        const grad = ctx.createLinearGradient(focusNode.sx, focusNode.sy, otherNode.sx, otherNode.sy);
+        grad.addColorStop(0, focusStyle.core);
+        grad.addColorStop(0.55, focusStyle.mid);
+        grad.addColorStop(1, otherStyle.mid);
+
+        // Dış parlama
+        ctx.strokeStyle = grad;
+        ctx.globalAlpha = (isSelEdge ? 0.28 : 0.20) + strength * 0.22;
+        ctx.lineWidth = (isSelEdge ? 3.2 : 2.2) + strength * 3.2;
+        ctx.beginPath();
+        ctx.moveTo(focusNode.sx, focusNode.sy);
+        ctx.lineTo(otherNode.sx, otherNode.sy);
+        ctx.stroke();
+
+        // Parlak çekirdek çizgi
+        ctx.globalAlpha = (isSelEdge ? 0.62 : 0.48) + strength * 0.34;
+        ctx.lineWidth = (isSelEdge ? 1.15 : 0.9) + strength * 1.45;
+        ctx.beginPath();
+        ctx.moveTo(focusNode.sx, focusNode.sy);
+        ctx.lineTo(otherNode.sx, otherNode.sy);
+        ctx.stroke();
+
+        // En güçlü seçili bağlarda akan ışık kıvılcımı
+        if (isSelEdge && edge.weight >= 0.72) {
+          const px = focusNode.sx + (otherNode.sx - focusNode.sx) * pulseT;
+          const py = focusNode.sy + (otherNode.sy - focusNode.sy) * pulseT;
+          ctx.globalAlpha = 0.85 * Math.sin(pulseT * Math.PI);
+          ctx.fillStyle = '#fff9de';
+          ctx.beginPath();
+          ctx.arc(px, py, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+
+      // 3) Düğümleri derinliğe göre sırala (arkadan öne) ve çiz
+      state.projected.sort((a, b) => b.z - a.z);
+
+      for (const item of state.projected) {
+        const sprite = sprites[item.node.cluster_id] || sprites[2];
+        const isNeighbor = connectedToSelected.has(item.node.id);
+        let alpha = item.depthFade;
+        if (query) {
+          alpha = item.isMatch || item.isSelected ? 1 : alpha * 0.22;
+        } else if (activeId && !item.isSelected && !item.isHovered && !isNeighbor) {
+          alpha *= 0.82;
+        }
+
+        const glowSize = item.radius * (item.isSelected ? 6.2 : item.isHovered ? 4.8 : isNeighbor ? 4.2 : 3.1);
+
+        ctx.save();
+        ctx.globalCompositeOperation = item.isSelected || item.isHovered || isNeighbor ? 'lighter' : 'screen';
+        const glowOpacity = item.isSelected ? 0.96 : item.isHovered ? 0.88 : isNeighbor ? 0.78 : 0.52;
+        ctx.globalAlpha = Math.min(1, alpha * glowOpacity);
+        ctx.drawImage(sprite, item.sx - glowSize / 2, item.sy - glowSize / 2, glowSize, glowSize);
+
+        // Parlak çekirdek
+        const style = CLUSTER_STYLE[item.node.cluster_id] || CLUSTER_STYLE[2];
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = item.isSelected ? '#fff9d6' : style.core;
+        ctx.globalAlpha = Math.min(1, alpha * (item.isSelected ? 1 : 0.88));
+        ctx.beginPath();
+        ctx.arc(item.sx, item.sy, item.isSelected ? item.radius * 0.72 : item.radius * 0.48, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Seçili düğüm halkaları (nefes alan konsantrik çemberler)
+        if (item.isSelected) {
+          const breath = 1 + 0.14 * Math.sin(now * 0.004);
+          ctx.strokeStyle = style.mid;
+          ctx.lineWidth = 2.0;
+          ctx.globalAlpha = 0.9;
+          ctx.beginPath();
+          ctx.arc(item.sx, item.sy, item.radius * 1.75 * breath, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.lineWidth = 1.2;
+          ctx.globalAlpha = 0.42;
+          ctx.beginPath();
+          ctx.arc(item.sx, item.sy, item.radius * 2.75 * breath, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (item.isMatch) {
+          ctx.strokeStyle = '#7bf5b8';
+          ctx.lineWidth = 1.6;
+          ctx.globalAlpha = 0.9;
+          ctx.beginPath();
+          ctx.arc(item.sx, item.sy, item.radius * 1.9, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (item.isHovered) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.5;
+          ctx.globalAlpha = 0.85;
+          ctx.beginPath();
+          ctx.arc(item.sx, item.sy, item.radius * 1.8, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 4) Seçili müşteri bilgi kartı ve bağlantı çizgisi
+      const selectedProj = state.selectedId ? state.projectedMap.get(state.selectedId) : null;
+      if (selectedProj) {
+        const anchor = updateCallout(selectedProj.node, selectedProj.sx, selectedProj.sy);
+        if (anchor) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(247, 207, 100, 0.55)';
+          ctx.lineWidth = 1.15;
+          ctx.beginPath();
+          ctx.moveTo(selectedProj.sx, selectedProj.sy);
+          ctx.lineTo(anchor.anchorX, anchor.anchorY);
+          ctx.stroke();
+          ctx.restore();
+        }
+      } else {
+        elCallout.hidden = true;
+      }
+
+      ctx.restore();
+    }
+
+    function hitTest(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const mx = clientX - rect.left;
+      const my = clientY - rect.top;
+      let best = null;
+      let bestDist = Infinity;
+      // Önden arkaya kontrol et
+      for (let i = state.projected.length - 1; i >= 0; i--) {
+        const item = state.projected[i];
+        const d = Math.hypot(mx - item.sx, my - item.sy);
+        const hitRadius = Math.max(12, item.radius * 1.9);
+        if (d <= hitRadius && d < bestDist) {
+          best = item;
+          bestDist = d;
+        }
+      }
+      return best;
+    }
+
+    function updateHoverTooltip(hit) {
+      if (!hit || hit.node.id === state.selectedId) {
+        elHoverTip.hidden = true;
+        return;
+      }
+      elHoverTip.hidden = false;
+      const pct = Math.round(hit.node.uniqueness_score * 100);
+      elHoverTip.textContent =
+        hit.node.id + ' · ' + hit.node.segment + ' · Özgünlük %' + pct + ' · ' + hit.node.bag_sayisi + ' bağ';
+      const tipW = elHoverTip.offsetWidth || 220;
+      const left = Math.max(12, Math.min(state.width - tipW - 12, hit.sx + 14));
+      const top = Math.max(12, hit.sy - 34);
+      elHoverTip.style.left = Math.round(left) + 'px';
+      elHoverTip.style.top = Math.round(top) + 'px';
+    }
+
+    // Fare & dokunmatik kamera kontrolü
+    canvas.addEventListener('pointerdown', event => {
+      if (event.button === 2 || event.shiftKey) {
+        state.panning = true;
+      } else if (event.button === 0) {
+        state.dragging = true;
+      } else {
+        return;
+      }
+      state.moved = false;
+      state.lastX = event.clientX;
+      state.lastY = event.clientY;
+      canvas.setPointerCapture(event.pointerId);
+      canvas.classList.add('dragging');
+    });
+
+    canvas.addEventListener('pointermove', event => {
+      if (state.dragging || state.panning) {
+        const dx = event.clientX - state.lastX;
+        const dy = event.clientY - state.lastY;
+        if (Math.hypot(dx, dy) > 3) {
+          state.moved = true;
+          if (state.autoRotate && state.dragging) {
+            state.autoRotate = false;
+            updateControlsUI();
+          }
+        }
+        state.lastX = event.clientX;
+        state.lastY = event.clientY;
+        if (state.panning) {
+          state.targetPanX = Math.max(-240, Math.min(240, state.targetPanX + dx));
+          state.targetPanY = Math.max(-180, Math.min(180, state.targetPanY + dy));
+        } else {
+          state.targetRotY += dx * 0.0068;
+          state.targetRotX += dy * 0.0068;
+          state.velY = dx * 0.0018;
+          state.velX = dy * 0.0018;
+        }
+        elHoverTip.hidden = true;
+        return;
+      }
+
+      const hit = hitTest(event.clientX, event.clientY);
+      state.hoveredId = hit ? hit.node.id : null;
+      canvas.classList.toggle('hovering', Boolean(hit));
+      updateHoverTooltip(hit);
+    });
+
+    function endPointer(event) {
+      if (!state.dragging && !state.panning) return;
+      const wasClick = state.dragging && !state.moved;
+      state.dragging = false;
+      state.panning = false;
+      canvas.classList.remove('dragging');
+      if (canvas.hasPointerCapture(event.pointerId)) {
+        canvas.releasePointerCapture(event.pointerId);
+      }
+      if (wasClick) {
+        const hit = hitTest(event.clientX, event.clientY);
+        if (hit) {
+          state.selectedId = hit.node.id;
+          elHoverTip.hidden = true;
+          if (onSelect) onSelect(hit.node.id);
+        }
+      }
+    }
+
+    canvas.addEventListener('pointerup', endPointer);
+    canvas.addEventListener('pointercancel', endPointer);
+    canvas.addEventListener('pointerleave', () => {
+      if (!state.dragging && !state.panning) {
+        state.hoveredId = null;
+        canvas.classList.remove('hovering');
+        elHoverTip.hidden = true;
+      }
+    });
+    canvas.addEventListener('contextmenu', event => event.preventDefault());
+
+    canvas.addEventListener(
+      'wheel',
+      event => {
+        event.preventDefault();
+        const factor = event.deltaY < 0 ? 1.1 : 0.91;
+        state.targetZoom = Math.max(0.58, Math.min(2.6, state.targetZoom * factor));
+      },
+      { passive: false }
+    );
+
+    canvas.addEventListener('dblclick', () => resetCamera());
+
+    function resetCamera() {
+      state.targetRotY = -0.42;
+      state.targetRotX = 0.24;
+      state.targetZoom = 1.28;
+      state.targetPanX = 0;
+      state.targetPanY = 0;
+      state.velX = 0;
+      state.velY = 0;
+    }
+
+    function stepZoom(multiplier) {
+      state.targetZoom = Math.max(0.58, Math.min(2.6, state.targetZoom * multiplier));
+    }
+
+    // HUD buton olayları
+    if (elChip) {
+      elChip.onclick = () => {
+        state.clusterIdx = (state.clusterIdx + 1) % CLUSTER_FILTERS.length;
+        updateControlsUI();
+        fetchSpace();
+      };
+    }
+    if (elAutoRotate) {
+      elAutoRotate.onclick = () => {
+        state.autoRotate = !state.autoRotate;
+        updateControlsUI();
+      };
+    }
+    if (elZoomMain) elZoomMain.onclick = () => stepZoom(1.18);
+    if (elZoomIn) elZoomIn.onclick = () => stepZoom(1.22);
+    if (elZoomPlus) elZoomPlus.onclick = () => stepZoom(1.18);
+    if (elZoomMinus) elZoomMinus.onclick = () => stepZoom(0.84);
+    if (elReset) elReset.onclick = () => resetCamera();
+
+    if (elCorrBtn) {
+      elCorrBtn.onclick = () => {
+        state.corrIdx = (state.corrIdx + 1) % CORR_STEPS.length;
+        updateControlsUI();
+        fetchSpace();
+      };
+    }
+    if (elGroupBtn) {
+      elGroupBtn.onclick = () => {
+        state.groupMode = !state.groupMode;
+        updateControlsUI();
+      };
+    }
+    if (elLoadMore) {
+      elLoadMore.onclick = () => {
+        if (state.loading || !state.hasMore) return;
+        state.limit = Math.min(1500, state.limit + 300);
+        fetchSpace();
+      };
+    }
+
+    function focusNode(id) {
+      const node = state.nodeMap.get(id);
+      if (!node) return;
+      state.autoRotate = false;
+      updateControlsUI();
+      state.targetPanX = 0;
+      state.targetPanY = 0;
+      state.targetZoom = Math.max(state.targetZoom, 1.24);
+      state.targetRotY = -Math.atan2(node.x, node.z + 0.001) * 0.45;
+    }
+
+    // Başlat
+    updateControlsUI();
+    state.rafId = requestAnimationFrame(drawScene);
+    fetchSpace();
+
+    return {
+      setSelected(id) {
+        if (!id) return;
+        const changed = state.selectedId !== id;
+        state.selectedId = id;
+        if (state.nodeMap.has(id)) {
+          if (changed) focusNode(id);
+        } else if (changed || !state.loading) {
+          fetchSpace();
+        }
+      },
+      setSearch(query) {
+        const clean = (query || '').trim();
+        if (clean === state.search) return;
+        state.search = clean;
+        fetchSpace();
+      },
+      focusSearchMatch() {
+        const q = state.search.toLowerCase();
+        if (!q) return;
+        const exact = state.nodes.find(n => n.id.toLowerCase() === q);
+        const partial = exact || state.nodes.find(n => n.id.toLowerCase().includes(q));
+        if (partial) {
+          state.selectedId = partial.id;
+          focusNode(partial.id);
+          if (onSelect) onSelect(partial.id);
+        }
+      },
+      setVisible(visible) {
+        state.visible = Boolean(visible);
+        if (state.visible) {
+          state.frames = 0;
+          state.fpsTime = performance.now();
+          resize();
+        } else {
+          elCallout.hidden = true;
+          elHoverTip.hidden = true;
+        }
+      },
+      refresh: fetchSpace,
+    };
+  }
+
+  window.CustomerSpace = { create: createCustomerSpace };
+})();

@@ -7,15 +7,36 @@ from uuid import uuid4
 
 import psycopg
 from .queries import query
+from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from .elle import validate
+from .katalog import validation_catalog
 
 
 class BatchConflict(ValueError):
     def __init__(self, result):
         super().__init__("Parti kimliği farklı içerikle kayıtlı.")
         self.result = result
+
+
+def model_score(conn, row, cutoff):
+    with conn.cursor(row_factory=dict_row) as cursor:
+        return query(cursor, "aday_model_skoru", """
+            SELECT s.skor, s.tur, s.skor_hedefi, s.skor_kaynagi, s.model_kosu_id AS kosu_id,
+                   s.skor_zamani, s.veri_kesimi, s.kaynak_toplama_sirasi, r.kaynak_oturum_id
+            FROM demo.parti_satirlari r JOIN demo.skorlar s USING (parti_id, satir_anahtari)
+            JOIN demo.veri_partileri p USING (parti_id)
+            JOIN demo.autokdd_kosulari a USING (parti_id, kosu_id)
+            WHERE p.kaynak='dmbgn' AND a.durum='basarili' AND s.tur IN ('hazir_dmbgn','sabit_dmbgn')
+              AND r.musteri_id=%(musteri_id)s AND r.urun_id=%(urun_id)s
+              AND r.kupon_id=%(kupon_id)s AND r.kombinasyon_id=%(kombinasyon_id)s
+              AND s.skor_zamani <= %(cutoff)s
+              AND (s.veri_kesimi IS NULL OR s.veri_kesimi <= %(cutoff)s)
+            ORDER BY s.kaynak_toplama_sirasi DESC NULLS LAST, s.skor_zamani DESC,
+                     (p.parti_id LIKE 'dmbgn-arsiv-%%') DESC, s.skor_id
+            LIMIT 1
+        """, {**row, "cutoff": cutoff}).fetchone()
 
 
 def register(conn, batch, result):
@@ -77,6 +98,13 @@ def save(conn, batch, result):
         if not match:
             fail(result, row, "kupon_id", "katalog_uyusmazligi", "Güncel katalog ile eşleşmeyen aday.")
             continue
+        score = row.get("skor_bilgisi")
+        source_session = source.get("kaynak_oturum_id")
+        if batch["kaynak"] == "elle":
+            archived = model_score(conn, row, batch.get("teklif_kesimi", batch["olusturma_zamani"]))
+            if archived:
+                score = archived
+                source_session = archived["kaynak_oturum_id"]
         added = query(conn, "satir_aktar", """
             INSERT INTO demo.parti_satirlari
                 (parti_id, satir_anahtari, kosu_id, musteri_id, urun_id, kombinasyon_id,
@@ -84,8 +112,7 @@ def save(conn, batch, result):
             VALUES (%(pid)s,%(satir_anahtari)s,%(run)s,%(musteri_id)s,%(urun_id)s,
                     %(kombinasyon_id)s,%(kupon_id)s,%(gecerlilik_baslangici)s,%(gecerlilik_bitisi)s,%(session)s)
             ON CONFLICT (parti_id,satir_anahtari) DO NOTHING
-        """, dict(row, pid=pid, run=run, session=source.get("kaynak_oturum_id")))
-        score = row.get("skor_bilgisi")
+        """, dict(row, pid=pid, run=run, session=source_session))
         if added.rowcount and score:
             query(conn, "skor_aktar", """
                 INSERT INTO demo.skorlar
@@ -103,6 +130,13 @@ def save(conn, batch, result):
         WHERE kosu_id=%s
     """, (count, run))
     result.update(aktarilan=count, kaydedildi=True)
+    if batch["kaynak"] == "elle":
+        with conn.cursor(row_factory=dict_row) as cursor:
+            result["aday_skorlari"] = query(cursor, "kaydedilen_aday_skorlari", """
+                SELECT r.satir_anahtari, s.skor::float8, s.tur
+                FROM demo.parti_satirlari r LEFT JOIN demo.skorlar s USING (parti_id, satir_anahtari)
+                WHERE r.parti_id=%s ORDER BY r.satir_anahtari
+            """, (pid,)).fetchall()
 
 
 def fail(result, row, field, code, message):
@@ -116,11 +150,12 @@ class InvalidGroup(Exception):
 
 
 def process(batches, dsn=None):
-    results = [validate(batch) for batch in batches]
     if not dsn:
-        return results
+        return [validate(batch) for batch in batches]
     try:
         with psycopg.connect(dsn, connect_timeout=4) as conn, conn.transaction():
+            catalog = validation_catalog(conn)
+            results = [validate(batch, catalog) for batch in batches]
             persist(conn, batches, results)
     except BatchConflict as exc:
         # The group rolled back. Record just the failed retry against the original batch.
@@ -175,6 +210,7 @@ def persist(conn, batches, results):
                 code = "grup_iptal" if isinstance(exc, InvalidGroup) else "aktarim_hatasi"
                 fail(result, {}, "parti", code, "Aktarım geri alındı.")
             result.update(kaydedildi=False, aktarilan=0)
+            result.pop("aday_skorlari", None)
             for error in result["hatalar"]:
                 query(conn, "satir_hatasi", """
                     INSERT INTO demo.hatalar (kosu_id,satir_anahtari,alan,kod,mesaj)
