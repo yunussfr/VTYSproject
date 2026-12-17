@@ -24,7 +24,7 @@ WHERE a.durum = 'basarili' AND c.aktif AND q.atanabilir
       JOIN demo.skorlar xs USING (skor_id)
       JOIN demo.parti_satirlari xr USING (parti_id, satir_anahtari)
       WHERE xr.musteri_id = r.musteri_id AND xr.kupon_id = r.kupon_id
-        AND x.atama_zamani <= p.teklif_kesimi
+        AND (p.kaynak='elle' OR x.atama_zamani <= p.teklif_kesimi)
   )
 ORDER BY r.parti_id, r.musteri_id, r.urun_id, r.kupon_id,
          s.kaynak_toplama_sirasi DESC NULLS LAST, s.skor_zamani DESC, r.satir_anahtari

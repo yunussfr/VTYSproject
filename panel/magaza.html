@@ -8,22 +8,93 @@
 <script defer src="/offer.js"></script>
 <script defer src="/magaza.js"></script>
 <body class="store">
-<header><div><b>Mağaza Vitrini</b><a href="/">Kupon yönetimi</a></div></header>
+<header>
+  <div>
+    <b>Mağaza Vitrini</b>
+    <div class="store-header-right">
+      <span id="store-active-pill" class="store-user-pill">Hesap yükleniyor…</span>
+      <a id="store-panel-link" href="/">Kupon yönetimi</a>
+    </div>
+  </div>
+</header>
 <main>
+<section class="store-account" aria-labelledby="account-title">
+  <div class="store-account-head">
+    <div>
+      <p class="store-kicker">Aktif müşteri oturumu</p>
+      <h2 id="account-title">Hesap bilgileri</h2>
+    </div>
+    <div class="store-account-tabs" role="tablist" aria-label="Hesap işlemleri">
+      <button type="button" role="tab" data-account-tab="info" aria-selected="true">Hesap Bilgilerim</button>
+      <button type="button" role="tab" data-account-tab="switch" aria-selected="false">Hesap Değiştir / Giriş</button>
+      <button type="button" role="tab" data-account-tab="create" aria-selected="false">+ Yeni Hesap Oluştur</button>
+    </div>
+  </div>
+
+  <div id="account-tab-info">
+    <div id="store-profile-table" aria-live="polite">Hesap bilgileri yükleniyor…</div>
+    <div class="store-account-actions">
+      <button type="button" id="store-edit-profile">Bilgilerimi düzenle</button>
+      <a id="store-open-panel" class="store-inline-link" href="/">Bu hesabı panelde aç →</a>
+    </div>
+    <div id="store-profile-editor" hidden></div>
+  </div>
+
+  <div id="account-tab-switch" hidden>
+    <form id="store-login-form" class="store-login-row">
+      <label>Müşteri kodu ile hızlı giriş
+        <input type="text" id="store-login-input" placeholder="Örn: demo-musteri-001 veya kendi hesap kodunuz" required>
+      </label>
+      <button type="submit" class="primary">Bu hesapla giriş yap</button>
+    </form>
+    <div class="store-search-wrap">
+      <label>Kayıtlı müşterilerde ara
+        <input type="search" id="store-customer-search" placeholder="Müşteri kodu ara…">
+      </label>
+      <p id="store-customer-status" role="status"></p>
+      <ul id="store-customer-list" class="customer-list"></ul>
+      <div class="pagination">
+        <button type="button" id="store-customer-more" hidden>Daha fazla göster</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="account-tab-create" hidden>
+    <div id="store-create-editor"></div>
+  </div>
+</section>
+
 <article class="store-product" aria-labelledby="product-title">
-  <div class="store-product-placeholder" aria-hidden="true"></div>
+  <div class="store-product-placeholder" aria-hidden="true">
+    <span id="store-product-badge">Seçili Ürün</span>
+  </div>
   <div class="store-product-copy">
+    <label class="store-product-picker">Vitrindeki ürün
+      <select id="store-product-select">
+        <option value="b02-urun">Kahve Seti (Örnek kahve seti)</option>
+        <option value="demo-urun-001">Demo ürünü (DMBGN kataloğu)</option>
+      </select>
+    </label>
     <h1 id="product-title">Kahve Seti</h1>
-    <p class="store-price">349 TL</p>
+    <p class="store-price" id="store-price">349 TL</p>
     <button type="button" disabled title="Bu vitrinde sepet kapalı">Sepete ekle</button>
   </div>
 </article>
+
 <section class="store-coupon" aria-labelledby="coupon-title">
-  <h2 id="coupon-title">Kupon teklifiniz</h2>
+  <div class="subhead-row">
+    <h2 id="coupon-title">Kupon teklifiniz</h2>
+    <small id="store-offer-source"></small>
+  </div>
   <p id="store-status" role="status"></p>
   <button type="button" class="primary" id="store-start">Kuponu göster</button>
   <div id="store-offer" aria-live="polite"></div>
   <a href="/" id="store-history" hidden>Kabul geçmişini panelde aç</a>
+</section>
+
+<section class="store-coupon store-accepted-box" aria-labelledby="store-accepted-title">
+  <h2 id="store-accepted-title">Hesabınızdaki kabul edilen kuponlar</h2>
+  <div id="store-accepted-list" aria-live="polite">Yükleniyor…</div>
 </section>
 </main>
 </body>

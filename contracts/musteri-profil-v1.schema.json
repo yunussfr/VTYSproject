@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Müşteri Profil ve Hesap Sözleşmesi v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sozlesme_surumu", "musteri_id", "ad_soyad"],
+  "properties": {
+    "sozlesme_surumu": {"const": 1},
+    "musteri_id": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 64,
+      "pattern": "^[a-zA-Z0-9_-]+$"
+    },
+    "ad_soyad": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "eposta": {
+      "type": ["string", "null"],
+      "maxLength": 160
+    },
+    "telefon": {
+      "type": ["string", "null"],
+      "maxLength": 32
+    },
+    "sehir": {
+      "type": ["string", "null"],
+      "maxLength": 64
+    },
+    "uyelik_seviyesi": {
+      "enum": ["Standart", "Yeni", "Premium", "VIP"]
+    },
+    "tercih_kategori": {
+      "type": ["string", "null"],
+      "maxLength": 80
+    },
+    "ortalama_sepet": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 9999999.99
+    },
+    "alisveris_sikligi": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000
+    },
+    "notlar": {
+      "type": ["string", "null"],
+      "maxLength": 500
+    }
+  }
+}

@@ -4,6 +4,8 @@ import unittest
 import psycopg
 
 from autokdd.dmbgn import import_archive
+from autokdd.demo import process
+from autokdd.elle import read
 from autokdd.teklif import archive_options, customer_page, handle
 
 
@@ -53,3 +55,49 @@ class DmbgnArchiveTests(unittest.TestCase):
         offer = handle(dict(islem="ilk", parti_id=options["parti"]["parti_id"], musteri_id=f"dmbgn-{user}",
                             urun_id="demo-urun-001"), DSN)["teklif"]
         self.assertEqual(offer["kupon_id"], "demo-kupon-319")
+
+    def test_selected_catalog_coupons_use_customer_scores_and_continue(self):
+        user = "98900800"
+        archive = dict(run="0123456789abcdef", source="DMBGN/test", scored_at="2026-12-13T12:00:00Z",
+                       users=[user], scores=[
+                           ["highest-but-not-selected", user, "319", "C1", "200", "1999", 12, ".89"],
+                           ["selected-highest", user, "344", "C1", "70", "799", 11, ".7"],
+                           ["selected-second", user, "165", "C0", "500", "4999", 13, ".3"],
+                       ])
+        with psycopg.connect(DSN) as conn:
+            import_archive(conn, archive)
+
+        batch = read("examples/b02/gecerli.json")
+        batch["parti_id"] = "test-selected-dmbgn-coupons"
+        template = batch["satirlar"][0]
+        customer = f"dmbgn-{user}"
+        product = "demo-urun-001"
+        first_row = dict(template, satir_anahtari="first", musteri_id=customer, urun_id=product,
+                         kampanya_id="demo-c1", kombinasyon_id="demo-c1-70-799", kupon_id="demo-kupon-344",
+                         indirim_tutari="70.00", minimum_sepet_tutari="799.00", para_birimi="XTS")
+        second_row = dict(first_row, satir_anahtari="second", kampanya_id="demo-c0",
+                          kombinasyon_id="demo-c0-500-4999", kupon_id="demo-kupon-165",
+                          indirim_tutari="500.00", minimum_sepet_tutari="4999.00")
+        unscored_row = dict(second_row, satir_anahtari="unscored", kombinasyon_id="demo-c0-5-50",
+                            kupon_id="demo-kupon-205", indirim_tutari="5.00", minimum_sepet_tutari="50.00")
+        del second_row["skor_bilgisi"], unscored_row["skor_bilgisi"]
+        batch["satirlar"] = [first_row, second_row, unscored_row]
+        result, = process([batch], DSN)
+        self.assertTrue(result["kaydedildi"], result)
+        self.assertEqual([(row["skor"], row["tur"]) for row in result["aday_skorlari"]],
+                         [(0.7, "hazir_dmbgn"), (0.3, "hazir_dmbgn"), (None, None)])
+
+        start = dict(islem="ilk", secilen_adaylar=True, parti_id=batch["parti_id"],
+                     musteri_id=customer, urun_id=product)
+        first = handle(start, DSN)["teklif"]
+        self.assertEqual(first["kupon_id"], "demo-kupon-344")
+        self.assertEqual(first["kaynak_oturum_id"], "selected-highest")
+        self.assertEqual(handle(start, DSN)["teklif"]["teklif_id"], first["teklif_id"])
+        accepted = handle(dict(islem="kabul", secilen_adaylar=True, teklif_id=first["teklif_id"]), DSN)
+        self.assertEqual(accepted["durum"], "kabul_edildi")
+        self.assertTrue(accepted["sonraki_teklif_var"])
+        second = handle(start, DSN)["teklif"]
+        self.assertEqual(second["kupon_id"], "demo-kupon-165")
+        rejected = handle(dict(islem="ret", secilen_adaylar=True, teklif_id=second["teklif_id"]), DSN)
+        self.assertFalse(rejected["sonraki_teklif_var"])
+        self.assertEqual(handle(start, DSN)["durum"], "aday_yok")

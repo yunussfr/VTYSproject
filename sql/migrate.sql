@@ -14,4 +14,6 @@ SELECT NOT EXISTS (SELECT FROM demo.urunler WHERE urun_id='b02-urun') AS b02_mis
 \endif
 \ir 004_autokdd.sql
 \ir 005_dmbgn_katalog.sql
+\ir 006_musteri_uzayi.sql
+\ir 007_musteri_profilleri.sql
 SELECT pg_advisory_unlock(8042026);

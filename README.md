@@ -72,7 +72,7 @@ python -m panel
 
 **Kuponları kontrol et ve kaydet** düğmesi AutoKDD v1 verisini `POST /autokdd/dogrula` adresine gönderir. Müşteri, ürün, kupon, teklif günü ve geçerlilik tarihleri zorunludur. Kampanya ve tutarlar PostgreSQL’deki seçili kombinasyondan gelir. **Tahmini kullanım olasılığı (%) · örnek değer** isteğe bağlıdır. Skorsuz bir aday kaydedilebilir ve teklif oluşturmaz. Satır hatasını görmek için teklif gününü kuponun geçerlilik aralığı dışında bırakabilirsiniz. Aday kartındaki sayı, aynı kombinasyonun `demo.atamalar` tablosunda kupon atanmış benzersiz müşteri sayısıdır. Önizleme [B02 örnek kataloğunu](examples/b02/gecerli.json) kullanır.
 
-**İlk teklif için uygun adaylar** alanı seçili müşterinin kullanım tahminlerini gösterir. İlk teklif açılınca **Bu teklif akışının kararları** görünür. **Önceden kabul edilen teklifler** alanı müşterinin atamalarını ve teklif anındaki tahmini listeler. **Teknik ayrıntılar** altında SQL kanıtı için kimlikler ve doğrulama sonrası **JSON indir** bulunur.
+Kaydettikten sonra **Kupon adayları** kartları seçili müşteri ve kupon için kayıtlı model tahminini veya girilen örnek tahmini gösterir. **Bu kişiye teklif göster** eklediğiniz uygun kuponlar arasından en yüksek skorluyu açar. Karar sonrası listede gösterilmemiş uygun kupon varsa aynı düğmeyle sıradaki teklif açılır. **Önceden kabul edilen teklifler** alanı müşterinin atamalarını ve teklif anındaki tahmini listeler. **Teknik ayrıntılar** altında SQL kanıtı için kimlikler ve doğrulama sonrası **JSON indir** bulunur.
 
 Testler için `python -m unittest discover -s tests` çalıştırın.
 
@@ -106,12 +106,12 @@ Test için yalnız 001, 002 ve 003 SQL dosyalarının uygulandığı **ayrı, te
 
 ## B05 ilk teklif ve karşı teklif
 
-Elle girişte kahve setinin A, B ve C kuponlarına sırasıyla 64, 59 ve 55 temsili skorlarını verip partiyi kaydedin. **İlk teklifi göster** A kuponunu seçer. **Reddet** mevcut kararı kaydeder. Uygun aday varsa **Başka Teklif İste** ile 250 TL sepete aynı indirimi veren B gösterilir. Her akışta en fazla bir karşı teklif vardır.
+Elle girişte kahve setinin A, B ve C kuponlarını adaylara ekleyip sırasıyla 64, 59 ve 55 örnek tahminlerini girin. **Bu kişiye teklif göster** A kuponunu seçer. **Reddet** mevcut kararı kaydeder. Uygun aday varsa **Başka Teklif İste** ile 250 TL sepete aynı indirimi veren B gösterilir. Her akışta en fazla bir karşı teklif vardır.
 
 - [Aday sorgusu](sql/b05_adaylar.sql) seçili demo partisini, müşteriyi ve ürünü esas alır. Başarılı aktarım, kampanya durumu, bütçe, kuponun atanabilirliği, önceki atamalar, geçerlilik ve skor zamanları PostgreSQL'de denetlenir. Skorsuz satırlar elenir.
 - [Sıralama](autokdd/teklif.py) yüksek skoru önceler. Ayrı maliyet alanı bulunmadığından eşit skorda indirim tutarı düşük olan kazanır. Son eşitlikler kombinasyon ve kupon kimliğine göre çözülür. Karşı teklifte aynı para biriminde en az bir koşul iyileşmeli ve diğer koşul kötüleşmemelidir.
 - Demo saati partinin teklif kesiminde sabittir. PostgreSQL modunda teklif ve ret kayıtları bu saati kullanır. Önizlemede sabit demo kataloğunun kuponları aktif, atanabilir ve bütçesi yeterli kabul edilir. Önizleme geçmişi bellekte en fazla 128 teklif tutar.
-- Skorsuz durumu denemek için elle girişte skorları boş bırakın. Alternatifsiz ret için **Demo ürünü** seçip 344 ve 319 kuponlarına sırasıyla 95 ve 80 girin. 319 daha yüksek sepet gerektirdiğinden elenir.
+- Skorsuz durumu denemek için bir örnek müşteri oluşturup skorları boş bırakın. Karşı teklifsiz ret için aynı müşteriyle **Demo ürünü** seçip 344 ve 319 kuponlarına sırasıyla 95 ve 80 girin. 319’un karşı teklif koşulu için sepet limiti yüksektir.
 
 ## B06 kupon kartı ve karar geçmişi
 

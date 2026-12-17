@@ -7,7 +7,7 @@ SELECT t.teklif_id, t.sira, t.karar, t.teklif_zamani, t.karar_zamani,
        t.yeni_teklif_istek_zamani IS NOT NULL AS yeni_istek,
        t.secim_gerekcesi, r.kupon_id, r.kosu_id, r.parti_id,
        r.musteri_id, r.urun_id, u.ad AS urun_adi, s.skor, s.tur,
-       s.skor_kaynagi, s.model_kosu_id, r.kombinasyon_id,
+       s.skor_kaynagi, s.model_kosu_id, r.kombinasyon_id, r.kaynak_oturum_id,
        k.indirim_tutari, k.minimum_sepet_tutari, c.para_birimi,
        x.teklif_id IS NOT NULL AS atandi, o.puan
 FROM ilk JOIN demo.teklifler t ON t.teklif_id=ilk.id OR t.onceki_teklif_id=ilk.id

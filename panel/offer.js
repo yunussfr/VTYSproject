@@ -26,7 +26,7 @@ function technicalDetails(parent, lines) {
 }
 
 // The panel and storefront share the same offer actions.
-function offerFlow(parent, batch, run, rankedOptions, startImmediately = false) {
+function offerFlow(parent, batch, run, {candidateList = false, startImmediately = false} = {}) {
   function add(target, tag, text, cls) {
     const node = document.createElement(tag);
     if (cls) node.className = cls;
@@ -44,33 +44,13 @@ function offerFlow(parent, batch, run, rankedOptions, startImmediately = false) 
     (row.tur === 'temsili' ? 'Örnek tahmin ' : 'Tahmin ') +
     Number(row.skor).toLocaleString('tr-TR', {style:'percent',maximumFractionDigits:2});
   const reason = row => row.secim_gerekcesi === 'En yüksek skor' ? 'En yüksek kullanım olasılığı' : row.secim_gerekcesi;
+  const showOffer = 'Bu kişiye teklif göster';
   let active;
   function button(target, text, action) {
     const btn = add(target, 'button', text);
     btn.type = 'button';
     btn.dataset.action = action;
     btn.onclick = () => send(action);
-  }
-  function showCandidates(rows) {
-    const section = add(box, 'details', null, 'analysis');
-    section.open = true;
-    add(section, 'summary', 'İlk teklif için uygun adaylar (' + rows.length + ')');
-    add(section, 'h4', 'Demo ürünü · ' + customerName(first.musteri_id));
-    add(section, 'p', 'Yüzdeler, müşteri kuponu toplarsa kullanma olasılığını gösterir.');
-    const grid = add(section, 'div', null, 'comparison');
-    for (const [index, row] of rows.entries()) {
-      const item = add(grid, 'div');
-      add(item, 'b', `${index + 1}. ${row.kupon_id}`);
-      add(item, 'div', money(row.minimum_sepet_tutari) + ' sepete ' + money(row.indirim_tutari) + ' indirim');
-      add(item, 'strong', score(row));
-    }
-    const sources = [`Müşteri kodu ${first.musteri_id}`, `Parti ${batch.parti_id} · Kaynak ${batch.kaynak}`,
-      `Aktarım koşusu ${rows[0]?.kosu_id || run.kosu_id} · Para birimi ${first.para_birimi}`];
-    for (const row of rows.filter(row => row.skor != null)) {
-      const origin = row.kaynak_oturum_id ? ` · Kaynak oturum ${row.kaynak_oturum_id} · Arşiv kesimi ${row.kaynak_toplama_sirasi}` : '';
-      sources.push(`${row.kupon_id} · ${row.skor_kaynagi} · Skor koşusu ${row.model_kosu_id}${origin}`);
-    }
-    technicalDetails(section, sources);
   }
   function showDecisions(history) {
     if (!history.length) return;
@@ -88,7 +68,8 @@ function offerFlow(parent, batch, run, rankedOptions, startImmediately = false) 
     const ids = [`Müşteri kodu ${first.musteri_id}`, `Parti ${batch.parti_id}`,
       `Aktarım koşusu ${history[0].kosu_id || run.kosu_id} · Para birimi ${first.para_birimi}`];
     for (const row of history) {
-      ids.push(`${row.kupon_id} · Teklif kimliği ${row.teklif_id} · Skor koşusu ${row.model_kosu_id}`);
+      const origin = row.kaynak_oturum_id ? ` · Kaynak oturum ${row.kaynak_oturum_id}` : '';
+      ids.push(`${row.kupon_id} · Teklif kimliği ${row.teklif_id} · Skor koşusu ${row.model_kosu_id}${origin}`);
     }
     technicalDetails(decisions, ids);
   }
@@ -97,11 +78,13 @@ function offerFlow(parent, batch, run, rankedOptions, startImmediately = false) 
     const history = data.gecmis || [];
     const product = history[0]?.urun_adi || run.urun_adi || (first.urun_id === 'b02-urun' ? 'Örnek kahve seti' : 'Demo ürünü');
     const last = history.at(-1);
+    if (action === 'ilk') active = data.teklif;
     const t = data.teklif || active;
     if (t) {
       const card = add(box, 'div', null, 'ticket');
       const main = add(card, 'div', null, 'terms');
-      add(main, 'small', (t.sira === 1 ? 'İlk teklif' : 'Karşı teklif') + ' · ' + t.kupon_id);
+      const title = t.sira === 2 ? 'Karşı teklif' : candidateList ? 'Gösterilen teklif' : 'İlk teklif';
+      add(main, 'small', title + ' · ' + t.kupon_id);
       add(main, 'h3', product);
       add(main, 'div', money(t.indirim_tutari) + ' indirim', 'discount');
       add(main, 'div', 'Minimum sepet · ' + money(t.minimum_sepet_tutari));
@@ -127,26 +110,29 @@ function offerFlow(parent, batch, run, rankedOptions, startImmediately = false) 
       button(controls, 'Kabul Et', 'kabul');
       button(controls, 'Reddet', 'ret');
     } else if (data.durum === 'reddedildi') {
-      add(controls, 'b', t.sira === 1 ? 'İlk teklif reddedildi.' : 'Karşı teklif reddedildi. Akış tamamlandı.');
+      add(controls, 'b', t.sira === 2 ? 'Karşı teklif reddedildi. Akış tamamlandı.' :
+        candidateList ? 'Teklif reddedildi.' : 'İlk teklif reddedildi.');
     } else if (data.durum === 'kabul_edildi') {
       add(controls, 'b', (data.kalici ? 'Kupon kabul edildi ve atandı.' :
         'Önizlemede kabul edildi. Kalıcı atama yapılmadı.') + (last.puan ? ' · +' + last.puan + ' puan' : ''));
     } else {
-      add(controls, 'b', action === 'ilk' ? 'Bu ürün için uygun, skorlu kupon yok.' :
+      add(controls, 'b', action === 'ilk' ? 'Seçilen adaylar arasında gösterilebilecek kupon kalmadı.' :
         'Karşı teklif artık uygun değil. Akış tamamlandı.');
     }
     if (t?.sira === 1 && ['teklif','reddedildi'].includes(data.durum)) {
       if (data.karsi_teklif_var) button(controls, 'Başka Teklif İste', 'yeni');
       else add(box, 'p', noCounter);
     }
+    if (candidateList && data.sonraki_teklif_var && data.durum !== 'teklif') button(controls, showOffer, 'ilk');
     showDecisions(history);
   }
   async function send(action) {
     box.querySelectorAll('button').forEach(b => b.disabled = true);
     const payload = action === 'ilk'
-      ? {islem:action, parti_id:batch.parti_id, parti:rankedOptions ? undefined : batch,
+      ? {islem:action, parti_id:batch.parti_id, parti:batch,
         musteri_id:first.musteri_id, urun_id:first.urun_id}
       : {islem:action, teklif_id:active.teklif_id};
+    if (candidateList && run.kaydedildi) payload.secilen_adaylar = true;
     try {
       const response = await fetch('/teklif', {method:'POST',
         headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
@@ -161,13 +147,239 @@ function offerFlow(parent, batch, run, rankedOptions, startImmediately = false) 
       box.querySelectorAll('button').forEach(b => b.disabled = false);
     }
   }
-  if (rankedOptions) {
-    showCandidates(rankedOptions);
-    if (!rankedOptions.length) {
-      add(box, 'p', 'Bu müşteri için şu anda uygun kupon yok.');
-      return;
-    }
-  }
-  button(box, 'İlk teklifi göster','ilk');
+  button(box, candidateList ? showOffer : 'Kuponu göster','ilk');
   if (startImmediately) send('ilk');
+}
+
+const ACTIVE_CUSTOMER_KEY = 'vtys_aktif_musteri';
+
+function getStoredCustomer() {
+  try {
+    return localStorage.getItem(ACTIVE_CUSTOMER_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function setStoredCustomer(id) {
+  try {
+    if (id) localStorage.setItem(ACTIVE_CUSTOMER_KEY, id);
+  } catch {
+    // Depolama kapalıysa sessiz geç
+  }
+}
+
+function renderCustomerProfileTable(container, profile) {
+  container.replaceChildren();
+  if (!profile) {
+    container.textContent = 'Müşteri bilgisi bulunamadı.';
+    return;
+  }
+  const stats = profile.istatistik || {};
+  const space = profile.uzay;
+  const fmtNum = v => Number(v || 0).toLocaleString('tr-TR');
+  const rows = [
+    ['Müşteri Kodu', profile.musteri_id, 'Ad Soyad', profile.ad_soyad || '—'],
+    [
+      'Üyelik Seviyesi',
+      profile.uyelik_seviyesi || 'Standart',
+      'Kayıt Kaynağı',
+      profile.kaynak ? profile.kaynak + ' (#' + profile.kaynak_kullanici_id + ')' : (profile.kayitli ? 'Panel / Yerel Hesap' : 'Henüz DB kaydı yok'),
+    ],
+    ['E-posta', profile.eposta || 'Belirtilmedi', 'Telefon', profile.telefon || 'Belirtilmedi'],
+    ['Şehir', profile.sehir || 'Belirtilmedi', 'Tercih Kategorisi', profile.tercih_kategori || 'Belirtilmedi'],
+    [
+      'Ortalama Sepet',
+      Number(profile.ortalama_sepet || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' TL',
+      'Alışveriş Sıklığı',
+      fmtNum(profile.alisveris_sikligi) + ' sipariş',
+    ],
+    [
+      '3B Uzay Segmenti',
+      space ? space.segment_etiketi + ' (' + space.segment_adi + ')' : 'Uzay kaydı yok',
+      'Veri Özgünlüğü / Bağ',
+      space ? '%' + Math.round(space.uniqueness_score * 100) + ' · ' + fmtNum(space.bag_sayisi) + ' bağ' : '—',
+    ],
+    [
+      'DMBGN Model Tahmini',
+      fmtNum(stats.model_tahmin_sayisi) + ' tahmin',
+      'Kayıtlı Elle Aday / Kabul',
+      fmtNum(stats.elle_aday_sayisi) + ' aday (' + fmtNum(stats.elle_parti_sayisi) + ' parti) · ' + fmtNum(stats.kabul_edilen_teklif) + ' kabul · ' + fmtNum(stats.toplam_puan) + ' puan',
+    ],
+  ];
+
+  const wrap = document.createElement('div');
+  wrap.className = 'table-scroll';
+  const table = document.createElement('table');
+  table.className = 'data-table profile-table';
+  const tbody = document.createElement('tbody');
+  for (const [k1, v1, k2, v2] of rows) {
+    const tr = document.createElement('tr');
+    const th1 = document.createElement('th');
+    th1.textContent = k1;
+    const td1 = document.createElement('td');
+    td1.textContent = v1;
+    const th2 = document.createElement('th');
+    th2.textContent = k2;
+    const td2 = document.createElement('td');
+    td2.textContent = v2;
+    tr.append(th1, td1, th2, td2);
+    tbody.append(tr);
+  }
+  if (profile.notlar) {
+    const tr = document.createElement('tr');
+    const th = document.createElement('th');
+    th.textContent = 'Notlar';
+    const td = document.createElement('td');
+    td.colSpan = 3;
+    td.textContent = profile.notlar;
+    tr.append(th, td);
+    tbody.append(tr);
+  }
+  table.append(tbody);
+  wrap.append(table);
+  container.append(wrap);
+}
+
+function buildProfileEditor(container, { profile = null, isNew = false, onSaved, onCancel }) {
+  container.replaceChildren();
+  const form = document.createElement('form');
+  form.className = 'profile-editor';
+
+  const heading = document.createElement('h4');
+  heading.textContent = isNew ? 'Yeni müşteri hesabı oluştur (PostgreSQL’e kaydedilir)' : 'Müşteri bilgilerini düzenle';
+  form.append(heading);
+
+  const grid = document.createElement('div');
+  grid.className = 'profile-editor-grid';
+
+  function addInput(name, labelText, value, attrs = {}) {
+    const label = document.createElement('label');
+    label.textContent = labelText;
+    const input = document.createElement(attrs.tag || 'input');
+    input.name = name;
+    if (attrs.tag === 'select') {
+      for (const opt of attrs.options) {
+        const option = new Option(opt, opt);
+        if (opt === value) option.selected = true;
+        input.add(option);
+      }
+    } else {
+      input.type = attrs.type || 'text';
+      input.value = value ?? '';
+      if (attrs.placeholder) input.placeholder = attrs.placeholder;
+      if (attrs.required) input.required = true;
+      if (attrs.readOnly) input.readOnly = true;
+      if (attrs.min != null) input.min = String(attrs.min);
+      if (attrs.step != null) input.step = String(attrs.step);
+      if (attrs.pattern) input.pattern = attrs.pattern;
+    }
+    label.append(input);
+    grid.append(label);
+    return input;
+  }
+
+  const suggestedId = isNew
+    ? 'hesap-' + (crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10))
+    : (profile?.musteri_id || '');
+
+  addInput('musteri_id', 'Müşteri kodu *', suggestedId, {
+    required: true,
+    readOnly: !isNew,
+    pattern: '[a-zA-Z0-9_-]{2,64}',
+    placeholder: 'orn-musteri-01',
+  });
+  addInput('ad_soyad', 'Ad Soyad *', isNew ? '' : (profile?.ad_soyad || ''), {
+    required: true,
+    placeholder: 'Örn: Ayşe Yılmaz',
+  });
+  addInput('uyelik_seviyesi', 'Üyelik seviyesi', isNew ? 'Yeni' : (profile?.uyelik_seviyesi || 'Standart'), {
+    tag: 'select',
+    options: ['Yeni', 'Standart', 'Premium', 'VIP'],
+  });
+  addInput('eposta', 'E-posta', isNew ? '' : (profile?.eposta || ''), {
+    type: 'email',
+    placeholder: 'ornek@eposta.com',
+  });
+  addInput('telefon', 'Telefon', isNew ? '' : (profile?.telefon || ''), {
+    placeholder: '05xx xxx xx xx',
+  });
+  addInput('sehir', 'Şehir', isNew ? '' : (profile?.sehir || ''), {
+    placeholder: 'İstanbul',
+  });
+  addInput('tercih_kategori', 'Tercih kategorisi', isNew ? '' : (profile?.tercih_kategori || ''), {
+    placeholder: 'Kahve, Elektronik…',
+  });
+  addInput('ortalama_sepet', 'Ortalama sepet (TL)', isNew ? '0' : String(profile?.ortalama_sepet ?? 0), {
+    type: 'number',
+    min: 0,
+    step: '0.01',
+  });
+  addInput('alisveris_sikligi', 'Alışveriş sıklığı (sipariş)', isNew ? '0' : String(profile?.alisveris_sikligi ?? 0), {
+    type: 'number',
+    min: 0,
+    step: '1',
+  });
+  addInput('notlar', 'Notlar', isNew ? '' : (profile?.notlar || ''), {
+    placeholder: 'Kısa müşteri notu (isteğe bağlı)',
+  });
+
+  form.append(grid);
+
+  const status = document.createElement('p');
+  status.className = 'profile-editor-status';
+  status.setAttribute('role', 'status');
+  form.append(status);
+
+  const actions = document.createElement('div');
+  actions.className = 'profile-editor-actions';
+  const submit = document.createElement('button');
+  submit.type = 'submit';
+  submit.className = 'primary';
+  submit.textContent = isNew ? 'Hesabı oluştur ve kaydet' : 'Değişiklikleri PostgreSQL’e kaydet';
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.textContent = 'Vazgeç';
+  cancel.onclick = () => { if (onCancel) onCancel(); };
+  actions.append(submit, cancel);
+  form.append(actions);
+
+  form.onsubmit = async event => {
+    event.preventDefault();
+    submit.disabled = true;
+    status.className = 'profile-editor-status';
+    status.textContent = 'PostgreSQL’e kaydediliyor…';
+    const fd = new FormData(form);
+    const body = {
+      sozlesme_surumu: 1,
+      musteri_id: String(fd.get('musteri_id') || '').trim(),
+      ad_soyad: String(fd.get('ad_soyad') || '').trim(),
+      uyelik_seviyesi: String(fd.get('uyelik_seviyesi') || 'Standart'),
+      eposta: String(fd.get('eposta') || '').trim() || null,
+      telefon: String(fd.get('telefon') || '').trim() || null,
+      sehir: String(fd.get('sehir') || '').trim() || null,
+      tercih_kategori: String(fd.get('tercih_kategori') || '').trim() || null,
+      ortalama_sepet: Number(fd.get('ortalama_sepet') || 0),
+      alisveris_sikligi: parseInt(String(fd.get('alisveris_sikligi') || '0'), 10) || 0,
+      notlar: String(fd.get('notlar') || '').trim() || null,
+    };
+    try {
+      const response = await fetch('/musteri-profil', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const saved = await response.json();
+      if (!response.ok) throw new Error(saved.mesaj || 'Kayıt başarısız.');
+      setStoredCustomer(saved.musteri_id);
+      if (onSaved) onSaved(saved);
+    } catch (err) {
+      status.className = 'profile-editor-status bad';
+      status.textContent = err.message || 'Profil kaydedilemedi.';
+      submit.disabled = false;
+    }
+  };
+
+  container.append(form);
+  form.querySelector(isNew ? '[name="ad_soyad"]' : '[name="ad_soyad"]')?.focus();
 }

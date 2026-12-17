@@ -13,6 +13,12 @@ from .elle import ROOT, validate
 
 POOL = (ROOT / "sql/b05_adaylar.sql").read_text(encoding="utf-8")
 SQL = f"SELECT * FROM ({POOL}) AS aday WHERE parti_id=%s AND musteri_id=%s AND urun_id=%s"
+UNSHOWN = SQL + " AND NOT EXISTS (SELECT 1 FROM demo.teklifler t WHERE t.skor_id=aday.skor_id)"
+PENDING = f"""
+    SELECT a.*, t.teklif_id, t.sira, t.secim_gerekcesi
+    FROM ({SQL}) a JOIN demo.teklifler t USING (skor_id)
+    WHERE t.karar IS NULL ORDER BY t.sira DESC, t.teklif_id LIMIT 1
+"""
 HISTORY = (ROOT / "sql/b06_gecmis.sql").read_text(encoding="utf-8")
 ACCEPT = (ROOT / "sql/b07_kabul.sql").read_text(encoding="utf-8")
 PREVIEWS = OrderedDict()
@@ -133,6 +139,7 @@ def accept(conn, previous):
 
 def stored(conn, action, request):
     previous = None
+    selected_list = request.get("secilen_adaylar") is True
     if action == "ilk":
         scope = (request["parti_id"], request["musteri_id"], request["urun_id"])
     else:
@@ -161,7 +168,13 @@ def stored(conn, action, request):
         if action == "ret":
             return None
         scope = (previous["parti_id"], previous["musteri_id"], previous["urun_id"])
-    offer = choose(query(conn, "aday_sec", SQL, scope).fetchall(), previous)
+    if selected_list:
+        query(conn, "teklif_partisi_kilitle", "SELECT 1 FROM demo.veri_partileri WHERE parti_id=%s FOR UPDATE", (scope[0],))
+        if action == "ilk":
+            pending = query(conn, "acik_teklif", PENDING, scope).fetchone()
+            if pending:
+                return pending
+    offer = choose(query(conn, "aday_sec", UNSHOWN if selected_list else SQL, scope).fetchall(), previous)
     if offer:
         query(conn, "teklif_ekle", """
             INSERT INTO demo.teklifler
@@ -242,7 +255,7 @@ def accepted_offers(dsn, customer):
     return list(map(serial, rows))
 
 
-def analysis(conn, key):
+def analysis(conn, key, selected_list=False):
     history = query(conn, "teklif_gecmisi", HISTORY, (key,)).fetchall()
     first = history[0]
     candidates = query(conn, "aday_analizi", """
@@ -255,11 +268,16 @@ def analysis(conn, key):
         WHERE r.parti_id=%s AND r.musteri_id=%s AND r.urun_id=%s
         ORDER BY r.kupon_id, s.kaynak_toplama_sirasi DESC NULLS LAST, s.skor_zamani DESC, r.satir_anahtari
     """, (first["parti_id"], first["musteri_id"], first["urun_id"])).fetchall()
-    counter = False
-    if len(history) == 1 and not first["yeni_istek"] and first["karar"] != "kabul":
-        scope = (first["parti_id"], first["musteri_id"], first["urun_id"])
-        counter = any(better(row, first) for row in query(conn, "karsi_teklif_uygunlugu", SQL, scope))
-    return dict(gecmis=list(map(serial, history)), adaylar=list(map(serial, candidates)), karsi_teklif_var=counter)
+    scope = (first["parti_id"], first["musteri_id"], first["urun_id"])
+    counter_open = len(history) == 1 and not first["yeni_istek"] and first["karar"] != "kabul"
+    eligible = []
+    if selected_list or counter_open:
+        eligible = query(conn, "karsi_teklif_uygunlugu", UNSHOWN if selected_list else SQL, scope).fetchall()
+    details = dict(gecmis=list(map(serial, history)), adaylar=list(map(serial, candidates)),
+                   karsi_teklif_var=counter_open and any(better(row, first) for row in eligible))
+    if selected_list:
+        details["sonraki_teklif_var"] = bool(eligible)
+    return details
 
 
 def handle(request, dsn=None):
@@ -274,7 +292,7 @@ def handle(request, dsn=None):
             offer = stored(conn, action, request)
             key = offer["teklif_id"] if offer else request.get("teklif_id")
             if key:
-                details = analysis(conn, key)
+                details = analysis(conn, key, request.get("secilen_adaylar") is True)
     else:
         with LOCK:
             offer = preview(action, request)
