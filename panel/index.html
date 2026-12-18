@@ -197,7 +197,7 @@
               <label>Ürün<select id="product" required></select></label>
               <label>Teklif günü<input id="day" type="date" required></label>
             </div>
-            <label class="inline-check"><input id="product-only-eligible" type="checkbox"> Yalnız seçili müşteriye uygun kuponu olan ürünler</label>
+            <label class="inline-check" id="only-eligible-label"><input id="product-only-eligible" type="checkbox" checked> Yalnız seçili müşteriye uygun kuponu olan ürünler</label>
           </li>
           <li id="coupon-picker">
             <div class="step-head"><span class="step-num">2</span><h2>Uygun kuponları seçin</h2></div>
@@ -206,6 +206,7 @@
               <input type="search" name="ara" placeholder="Kupon ya da kampanya kodu" autocomplete="off">
               <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
             </label>
+            <div id="person-unavailable" hidden></div>
             <ul data-list class="catalog-list"></ul>
             <div class="list-foot" style="padding:var(--space-3) 0 0;border:0">
               <p data-status class="status-line" role="status"></p>

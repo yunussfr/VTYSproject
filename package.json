@@ -1,0 +1,12 @@
+{
+  "name": "kupon-atolyesi-e2e",
+  "private": true,
+  "description": "Panel ve mağaza vitrini için Playwright uçtan uca testleri",
+  "scripts": {
+    "test:e2e": "playwright test",
+    "test:e2e:report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0"
+  }
+}

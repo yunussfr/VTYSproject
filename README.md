@@ -112,6 +112,18 @@ docker compose run --rm -T --no-deps -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRIT
 
 Vitrindeki ürün görüntüleme (`urun_goruntuleme`), sepete ekleme (`sepete_ekle`), sipariş (`siparis_ver`), kupon gösterimi, ret, başka teklif isteği ve kabul `demo.vitrin_olaylari` tablosuna gerçek zamanla yazılır (`POST /vitrin-olay`). Bu hareketler ve profil alanları `contracts/dmbgn-canli-girdi-v1.schema.json` sözleşmesiyle birebir uyumludur; müşterinin sözleşme hazır oluşu `GET /dmbgn/canli-girdi` üzerinden ve panelde görüntülenir. Panelde müşteri seçince **Genel bakış** ekranındaki **Vitrin hareketleri** bölümü son 50 hareketi gösterir (`GET /vitrin-hareketleri`).
 
+## Tarayıcı testleri (Playwright)
+
+`e2e/` klasöründeki testler çalışan Compose yığınına (`http://127.0.0.1:8030`) bağlanır; her test masaüstü ve mobil görünümde koşar:
+
+```bash
+npm install
+npx playwright install chromium   # ilk seferde
+npm run test:e2e
+```
+
+Veritabanına teklif yazan test varsayılan olarak atlanır; `VTYS_E2E_YAZ=1 npm run test:e2e` ile açılır. `.claude/agents/` altındaki Playwright planlayıcı, üretici ve onarıcı ajanları `.mcp.json` içindeki `playwright-test` sunucusunu kullanır; başlangıç testi `e2e/seed.spec.ts`, test planları `specs/` klasörüne yazılır.
+
 ## B04 örnek üretimi
 
 Örnek üretici testler ve prova için `POST /autokdd/uret` üzerinden çalışır. Tohum 42 ve sürüm `b04-v1` ile aynı anonim müşteri için 18 Aralık tarihli iki geçmiş aday ve 21 Aralık tarihli üç kahve seti kuponu üretilir. Skorlar temsilidir.

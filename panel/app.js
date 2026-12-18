@@ -284,6 +284,7 @@ function selectCustomer(customer, {open = false} = {}) {
   if (changed) {
     currentProfile = null;
     updateContext(null);
+    renderGuidance();
     candidateCoupons.clear();
     $('rows').replaceChildren();
     $('saved-manual-offer').replaceChildren();
@@ -360,6 +361,7 @@ function loadCustomerProfile(customer) {
     $('customer-profile-badge').textContent = profile.profil_kayitli ? 'Kayıtlı profil' : 'Temel kayıt · profili düzenleyerek tamamlayın';
     renderStats(profile);
     renderProfile(profile);
+    renderGuidance();
   }).catch(() => {
     if (rev === profileRevision) $('customer-profile-box').textContent = 'Müşteri bilgileri alınamadı. Sayfayı yenileyip tekrar deneyin.';
   });
@@ -585,14 +587,13 @@ function renderModelPredictions(customer, payload) {
     offerFlow(card, dmbgn.parti, {kosu_id: dmbgn.kosu_id, kaydedildi: true, urun_adi: ozet.urun_adi});
   } else {
     summaryEl.hidden = true;
-    const hint = payload?.uygun_kaynak_musteriler?.length || payload?.ornek_dmbgn_musteriler?.length
-      ? '“Kupon girişi”nde uygun kuponları seçip modelle puanlayın ya da aşağıdaki hazır müşterilerden birini seçin.'
-      : '“Kupon girişi”nde uygun kuponları seçip modelle puanlayın. Puanlanan teklifler burada ve “Kayıtlı adaylar”da görünür.';
-    wrapEl.replaceChildren(el('div', {class:'card-body'}, emptyState('Bu müşteri için kayıtlı model tahmini yok', hint,
-      el('a', {class:'btn btn-sm', href:'#/kupon-girisi', text:'Kupon girişine git'}))));
+    wrapEl.replaceChildren(el('div', {class:'card-body'}, emptyState('Bu müşteri için kayıtlı model tahmini yok',
+      el('span', {id:'model-empty-hint'}), el('span', {id:'model-empty-action'}))));
   }
 
   const ready = payload?.uygun_kaynak_musteriler || [];
+  readyCustomers = ready;
+  renderGuidance();
   const guidance = $('model-guidance');
   guidance.hidden = !ready.length;
   guidance.replaceChildren(el('span', {text:'Model puanlamasına hazır müşteriler:'}), ...ready.map(sample => {
@@ -625,6 +626,58 @@ function loadModelAndSaved(customer) {
     $('model-table-wrap').replaceChildren(el('p', {class:'card-body bad', text:'Model tahminleri alınamadı.'}));
     $('saved-manual-list').replaceChildren(el('p', {class:'card-body bad', text:'Kayıtlı adaylar alınamadı.'}));
   });
+}
+
+/* ---------- Müşterinin model verisine göre yönlendirme ---------- */
+// Model yalnız DMBGN kaynak oturumu olan müşterileri kişiye özel puanlayabilir.
+let readyCustomers = [];
+const sourceSessions = () => currentProfile?.musteri_id === selectedCustomer
+  ? Number(currentProfile.istatistik?.uygun_kaynak_oturum_sayisi ?? 0) : null;
+
+function readyChips() {
+  return readyCustomers.filter(sample => sample.musteri_id !== selectedCustomer).map(sample => {
+    const btn = el('button', {type:'button', class:'sample-chip', text:sample.musteri_id + ' · ' + number(sample.uygun_kupon_sayisi) + ' uygun kupon'});
+    btn.onclick = () => selectCustomer(sample.musteri_id);
+    return btn;
+  });
+}
+
+function switchToCluster() {
+  $('target-mode').value = 'cluster';
+  $('target-mode').onchange();
+  if (currentRoute() !== 'kupon-girisi') go('kupon-girisi');
+}
+
+function renderGuidance() {
+  const sessions = sourceSessions();
+  const noSource = sessions === 0;
+
+  const box = $('person-unavailable');
+  box.hidden = !(noSource && personMode());
+  if (!box.hidden) {
+    const cluster = el('button', {type:'button', class:'btn-sm primary', text:'Kümeye teklif yap'});
+    cluster.onclick = switchToCluster;
+    const chips = readyChips();
+    box.replaceChildren(el('div', {class:'empty'},
+      el('b', {text:'Bu müşteriye kişiye özel model teklifi yapılamıyor'}),
+      'Müşterinin DMBGN kaynak oturumu yok; model yalnız geçmiş kupon oturumu ve teklif öncesi davranışı olan müşterileri puanlayabilir.',
+      el('div', {class:'model-samples'}, cluster, ...(chips.length ? [el('span', {text:'ya da hazır bir müşteri seçin:'}), ...chips] : []))));
+  }
+
+  const hint = $('model-empty-hint'), action = $('model-empty-action');
+  if (!hint) return;
+  if (sessions > 0) {
+    hint.textContent = 'Bu müşterinin ' + number(sessions) + ' uygun kaynak oturumu var. “Kupon girişi”nde uygun kuponları seçip modelle puanlayın; sonuç burada ve “Kayıtlı adaylar”da görünür.';
+    action.replaceChildren(el('a', {class:'btn btn-sm primary', href:'#/kupon-girisi', text:'Kupon girişinde puanla'}));
+  } else if (noSource) {
+    hint.textContent = 'Bu müşterinin DMBGN kaynak verisi yok; model kişiye özel puan üretemez. Aşağıdaki hazır müşterilerden birini seçin ya da kümeye teklif yapın.';
+    const cluster = el('button', {type:'button', class:'btn btn-sm', text:'Kümeye teklif yap'});
+    cluster.onclick = switchToCluster;
+    action.replaceChildren(cluster);
+  } else {
+    hint.textContent = 'Müşteri bilgileri yükleniyor…';
+    action.replaceChildren();
+  }
 }
 
 /* ---------- Kupon girişi ---------- */
@@ -660,9 +713,9 @@ const couponPicker = pager('coupon-picker',
     }
     return get('/kuponlar', {urun, sonra, ara});
   }, 'kuponlar', couponItem,
-  shown => number(shown) + ' uygun kupon gösteriliyor',
+  shown => number(shown) + (personMode() ? ' uygun kupon gösteriliyor' : ' kupon gösteriliyor'),
   () => personMode()
-    ? 'Bu müşteri ve ürün için DMBGN kaynak oturumu ve teklif öncesi davranış verisi olan kupon yok. “Yalnız uygun ürünler” seçeneğini deneyin.'
+    ? (sourceSessions() === 0 ? '' : 'Bu ürün için müşteriye uygun kupon yok. “Yalnız uygun ürünler” seçeneğini açıp başka bir ürün seçin.')
     : 'Bu ürün için kupon bulunamadı.');
 
 const dateParts = new Intl.DateTimeFormat('en', {timeZone:'Europe/Istanbul', year:'numeric', month:'2-digit', day:'2-digit'})
@@ -961,6 +1014,7 @@ $('form').onsubmit = async event => {
 $('target-mode').onchange = () => {
   const cluster = !personMode();
   $('cluster-label').hidden = !cluster;
+  $('only-eligible-label').hidden = cluster;
   $('coupon-picker-note').textContent = cluster
     ? 'Kümeye teklifte ürünün tüm atanabilir kuponları listelenir; değerlendirme kümedeki kişilerin kayıtlı tahminleriyle yapılır.'
     : 'Seçili müşteriye teklifte yalnız müşterinin DMBGN kaynak oturumu ve teklif öncesi davranış verisi bulunan kuponlar listelenir.';
@@ -971,7 +1025,8 @@ $('target-mode').onchange = () => {
   candidateCoupons.clear();
   $('rows').replaceChildren();
   reset();
-  couponPicker.restart();
+  renderGuidance();
+  loadProductOptions($('product-search').value.trim()).then(() => couponPicker.restart()).catch(() => {});
 };
 $('target-cluster').onchange = reset;
 
@@ -1019,7 +1074,7 @@ async function loadProductOptions(search) {
   const select = $('product');
   const current = select.selectedOptions[0];
   const params = {ara: search, limit: 50};
-  const onlyEligible = $('product-only-eligible').checked && selectedCustomer;
+  const onlyEligible = $('product-only-eligible').checked && personMode() && selectedCustomer;
   if (onlyEligible) Object.assign(params, {musteri: selectedCustomer, yalniz_uygun: '1'});
   const data = await get('/urunler', params);
   select.replaceChildren(...data.urunler.map(row => new Option(row.urun_adi, row.urun_id)));
