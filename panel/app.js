@@ -218,11 +218,10 @@ function pager(id, request, key, draw, label, empty) {
 /* ---------- Müşteriler ---------- */
 
 function customerItem(id) {
-  const known = exampleCustomers[id];
   const button = el('button', {type:'button', class:'customer-row', 'data-customer':id,
     'aria-pressed':String(id === selectedCustomer)},
-    el('span', {class:'avatar', 'aria-hidden':'true', text:initials(known || id)}),
-    el('span', {}, el('b', {text:known || id}), el('small', {text:known ? id : 'Müşteri kodu'})),
+    el('span', {class:'avatar', 'aria-hidden':'true', text:initials(id)}),
+    el('span', {}, el('b', {text:id}), el('small', {text:'Müşteri kodu'})),
     icon('chevron', 'chev'));
   button.onclick = () => selectCustomer(id, {open:true});
   return el('li', {}, button);
@@ -264,7 +263,7 @@ function syncStoreLinks(customer) {
 }
 
 function updateContext(profile) {
-  const name = profile?.ad_soyad || exampleCustomers[selectedCustomer] || selectedCustomer;
+  const name = profile?.ad_soyad || selectedCustomer;
   $('current-customer').textContent = selectedCustomer ? name : 'Müşteri seçilmedi';
   $('context-avatar').textContent = selectedCustomer ? initials(name) : '?';
   const meta = [selectedCustomer, profile?.uyelik_seviyesi, profile?.sehir].filter(Boolean);
@@ -568,7 +567,7 @@ function renderModelPredictions(customer, payload) {
       const pct = Math.max(0, Math.min(100, Number(row.skor) * 100));
       const fill = el('span');
       fill.style.width = pct.toFixed(1) + '%';
-      const coupon = el('div', {}, el('b', {text:row.kampanya_id}), el('small', {text:row.kupon_id}));
+      const coupon = el('div', {}, el('b', {text:campaignName(row.kampanya_id)}), el('small', {text:row.kupon_id}));
       if (row.kaynak_oturum_id) technicalDetails(coupon, ['Kaynak oturum ' + row.kaynak_oturum_id +
         (row.kaynak_toplama_sirasi != null ? ' · sıra ' + row.kaynak_toplama_sirasi : '')]);
       const addBtn = el('button', {type:'button', class:'btn-sm', text:'Adaylara ekle'});
@@ -698,7 +697,7 @@ function couponItem(coupon) {
     };
   }
   return el('li', {}, el('b', {text:money(coupon.indirim_tutari, coupon.para_birimi) + ' indirim'}),
-    el('div', {text:money(coupon.minimum_sepet_tutari, coupon.para_birimi) + ' ve üzeri sepette · ' + coupon.kampanya_id}),
+    el('div', {text:money(coupon.minimum_sepet_tutari, coupon.para_birimi) + ' ve üzeri sepette · ' + campaignName(coupon.kampanya_id)}),
     el('div', {text:coupon.kupon_id + (coupon.oturum_id ? ' · kaynak oturum hazır (' + coupon.veri_bolumu + ')' : '')}), button);
 }
 

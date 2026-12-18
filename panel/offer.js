@@ -1,12 +1,21 @@
-const exampleCustomers = {'b02-musteri':'Örnek müşteri 1','demo-musteri-001':'Örnek müşteri 2'};
-
 function customerName(id) {
-  if (Object.hasOwn(exampleCustomers, id)) return exampleCustomers[id];
-  return id.startsWith('dmbgn-') ? 'Müşteri ' + id.slice(6) : 'Örnek müşteri';
+  return id.startsWith('dmbgn-') ? 'Müşteri ' + id.slice(6) : 'Müşteri';
 }
 
+// Kampanya kimlikleri veride kalır; vitrin ve panelde okunur adlarıyla gösterilir.
+const CAMPAIGN_LABELS = {'demo-c0':'Kış Fırsatları', 'demo-c1':'Haftanın İndirimleri', 'demo-c2':'Kahvaltı Şöleni',
+  'demo-c3':'Büyük Sepet Kampanyası', 'b02-standart':'Hoş Geldin İndirimi', 'b02-puan':'Sadakat Puanı'};
+const campaignName = id => CAMPAIGN_LABELS[id] || id;
+
+// Ürün adına göre vitrin bilgisi (katalog.js): kategori, fiyat, miktar, görseller.
+function catalogEntry(name) {
+  const row = typeof VITRIN_KATALOGU === 'object' && VITRIN_KATALOGU[name];
+  return row ? {kategori: row[0], fiyat: row[1], miktar: row[2], gorsel: row[3], gorselBuyuk: row[4]} : null;
+}
+const formatTL = value => Number(value).toLocaleString('tr-TR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' TL';
+
 function couponMoney(value, unit) {
-  const label = unit === 'TRY' ? 'TL' : unit === 'XTS' ? 'örnek birim' : unit;
+  const label = unit === 'TRY' ? 'TL' : unit === 'XTS' ? 'TL' : unit;
   return Number(value).toLocaleString('tr-TR') + ' ' + label;
 }
 
@@ -66,7 +75,7 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
         (row.atandi ? 'Kupon atandı' : 'Önizleme') + (row.puan ? ' · +' + row.puan + ' puan' : ' · Ödülsüz'));
     }
     const ids = [`Müşteri kodu ${first.musteri_id}`, `Parti ${batch.parti_id}`,
-      `Aktarım koşusu ${history[0].kosu_id || run.kosu_id} · Para birimi ${first.para_birimi}`];
+      `Aktarım koşusu ${history[0].kosu_id || run.kosu_id} · Para birimi ${first.para_birimi === 'XTS' ? 'TL' : first.para_birimi}`];
     for (const row of history) {
       const origin = row.kaynak_oturum_id ? ` · Kaynak oturum ${row.kaynak_oturum_id}` : '';
       ids.push(`${row.kupon_id} · Teklif kimliği ${row.teklif_id} · Skor koşusu ${row.model_kosu_id}${origin}`);
@@ -76,7 +85,7 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
   function render(data, action) {
     box.replaceChildren();
     const history = data.gecmis || [];
-    const product = history[0]?.urun_adi || run.urun_adi || (first.urun_id === 'b02-urun' ? 'Örnek kahve seti' : 'Demo ürünü');
+    const product = history[0]?.urun_adi || run.urun_adi || 'Ürün';
     const last = history.at(-1);
     if (action === 'ilk') active = data.teklif;
     const t = data.teklif || active;
@@ -198,7 +207,7 @@ function setStoredCustomer(id) {
   }
 }
 
-const GENDER_LABELS = { '0': 'Kod 0', '1': 'Kod 1', 'default': 'Varsayılan (default)' };
+const GENDER_LABELS = { '0': 'Kadın', '1': 'Erkek', 'default': 'Belirtilmemiş' };
 
 function formatDemographic(labelMap, val, prefix = '') {
   if (val == null || val === '') return 'Belirtilmedi';

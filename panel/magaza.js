@@ -24,18 +24,13 @@ const orderForm = document.getElementById('store-order-form');
 const orderAmountInput = document.getElementById('store-order-amount');
 const actionStatus = document.getElementById('store-action-status');
 
-// Fiyat ve görsel etiketi henüz veritabanında yok; bilinen ürünler için vitrin bilgisi.
-const PRODUCT_META = {
-  'b02-urun': { title: 'Kahve Seti', price: '349 TL', badge: 'Kahve & Mutfak', amount: 349 },
-  'demo-urun-001': { title: 'Demo Ürünü', price: '799 örnek birim', badge: 'Demo kataloğu', amount: 799 },
-};
 
 let activeCustomer = '';
 let activeProfile = null;
 let currentOfferSource = null;
 let acceptedOffersCache = [];
 let lastViewed = '';
-let activeProduct = { urun_id: 'b02-urun', urun_adi: 'Örnek kahve seti' };
+let activeProduct = { urun_id: 'b02-urun', urun_adi: '' };
 let productCursor = null;
 let productTimer = null;
 let productRevision = 0;
@@ -121,7 +116,7 @@ function renderStoreProfile(profile) {
     ['Telefon', profile.telefon],
     ['Şehir', profile.sehir],
     ['İlgilendiğim kategori', profile.tercih_kategori],
-    ['Cinsiyet kodu', formatDemographic(GENDER_LABELS, profile.cinsiyet)],
+    ['Cinsiyet', formatDemographic(GENDER_LABELS, profile.cinsiyet)],
     ['Yaş seviyesi', formatDemographic(null, profile.yas_seviyesi, 'Seviye')],
     ['Alışveriş seviyesi', formatDemographic({ '-1': 'Belirsiz (-1)' }, profile.alisveris_seviyesi, 'Seviye')],
     ['Sipariş geçmişi', `${Number(profile.alisveris_sikligi || 0).toLocaleString('tr-TR')} sipariş (${Number(profile.indirimli_siparis_sayisi || 0).toLocaleString('tr-TR')} indirimli)`],
@@ -294,51 +289,46 @@ document.getElementById('store-login-form').onsubmit = event => {
   setActiveCustomer(code);
 };
 
-// Görseller rastgele ama ürüne sabit: aynı ürün her açılışta aynı görseli alır.
-function productImageUrl(id, width, height) {
-  return `https://picsum.photos/seed/${encodeURIComponent(id)}/${width}/${height}`;
-}
-
 function productHue(id) {
   let hash = 0;
   for (const ch of id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
   return hash % 360;
 }
 
-function setImage(img, id, width, height) {
-  const hue = productHue(id);
-  img.parentElement.style.background = `linear-gradient(135deg,hsl(${hue} 45% 82%),hsl(${(hue + 40) % 360} 40% 68%))`;
-  img.hidden = false;
+// Görsel, kategori ve fiyat ürün adına göre katalog.js'ten gelir; kayıt yoksa renkli zemin kalır.
+function setImage(img, row, large) {
+  const hue = productHue(row.urun_id);
+  const entry = catalogEntry(row.urun_adi);
+  img.parentElement.style.background = entry ? '#fff' : `linear-gradient(135deg,hsl(${hue} 45% 82%),hsl(${(hue + 40) % 360} 40% 68%))`;
+  img.hidden = !entry;
   img.onerror = () => { img.hidden = true; };
-  img.src = productImageUrl(id, width, height);
+  if (entry) img.src = large ? entry.gorselBuyuk : entry.gorsel;
+  else img.removeAttribute('src');
 }
 
 function productFacts(row) {
-  const facts = [];
-  if (row.kategori_id) facts.push('Kategori ' + row.kategori_id);
-  if (row.marka_id) facts.push('Marka ' + row.marka_id);
-  return facts.join(' · ');
+  const entry = catalogEntry(row.urun_adi);
+  return entry ? [entry.kategori, entry.miktar].filter(Boolean).join(' · ') : '';
 }
 
 function priceText(row) {
-  const meta = PRODUCT_META[row.urun_id];
-  if (meta) return meta.price;
-  return row.fiyat_seviyesi ? 'Fiyat seviyesi ' + row.fiyat_seviyesi + ' / 7' : '';
+  const entry = catalogEntry(row.urun_adi);
+  return entry ? formatTL(entry.fiyat) : '';
 }
 
 function showProduct(row) {
   activeProduct = row;
-  const meta = PRODUCT_META[row.urun_id] || {};
-  productTitle.textContent = meta.title || row.urun_adi || row.urun_id;
+  const entry = catalogEntry(row.urun_adi);
+  productTitle.textContent = row.urun_adi || row.urun_id;
   productPrice.textContent = priceText(row);
   productPrice.hidden = !productPrice.textContent;
-  productBadge.textContent = meta.badge || (row.kategori_id ? 'Kategori ' + row.kategori_id : 'Mağaza');
-  productMeta.textContent = [productFacts(row),
+  productBadge.textContent = entry?.kategori || 'Mağaza';
+  productMeta.textContent = [entry?.miktar,
     row.kupon_sayisi === 0 ? 'Bu ürün için kupon yok' : ''].filter(Boolean).join(' · ');
-  const suggestedAmount = meta.amount || (row.fiyat_seviyesi ? Number(row.fiyat_seviyesi) * 100 : 100);
-  if (orderAmountInput) orderAmountInput.value = String(suggestedAmount);
+  const suggestedAmount = entry ? entry.fiyat : 100;
+  if (orderAmountInput) orderAmountInput.value = Number(suggestedAmount).toFixed(2);
   if (actionStatus) actionStatus.textContent = '';
-  setImage(productImage, row.urun_id, 640, 480);
+  setImage(productImage, row, true);
   productImage.alt = productTitle.textContent;
 }
 
@@ -355,10 +345,13 @@ function productCard(row) {
   img.loading = 'lazy';
   frame.append(img);
   const name = document.createElement('b');
-  name.textContent = PRODUCT_META[row.urun_id]?.title || row.urun_adi;
+  name.textContent = row.urun_adi;
   const facts = document.createElement('small');
-  facts.textContent = priceText(row) || productFacts(row);
-  btn.append(frame, name, facts);
+  facts.textContent = productFacts(row);
+  const price = document.createElement('strong');
+  price.className = 'store-card-price';
+  price.textContent = priceText(row);
+  btn.append(frame, name, facts, price);
   if (row.kupon_sayisi) {
     const tag = document.createElement('span');
     tag.className = 'badge badge-primary coupon-tag';
@@ -371,7 +364,7 @@ function productCard(row) {
     openProduct(row);
   };
   li.append(btn);
-  setImage(img, row.urun_id, 320, 240);
+  setImage(img, row, false);
   return li;
 }
 

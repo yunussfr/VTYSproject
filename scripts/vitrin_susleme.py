@@ -1,0 +1,187 @@
+"""Vitrin süs verisi: DMBGN ürün ve müşteri adlarını gerçekçi görünen adlarla değiştirir.
+
+Yalnız görünüm alanlarına yazar (urunler.ad; musteri_profilleri ad_soyad, eposta, telefon,
+sehir, tercih_kategori). Kimlikler, kategori/marka kimlikleri, kupon tutarları ve model
+girdileri değişmez. Aynı veriyle her çalıştırmada aynı sonucu üretir; --geri eski adlara döner.
+Kaynaklar: scripts/vitrin_veri/KAYNAKLAR.md
+"""
+import argparse
+import hashlib
+import json
+import random
+import sys
+from bisect import bisect
+from collections import Counter, defaultdict
+from itertools import accumulate
+from pathlib import Path
+
+DATA = Path(__file__).with_name("vitrin_veri")
+FOLD = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
+# Sabit kimlikli iki örnek ürün için katalogdan seçilen karşılıklar.
+FIXED_PRODUCTS = {"b02-urun": "Kahve", "demo-urun-001": "Çikolata"}
+# Cinsiyet kodu boş olan örnek müşteriler için sabit seçim.
+FIXED_GENDER = {"b02-musteri": "1", "demo-musteri-001": "0"}
+
+
+def stable(*parts):
+    return int(hashlib.sha256("|".join(map(str, parts)).encode()).hexdigest()[:12], 16)
+
+
+class Weighted:
+    def __init__(self, pairs):
+        self.items = [name for name, _ in pairs]
+        self.cum = list(accumulate(weight for _, weight in pairs))
+
+    def pick(self, rng):
+        return self.items[min(bisect(self.cum, rng.random() * self.cum[-1]), len(self.items) - 1)]
+
+
+def assign_categories(conn, catalog):
+    """Her DMBGN kategori kimliğini bir vitrin kategorisine bağlar; dağılım katalogdaki ürün payını izler."""
+    by_category = defaultdict(list)
+    for item in catalog:
+        by_category[item["kategori"]].append(item["ad"])
+    sizes = conn.execute("""
+        SELECT coalesce(kategori_id, '-'), count(*) FROM demo.urunler
+        WHERE kaynak = 'dmbgn' GROUP BY 1 ORDER BY 2 DESC, 1
+    """).fetchall()
+    total = sum(n for _, n in sizes)
+    share = {name: len(items) / len(catalog) for name, items in by_category.items()}
+    assigned = Counter()
+    mapping = {}
+    for source_id, count in sizes:
+        target = max(sorted(share), key=lambda name: share[name] * total - assigned[name])
+        mapping[source_id] = target
+        assigned[target] += count
+    return mapping, by_category
+
+
+def decorate_products(conn, catalog):
+    mapping, by_category = assign_categories(conn, catalog)
+    rows = conn.execute("""
+        SELECT urun_id, coalesce(kategori_id, '-'), kaynak FROM demo.urunler ORDER BY urun_id
+    """).fetchall()
+    updates = []
+    position = Counter()
+    for urun_id, category_id, source in rows:
+        if urun_id in FIXED_PRODUCTS:
+            names = sorted(by_category[FIXED_PRODUCTS[urun_id]])
+            updates.append((urun_id, names[stable(urun_id) % len(names)]))
+        elif source == "dmbgn":
+            # Listede yan yana gelen aynı kategorideki ürünler sırayla farklı katalog ürünü alır.
+            names = sorted(by_category[mapping[category_id]], key=lambda name: stable(category_id, name))
+            updates.append((urun_id, names[position[category_id] % len(names)]))
+            position[category_id] += 1
+    write(conn, "urunler", "urun_id", ["ad"], updates)
+    return mapping, len(updates)
+
+
+def preferred_categories(conn, mapping):
+    """Müşterinin kaynak oturumlarında en çok etkileştiği kategori (vitrin adına çevrilmiş)."""
+    rows = conn.execute("""
+        SELECT o.musteri_id, d.kategori_id::text, count(*)
+        FROM demo.dmbgn_kaynak_davranislari d
+        JOIN demo.dmbgn_kaynak_oturumlari o USING (arsiv_id, oturum_id)
+        WHERE d.kategori_id IS NOT NULL
+        GROUP BY 1, 2
+    """).fetchall()
+    scores = defaultdict(Counter)
+    for customer, category_id, count in rows:
+        if category_id in mapping:
+            scores[customer][mapping[category_id]] += count
+    return {customer: max(sorted(counter), key=counter.get) for customer, counter in scores.items()}
+
+
+def mask_email(first, last, rng):
+    local = f"{first}.{last}".translate(FOLD).lower().replace(" ", "")
+    domain = rng.choice(["gmail.com"] * 6 + ["hotmail.com"] * 3 + ["outlook.com", "yandex.com", "icloud.com"])
+    return f"{local[0]}{'*' * 4}{local[local.index('.'):]}{rng.randint(1, 99):02d}@{domain}"
+
+
+def decorate_customers(conn, mapping):
+    names = json.loads((DATA / "adlar.json").read_text(encoding="utf-8"))
+    female, male, last = (Weighted(names[key]) for key in ("kadin", "erkek", "soyad"))
+    cities = Weighted(sorted(json.loads((DATA / "iller.json").read_text(encoding="utf-8")).items()))
+    preferred = preferred_categories(conn, mapping)
+    rows = conn.execute("""
+        SELECT p.musteri_id, p.cinsiyet, p.tercih_kategori FROM demo.musteri_profilleri p ORDER BY 1
+    """).fetchall()
+    updates = []
+    for customer, gender, category in rows:
+        rng = random.Random(stable("musteri", customer))
+        if gender not in ("0", "1"):
+            gender = FIXED_GENDER.get(customer) or rng.choice("01")
+        first = (female if gender == "0" else male).pick(rng)
+        surname = last.pick(rng)
+        phone = f"05{rng.choice('0345')}{rng.randint(0, 9)} *** ** {rng.randint(0, 99):02d}"
+        updates.append((customer, f"{first} {surname}", mask_email(first, surname, rng), phone,
+                        cities.pick(rng), preferred.get(customer, category)))
+    write(conn, "musteri_profilleri", "musteri_id",
+          ["ad_soyad", "eposta", "telefon", "sehir", "tercih_kategori"], updates)
+    return len(updates)
+
+
+def write(conn, table, key, columns, rows):
+    with conn.cursor() as cursor:
+        cursor.execute(f"CREATE TEMP TABLE yeni (LIKE demo.{table} INCLUDING DEFAULTS) ON COMMIT DROP")
+        cursor.execute("ALTER TABLE yeni " + ", ".join(
+            f"ALTER COLUMN {name} DROP NOT NULL" for name in ["ad", "ad_soyad"] if name in columns))
+        with cursor.copy(f"COPY yeni ({key}, {', '.join(columns)}) FROM STDIN") as copy:
+            for row in rows:
+                copy.write_row(row)
+        cursor.execute(f"""
+            UPDATE demo.{table} t SET {', '.join(f'{c} = y.{c}' for c in columns)}
+            FROM yeni y WHERE t.{key} = y.{key}
+        """)
+        cursor.execute("DROP TABLE yeni")
+
+
+def restore(conn):
+    products = conn.execute("""
+        UPDATE demo.urunler SET ad = CASE urun_id WHEN 'b02-urun' THEN 'Örnek kahve seti'
+            WHEN 'demo-urun-001' THEN 'Demo ürünü' ELSE 'Ürün ' || kaynak_urun_id END
+        WHERE kaynak = 'dmbgn' OR urun_id IN ('b02-urun', 'demo-urun-001')
+    """).rowcount
+    customers = conn.execute("""
+        UPDATE demo.musteri_profilleri p SET ad_soyad = 'Müşteri ' || k.kaynak_kullanici_id,
+            eposta = NULL, telefon = NULL, sehir = NULL, tercih_kategori = NULL
+        FROM demo.kullanicilar k WHERE k.musteri_id = p.musteri_id AND p.profil_kaynagi = 'dmbgn'
+    """).rowcount
+    return {"urun": products, "musteri": customers}
+
+
+def write_catalog_js(path):
+    catalog = json.loads((DATA / "urunler.json").read_text(encoding="utf-8"))
+    rows = {item["ad"]: [item["kategori"], item["fiyat"], item["miktar"], item["gorsel"], item["gorsel_buyuk"]]
+            for item in catalog}
+    Path(path).write_text(
+        "// scripts/vitrin_susleme.py ile üretilir; kaynaklar scripts/vitrin_veri/KAYNAKLAR.md.\n"
+        "// Ürün adı → [kategori, fiyat (TL), miktar, küçük görsel, büyük görsel]\n"
+        "const VITRIN_KATALOGU = " + json.dumps(rows, ensure_ascii=False, separators=(",", ":")) + ";\n",
+        encoding="utf-8")
+    return len(rows)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--dsn", default="", help="PostgreSQL bağlantısı (varsayılan: PG* ortam değişkenleri)")
+    parser.add_argument("--geri", action="store_true", help="DMBGN ürün ve müşteri adlarını eski hâline döndür")
+    parser.add_argument("--katalog-js", metavar="YOL", help="yalnız vitrin katalog dosyasını (panel/katalog.js) üret")
+    args = parser.parse_args()
+    if args.katalog_js:
+        print(json.dumps({"katalog_urunu": write_catalog_js(args.katalog_js)}))
+        return
+    import psycopg
+    with psycopg.connect(args.dsn) as conn:
+        if args.geri:
+            print(json.dumps(restore(conn), ensure_ascii=False))
+            return
+        catalog = json.loads((DATA / "urunler.json").read_text(encoding="utf-8"))
+        mapping, products = decorate_products(conn, catalog)
+        customers = decorate_customers(conn, mapping)
+        print(json.dumps({"urun": products, "musteri": customers,
+                          "vitrin_kategorisi": len({v for v in mapping.values()})}, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

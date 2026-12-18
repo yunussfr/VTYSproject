@@ -39,7 +39,8 @@ DSN = os.environ.get("VTYS_DEMO_DSN")
 ROOT = Path(__file__).parent
 PAGES = {"/": "index.html", "/magaza": "magaza.html"}
 ASSETS = {"/style.css": "text/css", "/magaza.css": "text/css", "/app.js": "text/javascript",
-          "/offer.js": "text/javascript", "/magaza.js": "text/javascript", "/uzay.js": "text/javascript"}
+          "/offer.js": "text/javascript", "/magaza.js": "text/javascript", "/uzay.js": "text/javascript",
+          "/katalog.js": "text/javascript"}
 
 
 def reject_constant(value):

@@ -112,6 +112,16 @@ docker compose run --rm -T --no-deps -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRIT
 
 Vitrindeki ürün görüntüleme (`urun_goruntuleme`), sepete ekleme (`sepete_ekle`), sipariş (`siparis_ver`), kupon gösterimi, ret, başka teklif isteği ve kabul `demo.vitrin_olaylari` tablosuna gerçek zamanla yazılır (`POST /vitrin-olay`). Bu hareketler ve profil alanları `contracts/dmbgn-canli-girdi-v1.schema.json` sözleşmesiyle birebir uyumludur; müşterinin sözleşme hazır oluşu `GET /dmbgn/canli-girdi` üzerinden ve panelde görüntülenir. Panelde müşteri seçince **Genel bakış** ekranındaki **Vitrin hareketleri** bölümü son 50 hareketi gösterir (`GET /vitrin-hareketleri`).
 
+## Vitrin süs verisi
+
+DMBGN arşivindeki ürün ve müşteriler anonimdir ("Ürün 123", "Müşteri 45"). `scripts/vitrin_susleme.py` yalnız görünüm alanlarına gerçekçi adlar yazar: ürünlere Open Food Facts Türkiye kataloğundan ad, müşterilere TÜİK sıklıklı ad-soyad, nüfusa göre şehir, maskeli e-posta/telefon ve kaynak oturumlarından ilgi kategorisi. Kimlikler, kupon tutarları ve model girdileri değişmez. Ürün görseli, kategorisi ve fiyatı `panel/katalog.js` dosyasından ürün adına göre gösterilir. DMBGN aktarımlarından sonra çalıştırın:
+
+```bash
+docker compose run --rm -T --no-deps -v "$PWD/scripts:/work/scripts:ro" app python scripts/vitrin_susleme.py
+```
+
+Kaynaklar ve lisanslar: [scripts/vitrin_veri/KAYNAKLAR.md](scripts/vitrin_veri/KAYNAKLAR.md). `--geri` eski adlara döndürür.
+
 ## Tarayıcı testleri (Playwright)
 
 `e2e/` klasöründeki testler çalışan Compose yığınına (`http://127.0.0.1:8030`) bağlanır; her test masaüstü ve mobil görünümde koşar:
