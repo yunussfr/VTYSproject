@@ -192,7 +192,7 @@ dialog[open]{animation:dialog-in var(--dur) var(--ease)}
 .context-actions{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;justify-content:flex-end}
 
 main.content{padding:var(--space-8);max-width:1280px}
-.view:focus{outline:none}
+.view:focus,.view:focus-visible,main:focus,main:focus-visible{outline:none;box-shadow:none}
 .page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--space-4);flex-wrap:wrap;margin-bottom:var(--space-6)}
 .page-head p{margin-top:var(--space-1);color:var(--color-text-muted);max-width:68ch}
 .page-actions{display:flex;gap:var(--space-2);flex-wrap:wrap}
