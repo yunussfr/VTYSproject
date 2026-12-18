@@ -148,6 +148,10 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
       if (!response.ok) throw new Error(data.mesaj);
       render(data, action);
       if (data.kalici && data.durum === 'kabul_edildi') document.dispatchEvent(new Event('kupon-atandi'));
+      document.dispatchEvent(new CustomEvent('teklif-karari', {detail: {
+        islem: action, onceki_teklif_id: payload.teklif_id || null,
+        teklif_id: data.teklif?.teklif_id || null, durum: data.durum,
+      }}));
     } catch (err) {
       box.querySelector('.bad')?.remove();
       const error = add(box, 'div', 'İşlem tamamlanamadı. Teklifi yeniden açıp deneyin.', 'bad');

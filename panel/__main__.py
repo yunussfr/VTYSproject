@@ -20,6 +20,7 @@ from autokdd.musteri import (
     storefront_offer_source,
 )
 from autokdd.uretici import generate
+from autokdd.vitrin import StorefrontEventError, customer_events, record_event
 from autokdd.teklif import OfferError, accepted_offers, archive_options, customer_page, handle
 from autokdd.uzay import customer_space
 
@@ -64,6 +65,7 @@ class Handler(BaseHTTPRequestHandler):
             "/musteri-tahminleri",
             "/magaza-teklifleri",
             "/musteri-atamalari",
+            "/vitrin-hareketleri",
             "/urunler",
             "/kuponlar",
         ):
@@ -89,6 +91,8 @@ class Handler(BaseHTTPRequestHandler):
                         return self.reply(storefront_offer_source(DSN, customer, params.get("urun", [""])[0]))
                     if url.path == "/musteri-atamalari":
                         return self.reply(accepted_offers(DSN, customer))
+                    if url.path == "/vitrin-hareketleri":
+                        return self.reply(customer_events(DSN, customer))
                     if url.path == "/urunler":
                         return self.reply(products(DSN))
                     if url.path == "/kuponlar":
@@ -112,7 +116,7 @@ class Handler(BaseHTTPRequestHandler):
 
     @trace()
     def do_POST(self):
-        if self.path not in ("/autokdd/dogrula", "/autokdd/uret", "/teklif", "/musteri-profil", "/hesabim", "/magaza-teklif-uret"):
+        if self.path not in ("/autokdd/dogrula", "/autokdd/uret", "/teklif", "/musteri-profil", "/hesabim", "/vitrin-olay", "/magaza-teklif-uret"):
             return self.send_error(404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -125,6 +129,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(handle(batch, DSN))
             if self.path == "/musteri-profil":
                 return self.reply(save_customer_profile(DSN, batch))
+            if self.path == "/vitrin-olay":
+                return self.reply(record_event(DSN, batch))
             if self.path == "/hesabim":
                 return self.reply(save_customer_profile(DSN, batch, kapsam="musteri"))
             if self.path == "/magaza-teklif-uret":
@@ -138,7 +144,7 @@ class Handler(BaseHTTPRequestHandler):
             if batch.get("kaynak") != "elle" or "uretici" in batch:
                 return self.reply({"mesaj": "Bu adres yalnız elle giriş içindir."}, status=400)
             self.reply(process([batch], DSN)[0])
-        except ProfileValidationError as exc:
+        except (ProfileValidationError, StorefrontEventError) as exc:
             self.reply({"mesaj": str(exc)}, status=400)
         except OfferError as exc:
             self.reply({"mesaj": str(exc)}, status=409)

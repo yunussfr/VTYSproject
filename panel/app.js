@@ -478,6 +478,54 @@ function loadModelAndSaved(customer) {
   });
 }
 
+const EVENT_LABELS = {
+  urun_goruntuleme: 'Ürünü görüntüledi',
+  kupon_gosterildi: 'Kupon gösterildi',
+  kupon_reddedildi: 'Kuponu reddetti',
+  baska_teklif_istendi: 'Başka teklif istedi',
+  kupon_kabul_edildi: 'Kuponu kabul etti',
+};
+let eventsRevision = 0;
+
+function setStorefrontEvents(customer) {
+  const revision = ++eventsRevision;
+  const target = $('storefront-events');
+  target.textContent = 'Vitrin hareketleri yükleniyor…';
+  return get('/vitrin-hareketleri', {musteri:customer}).then(rows => {
+    if (revision !== eventsRevision) return;
+    target.textContent = '';
+    if (!rows.length) {
+      target.textContent = 'Bu müşterinin vitrinde kayıtlı hareketi yok.';
+      return;
+    }
+    const wrap = document.createElement('div');
+    wrap.className = 'table-scroll';
+    const table = document.createElement('table');
+    table.className = 'data-table';
+    table.innerHTML = '<thead><tr><th>Zaman</th><th>Hareket</th><th>Ürün</th><th>Kupon</th></tr></thead>';
+    const body = document.createElement('tbody');
+    for (const row of rows) {
+      const tr = document.createElement('tr');
+      const coupon = row.kupon_id ? row.kupon_id + ' · ' + money(row.minimum_sepet_tutari, row.para_birimi) +
+        ' sepete ' + money(row.indirim_tutari, row.para_birimi) + ' indirim' : '—';
+      for (const value of [
+        new Date(row.olay_zamani).toLocaleString('tr-TR', {timeZone:'Europe/Istanbul', dateStyle:'short', timeStyle:'short'}),
+        EVENT_LABELS[row.olay_turu] || row.olay_turu, row.urun_adi, coupon,
+      ]) {
+        const td = document.createElement('td');
+        td.textContent = value;
+        tr.append(td);
+      }
+      body.append(tr);
+    }
+    table.append(body);
+    wrap.append(table);
+    target.append(wrap);
+  }).catch(() => {
+    if (revision === eventsRevision) target.textContent = 'Vitrin hareketleri alınamadı.';
+  });
+}
+
 function selectCustomer(customer) {
   selectedCustomer = customer;
   setStoredCustomer(customer);
@@ -489,6 +537,7 @@ function selectCustomer(customer) {
   if (manualCustomer !== customer) useManualCustomer(customer);
   if (customerSpace) customerSpace.setSelected(customer);
   setAccepted(customer);
+  setStorefrontEvents(customer);
   loadCustomerProfile(customer);
   loadModelAndSaved(customer);
 }

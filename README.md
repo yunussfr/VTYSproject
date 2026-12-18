@@ -89,6 +89,8 @@ docker compose run --rm -T --no-deps -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRIT
 
 [Kahve seti vitrini](http://127.0.0.1:8030/magaza), bir mağazanın ürün sayfasında mevcut teklif API’siyle kuponu nasıl gösterip müşteri kararını kaydedebildiğini örnekler. Vitrin yalnız müşterinin göreceği alanları içerir: ürün, kupon teklifi ve **Hesabım** altında iletişim bilgileri ile kabul edilen kuponlar. Model skoru ve teknik kimlikler gösterilmez. Hesap değiştirmek için sağ üstteki müşteri adına tıklayıp müşteri kodu girin. **Bilgilerimi düzenle** yalnız ad, e-posta, telefon, şehir ve ilgilenilen kategoriyi değiştirir (`POST /hesabim`). Üyelik seviyesi ve mağaza notu paneldeki profil düzenleyicide kalır. Ortalama sepet ve alışveriş sıklığı hiçbir formdan yazılmaz, mevcut değerleri korunur. Müşteri arama, yeni hesap oluşturma ve teknik ayrıntılar paneldedir. **Kuponu göster** örnek veriyi arka planda hazırlar. A’yı **Reddet** ile kapatın, **Başka Teklif İste** ile B’ye geçin ve **Kabul Et** sonrasında alttaki **Yönetim paneli** bağlantısıyla kabul geçmişini açın. Karar alışverişi gerçekleştirmez.
 
+Vitrindeki ürün görüntüleme, kupon gösterimi, ret, başka teklif isteği ve kabul `demo.vitrin_olaylari` tablosuna gerçek zamanla yazılır (`POST /vitrin-olay`). Kupon hareketleri teklif kimliğine bağlanır; ürün ve müşteri teklifin kendi satırından alınır, başka müşterinin teklifine hareket yazılamaz. Panelde müşteri seçince **Vitrin hareketleri** bölümü son 50 hareketi gösterir (`GET /vitrin-hareketleri`).
+
 ## B04 örnek üretimi
 
 Örnek üretici testler ve prova için `POST /autokdd/uret` üzerinden çalışır. Tohum 42 ve sürüm `b04-v1` ile aynı anonim müşteri için 18 Aralık tarihli iki geçmiş aday ve 21 Aralık tarihli üç kahve seti kuponu üretilir. Skorlar temsilidir.

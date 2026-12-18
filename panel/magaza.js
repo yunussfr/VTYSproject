@@ -22,6 +22,24 @@ const PRODUCT_META = {
 let activeCustomer = '';
 let activeProfile = null;
 let currentOfferSource = null;
+let lastViewed = '';
+
+// Vitrin hareketleri panelde görünsün diye kaydedilir; kayıt hatası alışverişi engellemez.
+function logEvent(olay_turu, extra = {}) {
+  if (!activeCustomer) return Promise.resolve();
+  return fetch('/vitrin-olay', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ musteri_id: activeCustomer, olay_turu, ...extra }),
+  }).catch(() => {});
+}
+
+function logProductView() {
+  const key = activeCustomer + '|' + productSelect.value;
+  if (!activeCustomer || key === lastViewed) return;
+  lastViewed = key;
+  logEvent('urun_goruntuleme', { urun_id: productSelect.value });
+}
 
 async function fetchJson(path, params = {}) {
   const qs = new URLSearchParams(params).toString();
@@ -133,6 +151,7 @@ async function setActiveCustomer(customerId) {
     activeProfile = { musteri_id: clean, ad_soyad: customerName(clean) };
     profileBox.textContent = 'Hesap bilgileri alınamadı.';
   }
+  logProductView();
   await Promise.all([refreshOfferState(), loadAcceptedForStore(clean)]);
 }
 
@@ -193,6 +212,7 @@ async function loadProducts() {
 
 productSelect.onchange = () => {
   showProduct();
+  logProductView();
   refreshOfferState();
 };
 
@@ -225,6 +245,13 @@ startCoupon.onclick = async () => {
     startCoupon.disabled = false;
   }
 };
+
+document.addEventListener('teklif-karari', async ({ detail }) => {
+  if (detail.islem === 'ret') return logEvent('kupon_reddedildi', { teklif_id: detail.onceki_teklif_id });
+  if (detail.islem === 'kabul') return logEvent('kupon_kabul_edildi', { teklif_id: detail.onceki_teklif_id });
+  if (detail.islem === 'yeni') await logEvent('baska_teklif_istendi', { teklif_id: detail.onceki_teklif_id });
+  if (detail.teklif_id && detail.durum === 'teklif') logEvent('kupon_gosterildi', { teklif_id: detail.teklif_id });
+});
 
 document.addEventListener('kupon-atandi', () => {
   if (activeCustomer) loadAcceptedForStore(activeCustomer);
