@@ -425,6 +425,7 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
       cinsiyet: String(fd.get('cinsiyet') || '').trim() || null,
       yas_seviyesi: yasRaw === '' ? null : Number(yasRaw),
       alisveris_seviyesi: alisverisRaw === '' ? null : Number(alisverisRaw),
+      yeni_hesap: isNew,
     };
     if (!customerView) {
       body.uyelik_seviyesi = String(fd.get('uyelik_seviyesi') || 'Standart');

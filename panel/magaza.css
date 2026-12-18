@@ -3,6 +3,10 @@
 .store header div,.store main{width:min(1020px,92%)}
 .store main{padding-top:26px}
 .store header>div{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.store-shortcuts{display:flex;gap:12px;margin-left:auto;font-size:13px}
+.store-shortcuts a{color:#fff5e6}
+.store-cart-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid #e3d7c5}
+.store-cart-row span{flex:1 1 180px}
 .store-account-menu{position:relative}
 .store-user-pill{list-style:none;cursor:pointer;padding:5px 12px;border-radius:999px;background:rgba(255,248,237,.14);border:1px solid rgba(255,248,237,.24);font-size:13px;font-weight:600;color:#fff5e6}
 .store-user-pill::-webkit-details-marker{display:none}

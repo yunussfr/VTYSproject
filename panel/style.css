@@ -46,6 +46,9 @@ strong,#count{background:#e3f1e8;color:#155842;padding:4px 10px;border-radius:7p
 .catalog-list{list-style:none;padding:0;display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}
 .catalog-list li{background:#fff;border:1px solid #dce4dc;border-radius:10px;padding:12px;overflow-wrap:anywhere}
 .catalog-list li button{margin-top:8px}
+.assignment-history{list-style:none;padding:0;margin:10px 0;display:grid;gap:8px}
+.assignment-history li{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;background:#f7faf7;border:1px solid #e2ebe4;border-radius:9px}
+.assignment-history li div{color:#52645e;font-size:13px}
 [data-status]{margin:8px 0}
 #customer-manual{margin:8px 0}
 .candidate-summary small{color:#52645e}
@@ -180,6 +183,8 @@ input[readonly]{background:#f4f6f1;color:#52645e}
 .data-table thead th{background:#f2f7f4;color:#27443b;font-weight:700;font-size:12.5px;letter-spacing:.02em;white-space:nowrap}
 .data-table td b,.data-table td small{display:block}
 .data-table td small{color:#5e726b;font-size:12px}
+.accept-notification{position:fixed;right:24px;bottom:24px;z-index:1000;padding:14px 20px;border-radius:12px;background:#12624e;color:#fff;font-weight:700;box-shadow:0 8px 24px #102e2540}
+.accept-notification[hidden]{display:none}
 .profile-table th{width:17%;background:#f5f9f6;color:#2c4a40;font-weight:650;white-space:nowrap}
 .profile-table td{width:33%;color:#172f28}
 .mini-row{padding:2px 0;font-size:13px}

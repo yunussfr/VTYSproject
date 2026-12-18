@@ -11,13 +11,16 @@
 <header>
   <div>
     <b>Mağaza Vitrini</b>
+    <nav class="store-shortcuts" aria-label="Hesap bağlantıları"><a href="#store-cart">Sepetim</a><a href="#store-orders">Siparişlerim</a></nav>
     <details class="store-account-menu">
       <summary id="store-active-pill" class="store-user-pill">Hesap yükleniyor…</summary>
       <form id="store-login-form" class="store-login-row">
-        <label>Müşteri kodu ile giriş
-          <input type="text" id="store-login-input" placeholder="Örn: demo-musteri-001" required>
-        </label>
-        <button type="submit" class="primary">Giriş yap</button>
+        <label>Müşteri ara <input type="search" id="store-login-input" placeholder="Müşteri kodu"></label>
+        <label>Müşteri seç <select id="store-customer-select"></select></label>
+        <button type="submit" class="primary">Hesaba geç</button>
+        <button type="button" id="store-customer-more" hidden>Daha fazla müşteri</button>
+        <button type="button" id="store-new-customer">+ Yeni hesap</button>
+        <p id="store-customer-status" role="status"></p>
       </form>
     </details>
   </div>
@@ -56,6 +59,7 @@
         <label class="store-order-amount">Tutar
           <input type="number" id="store-order-amount" min="1" max="9999999" step="0.01" value="349" required>
         </label>
+        <label>Kupon <select id="store-order-coupon"><option value="">Kupon kullanma</option></select></label>
         <button type="submit" class="primary" id="store-place-order">Sipariş ver</button>
       </form>
     </div>
@@ -68,6 +72,17 @@
   <p id="store-status" role="status"></p>
   <button type="button" class="primary" id="store-start">Kuponu göster</button>
   <div id="store-offer" aria-live="polite"></div>
+</section>
+
+<section class="store-coupon" id="store-cart" aria-labelledby="store-cart-title">
+  <h2 id="store-cart-title">Sepetim</h2>
+  <div id="store-cart-list" aria-live="polite">Yükleniyor…</div>
+</section>
+
+<section class="store-coupon" id="store-orders" aria-labelledby="store-orders-title">
+  <h2 id="store-orders-title">Sipariş geçmişim</h2>
+  <div id="store-order-list" aria-live="polite">Yükleniyor…</div>
+  <button type="button" id="store-order-more" hidden>Daha fazla sipariş</button>
 </section>
 
 <section class="store-coupon" aria-labelledby="account-title">

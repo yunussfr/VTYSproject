@@ -8,7 +8,6 @@ const catalogFields = ['urun_id','kampanya_id','kombinasyon_id','kupon_id',
 const candidateCoupons = new Map();
 let revision = 0, selectedCustomer, manualCustomer = '', historyRevision = 0;
 let profileRevision = 0, predictionRevision = 0, currentProfile = null;
-let currentPredictions = null;
 let customerViewMode = 'space', totalCustomerCount = 0, customerSpace = null;
 
 async function get(path, params = {}) {
@@ -130,25 +129,15 @@ function setAccepted(customer) {
       return;
     }
     const list = document.createElement('ul');
-    list.className = 'catalog-list';
+    list.className = 'assignment-history';
     for (const row of rows) {
       const item = document.createElement('li');
       const title = document.createElement('b');
-      title.textContent = row.kupon_id + ' · ' + row.urun_adi;
+      title.textContent = row.urun_adi;
       const info = document.createElement('div');
-      const score = (row.tur === 'temsili' ? 'Örnek tahmin ' : 'Kullanım tahmini ') +
-        Number(row.skor).toLocaleString('tr-TR',{style:'percent',maximumFractionDigits:2});
       const date = new Date(row.atama_zamani).toLocaleDateString('tr-TR',{timeZone:'Europe/Istanbul'});
-      info.textContent = money(row.minimum_sepet_tutari,row.para_birimi) + ' sepete ' +
-        money(row.indirim_tutari,row.para_birimi) + ' indirim · ' + score + ' · Atama günü ' + date;
+      info.textContent = 'Kupon: ' + row.kupon_id + ' · ' + date;
       item.append(title,info);
-      if (row.puan) {
-        const reward = document.createElement('div');
-        reward.textContent = number(row.puan) + ' puan verildi';
-        item.append(reward);
-      }
-      technicalDetails(item, [`Teklif kimliği ${row.teklif_id}`, `Parti ${row.parti_id}`,
-        `Aktarım koşusu ${row.kosu_id}`, `Skor koşusu ${row.model_kosu_id} · Para birimi ${row.para_birimi}`]);
       list.append(item);
     }
     target.append(list);
@@ -228,83 +217,12 @@ function loadCustomerProfile(customer) {
   });
 }
 
-function renderModelPredictions(customer, payload) {
-  currentPredictions = payload;
+function renderModelPredictions(customer) {
   $('model-customer-badge').textContent = 'Seçili kişi: ' + customer;
   $('model-summary').hidden = true;
   $('model-samples').hidden = true;
   $('model-table-wrap').textContent = 'Yukarıdan kupon seçip Teklif Al düğmesine basın.';
   $('model-offer-box').replaceChildren();
-  renderModelGuidance();
-}
-
-function renderModelGuidance() {
-  const host = $('model-guidance');
-  host.replaceChildren();
-  if (!currentPredictions || $('target-mode').value !== 'person') return;
-  const rows = currentPredictions.dmbgn?.adaylar || [];
-  const product = $('product').value;
-  const matches = rows.filter(row => row.urun_id === product && !candidateCoupons.has(row.kupon_id));
-  const addText = (tag, value) => {
-    const element = document.createElement(tag);
-    element.textContent = value;
-    host.append(element);
-    return element;
-  };
-  if (matches.length) {
-    addText('p', 'Bu müşteri ve ürün için kayıtlı tahmini bulunan kuponları seçebilirsiniz:');
-    for (const row of matches.slice(0, 8)) {
-      const button = addText('button', row.kupon_id + ' · ' + Number(row.skor).toLocaleString('tr-TR', {style:'percent', maximumFractionDigits:1}) + ' · Adaya ekle');
-      button.type = 'button';
-      button.className = 'sample-chip';
-      button.onclick = async () => {
-        button.disabled = true;
-        try {
-          const data = await get('/kuponlar', {urun:product, ara:row.kupon_id, sonra:''});
-          const coupon = data.kuponlar.find(item => item.kupon_id === row.kupon_id && item.aktif && item.atanabilir);
-          if (!coupon || selectedCustomer !== row.musteri_id || $('product').value !== product) throw new Error();
-          add(coupon);
-          couponPicker.refresh();
-          renderModelGuidance();
-        } catch {
-          button.disabled = false;
-          addText('p', 'Kupon artık seçilemiyor. Kataloğu yenileyip tekrar deneyin.');
-        }
-      };
-    }
-    return;
-  }
-  if (rows.length && rows.some(row => row.urun_id !== product)) {
-    addText('p', 'Bu müşteri için kayıtlı model skorları farklı bir ürüne ait.');
-    const alternative = rows[0].urun_id;
-    const option = [...$('product').options].find(item => item.value === alternative);
-    if (option) {
-      const button = addText('button', option.textContent + ' ürününe geç');
-      button.type = 'button';
-      button.onclick = () => { $('product').value = alternative; $('product').onchange(); };
-    }
-    return;
-  }
-  if (!rows.length && !(currentPredictions.uygun_kaynak_musteriler || []).length) {
-    addText('p', 'Bu müşteri ve ürün için DMBGN kaynak oturumu bulunamadı. Örnek DMBGN müşterisi seçebilirsiniz:');
-    for (const sample of (currentPredictions.ornek_dmbgn_musteriler || []).slice(0, 4)) {
-      const button = addText('button', sample.musteri_id + ' · ' + number(sample.tahmin_sayisi) + ' tahmin');
-      button.type = 'button';
-      button.className = 'sample-chip';
-      button.onclick = () => selectCustomer(sample.musteri_id);
-    }
-    return;
-  }
-  const eligibleUsers = currentPredictions.uygun_kaynak_musteriler || [];
-  if (eligibleUsers.length) {
-    addText('p', 'Kaynak oturumu ve teklif öncesi davranış verisi hazır örnek müşteriler (sabit DMBGN yeniden puanlaması için):');
-    for (const sample of eligibleUsers.slice(0, 6)) {
-      const button = addText('button', sample.musteri_id + ' · ' + number(sample.uygun_kupon_sayisi) + ' uygun kupon');
-      button.type = 'button';
-      button.className = 'sample-chip';
-      button.onclick = () => selectCustomer(sample.musteri_id);
-    }
-  }
 }
 
 function renderSelectedOffer(batch, result, title) {
@@ -327,6 +245,56 @@ function renderSelectedOffer(batch, result, title) {
   if (estimates.some(row => row.skor != null)) {
     offerFlow(host, batch, {...result, urun_adi:$('product').selectedOptions[0].textContent}, {candidateList:true, startImmediately:true});
   } else host.textContent = 'Seçilen kuponlar için bu kişiye ait kayıtlı model tahmini bulunamadı.';
+}
+
+let clusterHistoryRevision = 0, notificationTimer;
+async function loadAcceptedClusterOffers() {
+  const current = ++clusterHistoryRevision;
+  const target = $('accepted-cluster-offers');
+  try {
+    const rows = await get('/kabul-edilen-kume-teklifleri');
+    if (current !== clusterHistoryRevision) return;
+    target.replaceChildren();
+    if (!rows.length) {
+      target.textContent = 'Henüz kabul edilmiş küme teklifi yok.';
+      return;
+    }
+    const scroll = document.createElement('div');
+    scroll.className = 'table-scroll';
+    const table = document.createElement('table');
+    table.className = 'data-table';
+    const head = table.createTHead().insertRow();
+    for (const label of ['Küme', 'Ürün', 'Kupon', 'İndirim', 'Minimum sepet', 'Ortalama skor', 'Geçerlilik sonu', 'Kabul zamanı']) {
+      const th = document.createElement('th');
+      th.textContent = label;
+      th.scope = 'col';
+      head.append(th);
+    }
+    const body = table.createTBody();
+    const date = value => new Date(value).toLocaleDateString('tr-TR', {timeZone:'Europe/Istanbul'});
+    for (const row of rows) {
+      const tr = body.insertRow();
+      const cluster = ['Premium · Sadık', 'Yeni', 'Standart'][row.cluster_id] || String(row.cluster_id);
+      const values = [cluster, row.urun_adi, row.kupon_id,
+        money(row.indirim_tutari, row.para_birimi), money(row.minimum_sepet_tutari, row.para_birimi),
+        Number(row.ortalama_skor).toLocaleString('tr-TR', {style:'percent', maximumFractionDigits:2}) + ' · ' + number(row.skorlanan_kisi_sayisi) + ' kişi',
+        date(new Date(row.gecerlilik_bitisi).getTime() - 1),
+        new Date(row.karar_zamani).toLocaleString('tr-TR', {timeZone:'Europe/Istanbul'})];
+      for (const value of values) tr.insertCell().textContent = value;
+    }
+    scroll.append(table);
+    target.append(scroll);
+  } catch (_) {
+    if (current === clusterHistoryRevision) target.textContent = 'Kabul edilen küme teklifleri yüklenemedi.';
+  }
+}
+
+function notifyAcceptedCluster() {
+  const notification = $('accept-notification');
+  notification.textContent = '✓ Küme teklifi kabul edildi ve kaydedildi.';
+  notification.hidden = false;
+  clearTimeout(notificationTimer);
+  notificationTimer = setTimeout(() => { notification.hidden = true; }, 5000);
 }
 
 async function evaluateCluster(current, excluded = []) {
@@ -413,6 +381,13 @@ function renderClusterOffer(host, offer, hasNext, nextOffer) {
           await nextOffer();
           return;
         }
+        if (action === 'kabul') {
+          box.remove();
+          notifyAcceptedCluster();
+          await loadAcceptedClusterOffers();
+          $('accepted-cluster-section').scrollIntoView({behavior:'smooth', block:'start'});
+          return;
+        }
         controls.textContent = action === 'kabul' ? 'Küme teklifi kabul edildi ve kaydedildi.' : 'Küme teklifi reddedildi ve kaydedildi.';
         if (hasNext) {
           const next = add(controls, 'button', 'Yeniden Teklif Al');
@@ -440,15 +415,9 @@ function renderClusterOffer(host, offer, hasNext, nextOffer) {
 }
 
 function loadModelAndSaved(customer, {preserveOffer = false} = {}) {
-  const rev = ++predictionRevision;
-  if (!preserveOffer && $('model-table-wrap')) $('model-table-wrap').textContent = 'Model tahminleri yükleniyor…';
-  return get('/musteri-tahminleri', {musteri: customer}).then(payload => {
-    if (rev !== predictionRevision) return;
-    if (!preserveOffer) renderModelPredictions(customer, payload);
-  }).catch(() => {
-    if (rev !== predictionRevision) return;
-    if (!preserveOffer && $('model-table-wrap')) $('model-table-wrap').textContent = 'Model tahminleri PostgreSQL’den alınamadı.';
-  });
+  predictionRevision++;
+  if (!preserveOffer) renderModelPredictions(customer);
+  return Promise.resolve();
 }
 
 const EVENT_LABELS = {
@@ -534,8 +503,6 @@ function loadLiveReadiness(customer) {
 
 function selectCustomer(customer) {
   selectedCustomer = customer;
-  currentPredictions = null;
-  $('model-guidance').replaceChildren();
   setStoredCustomer(customer);
   syncStoreLinks(customer);
   highlightCustomers('customer-picker', customer);
@@ -652,7 +619,6 @@ $('target-mode').onchange = () => {
   candidateCoupons.clear();
   $('rows').replaceChildren();
   reset();
-  renderModelGuidance();
   couponPicker.restart();
 };
 $('target-cluster').onchange = reset;
@@ -675,7 +641,6 @@ $('product').onchange = async () => {
   candidateCoupons.clear();
   $('rows').replaceChildren();
   reset();
-  renderModelGuidance();
   await couponPicker.restart();
 };
 
@@ -886,6 +851,7 @@ if ($('customer-new-btn')) {
 }
 
 setCustomerView('space');
+loadAcceptedClusterOffers();
 
 customerPicker.restart().then(rows => {
   const requestedCustomer = new URLSearchParams(location.search).get('musteri') || getStoredCustomer();
@@ -894,26 +860,26 @@ customerPicker.restart().then(rows => {
   }
 });
 // Katalogda 165 bin ürün var: seçim kutusu aramaya göre en fazla 50 ürün gösterir.
-function ensureProductOption(id, name) {
-  const select = $('product');
-  if (![...select.options].some(option => option.value === id)) select.add(new Option(name || id, id), 0);
-}
-
+let productOptionsRevision = 0;
 async function loadProductOptions(search) {
   const select = $('product');
   const current = select.selectedOptions[0];
+  const currentId = current?.value || '';
+  const rev = ++productOptionsRevision;
   const params = {ara: search, limit: 50};
   if ($('product-only-eligible')?.checked && selectedCustomer) {
     params.musteri = selectedCustomer;
     params.yalniz_uygun = '1';
   }
   const data = await get('/urunler', params);
-  select.replaceChildren(...data.urunler.map(row => new Option(row.urun_adi, row.urun_id)));
-  if (current && !$('product-only-eligible')?.checked) {
-    ensureProductOption(current.value, current.textContent);
-    select.value = current.value;
-  } else if (data.urunler.some(row => row.urun_id === 'demo-urun-001')) {
-    select.value = 'demo-urun-001';
+  if (rev !== productOptionsRevision) return data;
+  select.replaceChildren(...data.urunler.map(row => new Option(
+    row.urun_adi + ' · ' + number(row.kupon_sayisi || 0) + ' kupon', row.urun_id)));
+  if (currentId && data.urunler.some(row => row.urun_id === currentId)) select.value = currentId;
+  if (currentId && currentId !== select.value) {
+    candidateCoupons.clear();
+    $('rows').replaceChildren();
+    reset();
   }
   return data;
 }

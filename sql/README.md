@@ -1,5 +1,10 @@
 # O02 PostgreSQL kurulumu
 
+Mağaza sepeti için mevcut demo veritabanına `sql/013_vitrin_sepet.sql` uygulanmalıdır;
+`sql/migrate.sql` bu adımı içerir. Önceki sepet hareketleri sepetin güncel durumunu
+göstermediğinden yeni tabloya otomatik aktarılmaz. Her sipariş tek ürün içindir ve
+varsa sepetten o ürünün bir adedi düşülür.
+
 Proje kökünde, boş bir geliştirme veritabanında ve UTF-8 istemciyle çalıştırın. İlk iki dosya tek seferliktir. Aynı şema veya örnek kayıtlar varsa işlem hata vererek geri alınır. Test dosyası kendi değişikliklerini geri alır.
 
 ```sh

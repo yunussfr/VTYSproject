@@ -138,6 +138,7 @@
 <label class="inline-check"><input id="product-only-eligible" type="checkbox"> Yalnız seçili müşteriye uygun ürünler</label>
 <label>Teklif günü<input id="day" type="date" required></label>
 </section>
+<p class="note compact-note">Ürünler kupon sayısına göre sıralanır. Bu sayılar veri kümesindeki ortak oturumlara dayanır; seçili müşterinin uygun kupon sayısı daha az olabilir. Müşteriye uygun sayıları görmek için yukarıdaki filtreyi kullanın.</p>
 <section id="coupon-picker">
 <h2>Uygun kupon kataloğu</h2>
 <p class="note compact-note" id="coupon-picker-note">Kişiye göre teklifte yalnız seçili müşterinin DMBGN kaynak oturumu ve teklif öncesi davranış verisi bulunan kuponları listelenir.</p>
@@ -165,9 +166,14 @@
 <div id="model-summary" class="model-summary" hidden></div>
 <div id="model-table-wrap" aria-live="polite">Model tahminleri yükleniyor…</div>
 <div id="model-offer-box"></div>
-<div id="model-guidance" aria-live="polite"></div>
 <div id="model-samples" class="model-samples" hidden></div>
 </section>
+<section id="accepted-cluster-section" aria-labelledby="accepted-cluster-title">
+<h2 id="accepted-cluster-title">Kabul edilen küme teklifleri</h2>
+<p class="note compact-note">Son 100 kabul edilen küme kararı. Bu kararlar kişilere otomatik kupon atamaz.</p>
+<div id="accepted-cluster-offers" aria-live="polite">Teklifler yükleniyor…</div>
+</section>
+<div id="accept-notification" class="accept-notification" role="status" aria-live="polite" hidden></div>
 </main>
 <template id="candidate">
 <section class="candidate">
