@@ -56,6 +56,7 @@ class SpaceDatabaseTests(unittest.TestCase):
         self.assertIn("baglar", payload)
         with urlopen(origin + "/", timeout=5) as resp:
             html = resp.read().decode("utf-8")
-        self.assertIn("3D Uzay Görünümü", html)
-        self.assertIn(">Liste<", html)
+        self.assertIn('id="space-canvas"', html)
+        self.assertIn("3B harita", html)
+        self.assertIn("Liste</button>", html)
         self.assertNotIn("2D Liste", html)

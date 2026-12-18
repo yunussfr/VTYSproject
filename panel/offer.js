@@ -181,78 +181,6 @@ function setStoredCustomer(id) {
   }
 }
 
-function renderCustomerProfileTable(container, profile) {
-  container.replaceChildren();
-  if (!profile) {
-    container.textContent = 'Müşteri bilgisi bulunamadı.';
-    return;
-  }
-  const stats = profile.istatistik || {};
-  const space = profile.uzay;
-  const fmtNum = v => Number(v || 0).toLocaleString('tr-TR');
-  const rows = [
-    ['Müşteri Kodu', profile.musteri_id, 'Ad Soyad', profile.ad_soyad || '—'],
-    [
-      'Üyelik Seviyesi',
-      profile.uyelik_seviyesi || 'Standart',
-      'Kayıt Kaynağı',
-      profile.kaynak ? profile.kaynak + ' (#' + profile.kaynak_kullanici_id + ')' : (profile.kayitli ? 'Panel / Yerel Hesap' : 'Henüz DB kaydı yok'),
-    ],
-    ['E-posta', profile.eposta || 'Belirtilmedi', 'Telefon', profile.telefon || 'Belirtilmedi'],
-    ['Şehir', profile.sehir || 'Belirtilmedi', 'Tercih Kategorisi', profile.tercih_kategori || 'Belirtilmedi'],
-    [
-      'Ortalama Sepet',
-      Number(profile.ortalama_sepet || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' TL',
-      'Alışveriş Sıklığı',
-      fmtNum(profile.alisveris_sikligi) + ' sipariş',
-    ],
-    [
-      '3B Uzay Segmenti',
-      space ? space.segment_etiketi + ' (' + space.segment_adi + ')' : 'Uzay kaydı yok',
-      'Veri Özgünlüğü / Bağ',
-      space ? '%' + Math.round(space.uniqueness_score * 100) + ' · ' + fmtNum(space.bag_sayisi) + ' bağ' : '—',
-    ],
-    [
-      'DMBGN Model Tahmini',
-      fmtNum(stats.model_tahmin_sayisi) + ' tahmin',
-      'Kayıtlı Elle Aday / Kabul',
-      fmtNum(stats.elle_aday_sayisi) + ' aday (' + fmtNum(stats.elle_parti_sayisi) + ' parti) · ' + fmtNum(stats.kabul_edilen_teklif) + ' kabul · ' + fmtNum(stats.toplam_puan) + ' puan',
-    ],
-  ];
-
-  const wrap = document.createElement('div');
-  wrap.className = 'table-scroll';
-  const table = document.createElement('table');
-  table.className = 'data-table profile-table';
-  const tbody = document.createElement('tbody');
-  for (const [k1, v1, k2, v2] of rows) {
-    const tr = document.createElement('tr');
-    const th1 = document.createElement('th');
-    th1.textContent = k1;
-    const td1 = document.createElement('td');
-    td1.textContent = v1;
-    const th2 = document.createElement('th');
-    th2.textContent = k2;
-    const td2 = document.createElement('td');
-    td2.textContent = v2;
-    tr.append(th1, td1, th2, td2);
-    tbody.append(tr);
-  }
-  if (profile.notlar) {
-    const tr = document.createElement('tr');
-    const th = document.createElement('th');
-    th.textContent = 'Notlar';
-    const td = document.createElement('td');
-    td.colSpan = 3;
-    td.textContent = profile.notlar;
-    tr.append(th, td);
-    tbody.append(tr);
-  }
-  table.append(tbody);
-  wrap.append(table);
-  container.append(wrap);
-}
-
 // customerView: müşteri vitrinden yalnız iletişim bilgilerini düzenler; mağaza alanları panelde kalır.
 function buildProfileEditor(container, { profile = null, isNew = false, onSaved, onCancel, customerView = false }) {
   container.replaceChildren();
@@ -260,7 +188,7 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
   form.className = 'profile-editor';
 
   const heading = document.createElement('h4');
-  heading.textContent = isNew ? 'Yeni müşteri hesabı oluştur (PostgreSQL’e kaydedilir)' : customerView ? 'Bilgilerimi düzenle' : 'Müşteri bilgilerini düzenle';
+  heading.textContent = isNew ? 'Yeni müşteri' : customerView ? 'Bilgilerimi düzenle' : 'Müşteri bilgilerini düzenle';
   form.append(heading);
 
   const grid = document.createElement('div');
@@ -341,7 +269,7 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
   const submit = document.createElement('button');
   submit.type = 'submit';
   submit.className = 'primary';
-  submit.textContent = isNew ? 'Hesabı oluştur ve kaydet' : customerView ? 'Kaydet' : 'Değişiklikleri PostgreSQL’e kaydet';
+  submit.textContent = isNew ? 'Müşteriyi oluştur' : 'Kaydet';
   const cancel = document.createElement('button');
   cancel.type = 'button';
   cancel.textContent = 'Vazgeç';
@@ -353,7 +281,7 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
     event.preventDefault();
     submit.disabled = true;
     status.className = 'profile-editor-status';
-    status.textContent = 'PostgreSQL’e kaydediliyor…';
+    status.textContent = 'Kaydediliyor…';
     const fd = new FormData(form);
     const body = {
       sozlesme_surumu: 1,

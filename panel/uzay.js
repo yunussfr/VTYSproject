@@ -37,18 +37,18 @@
   };
 
   const CLUSTER_FILTERS = [
-    { key: '', label: 'Tüm Kümelenmeler' },
+    { key: '', label: 'Tümü' },
     { key: '0', label: 'Premium (Sarı)' },
     { key: '1', label: 'Yeni (Mavi)' },
     { key: '2', label: 'Standart (Beyaz)' },
   ];
 
   const CORR_STEPS = [
-    { value: 0.60, label: '> 0.60' },
-    { value: 0.70, label: '> 0.70' },
-    { value: 0.80, label: '> 0.80' },
-    { value: 0.85, label: '> 0.85' },
-    { value: 0.0, label: 'Tümü' },
+    { value: 0.60, label: '0,60' },
+    { value: 0.70, label: '0,70' },
+    { value: 0.80, label: '0,80' },
+    { value: 0.85, label: '0,85' },
+    { value: 0.0, label: 'yok' },
   ];
 
   function makeGlowSprite(core, mid, glow) {
@@ -210,10 +210,10 @@
 
     function updateControlsUI() {
       if (elChip) {
-        elChip.innerHTML = 'Aktif Filtre: <b>' + currentCluster().label + '</b>';
+        elChip.replaceChildren('Küme: ', Object.assign(document.createElement('b'), { textContent: currentCluster().label }));
       }
       if (elCorrLabel) {
-        elCorrLabel.textContent = 'Korelasyon Filtresi: ' + currentCorr().label;
+        elCorrLabel.textContent = 'Bağ eşiği: ' + currentCorr().label;
       }
       if (elAutoRotate) {
         elAutoRotate.setAttribute('aria-pressed', String(state.autoRotate));
@@ -224,7 +224,7 @@
       if (elLoadSummary) {
         const shown = state.nodes.length;
         const total = state.totalCustomers || state.spaceTotal;
-        elLoadSummary.textContent = '(' + formatNumber(total) + ' müşteri arasından ' + formatNumber(shown) + ' gösteriliyor)';
+        elLoadSummary.textContent = formatNumber(total) + ' müşteriden ' + formatNumber(shown) + ' tanesi gösteriliyor';
       }
       if (elLoadMore) {
         elLoadMore.disabled = state.loading || !state.hasMore;
@@ -233,8 +233,8 @@
           mainSpan.textContent = state.loading
             ? 'Noktalar yükleniyor…'
             : state.hasMore
-              ? '+ Daha Fazla Nokta Yükle'
-              : 'Tüm Uzay Noktaları Gösteriliyor';
+              ? 'Daha fazla nokta yükle'
+              : 'Tüm noktalar gösteriliyor';
         }
       }
       if (onSubtitle) {
@@ -248,16 +248,16 @@
         return;
       }
       elCallout.hidden = false;
-      elCalloutTitle.textContent = 'Müşteri: ' + node.id + ' [Seçili]';
+      elCalloutTitle.textContent = node.id + ' · seçili';
       elCalloutSegment.textContent = 'Segment: ' + node.segment_etiketi;
       const pct = Math.round(node.uniqueness_score * 100);
-      elCalloutUniqueness.textContent = 'Veri Özgünlüğü: %' + pct + ' (' + uniquenessTier(node.uniqueness_score) + ')';
-      elCalloutEdges.textContent = 'Korelasyon Bağı: ' + formatNumber(node.bag_sayisi) + ' Müşteri';
+      elCalloutUniqueness.textContent = 'Veri özgünlüğü: %' + pct + ' (' + uniquenessTier(node.uniqueness_score) + ')';
+      elCalloutEdges.textContent = 'Bağlı müşteri: ' + formatNumber(node.bag_sayisi);
       if (node.en_guclu_bag) {
         elCalloutStrongest.textContent =
-          'En Güçlü Bağ: ' + node.en_guclu_bag.hedef + ' (Korelasyon: ' + node.en_guclu_bag.weight.toFixed(2) + ')';
+          'En güçlü bağ: ' + node.en_guclu_bag.hedef + ' (' + node.en_guclu_bag.weight.toFixed(2) + ')';
       } else {
-        elCalloutStrongest.textContent = 'En Güçlü Bağ: Bu eşikte bağ yok';
+        elCalloutStrongest.textContent = 'En güçlü bağ: bu eşikte yok';
       }
 
       const cardW = elCallout.offsetWidth || 268;
@@ -297,7 +297,7 @@
       updateControlsUI();
       if (!state.nodes.length) {
         elEmpty.hidden = false;
-        elEmpty.textContent = '3D uzay verisi yükleniyor…';
+        elEmpty.textContent = 'Harita yükleniyor…';
       }
       try {
         const params = new URLSearchParams({
@@ -323,18 +323,14 @@
 
         if (!state.nodes.length) {
           elEmpty.hidden = false;
-          elEmpty.textContent = 'Henüz 3B uzay koordinatı bulunamadı. Uzay tablosunu doldurup sayfayı yenileyin.';
+          elEmpty.textContent = 'Haritada gösterilecek müşteri konumu yok.';
         } else {
           elEmpty.hidden = true;
-          if (!state.selectedId || !state.nodeMap.has(state.selectedId)) {
-            const fallback = state.nodeMap.has('demo-musteri-001') ? 'demo-musteri-001' : state.nodes[0].id;
-            state.selectedId = fallback;
-          }
         }
       } catch {
         if (version === state.fetchVersion && !state.nodes.length) {
           elEmpty.hidden = false;
-          elEmpty.textContent = '3D uzay verisi PostgreSQL’den alınamadı.';
+          elEmpty.textContent = 'Harita verisi alınamadı. Sayfayı yenileyip tekrar deneyin.';
         }
       } finally {
         if (version === state.fetchVersion) {
