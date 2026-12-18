@@ -56,7 +56,7 @@ class ManualBatchTests(unittest.TestCase):
 class LiveCatalogTests(unittest.TestCase):
     def test_new_catalog_candidate_and_real_assignment_count(self):
         def find_coupon():
-            return next(row for row in form_catalog(DSN) if row["kupon_id"] == "demo-kupon-13")
+            return next(row for row in form_catalog(DSN, ["demo-urun-001"]) if row["kupon_id"] == "demo-kupon-13")
 
         coupon = find_coupon()
         first_page = coupon_page(DSN, "demo-urun-001", "", "")

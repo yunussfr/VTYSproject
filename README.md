@@ -18,6 +18,19 @@ docker compose exec app python -m autokdd --parti b02-gecerli
 
 İlk çalıştırmadan önce isterseniz `.env.example` dosyasını `.env` olarak kopyalayıp portu ve yerel parolayı değiştirin. Varsayılan parola yalnız yerel ders demosu içindir. Veritabanı portu ana makineye açılmaz. `docker compose down` servisleri durdurur ve proje verisini yerel volume içinde korur. Aynı portta ayrıca Python panelini başlatmayın.
 
+## DMBGN ürünleri
+
+Compose ilk kurulumda [DMBGN](https://github.com/fengtong-xiao/DMBGN/tree/master/data) `item_df` tablosundaki 164.917 tekil ürünü `demo.urunler` tablosuna yükler (`sql/009_dmbgn_urunler.sql`). Ürün kimliği `dmbgn-urun-<item_id>`, adı `Ürün <item_id>` olur. Kategori, marka ve fiyat seviyesi (1–7) kaynaktan gelir. Ürün, kupon oturumunda sepete eklendiği veya sipariş edildiği kaynak kuponun B01 kombinasyonuna bağlanır. 164.499 ürün en az bir kombinasyona bağlıdır, toplam 655.598 bağ vardır. Vitrin bir DMBGN ürünü için bu bağlardan oturum davranışı en güçlü üç atanabilir kuponu temsili skorlarla teklif eder. Yükleme bir kez yapılır, sonraki `docker compose up` çalıştırmaları atlar.
+
+Vitrin ürünleri aranabilir ve sayfalı bir ızgarada gösterir (`GET /urunler?ara=&sonra=`). Görseller ürün kimliğiyle tohumlanan rastgele fotoğraflardır (picsum.photos). İnternet yoksa ürüne özgü renk geçişi görünür. Paneldeki ürün seçimi aramaya göre en fazla 50 ürün listeler.
+
+`examples/dmbgn/` altındaki CSV dosyaları SHA-256 özeti doğrulanan kaynak arşivden yeniden üretilebilir:
+
+```sh
+curl -L -o artifacts/dmbgn/kdd_data.pkl.zip https://raw.githubusercontent.com/fengtong-xiao/DMBGN/master/data/kdd_data.pkl.zip
+uv run --python 3.13 --with pandas --with numpy python -I scripts/dmbgn_urunler.py
+```
+
 ## DMBGN arşivini PostgreSQL’e aktarma
 
 Compose kurulumu B01 kataloğundaki 87 kombinasyonu `demo-urun-001` ürününe `dmbgn_demo` olarak bağlar. Her kombinasyondaki en sık görülen kupon, eşitlikte kupon kimliğiyle seçilir. Ürün bağı demo kataloğuna aittir. Arşiv müşterileri ve mevcut model koşusunun skorları için Compose çalışırken proje kökünde PowerShell ile çalıştırın.
@@ -76,9 +89,20 @@ Kaydettikten sonra **Kupon adayları** kartları seçili müşteri ve kupon içi
 
 Testler için `python -m unittest discover -s tests` çalıştırın.
 
+PostgreSQL testlerini de Compose içinde ayrı bir `vtys_test` veritabanında çalıştırmak için:
+
+```sh
+docker compose exec -T db psql -U vtys -d vtys -X -c "DROP DATABASE IF EXISTS vtys_test" -c "CREATE DATABASE vtys_test"
+docker compose run --rm -T -e PGDATABASE=vtys_test migrate
+docker compose run --rm -T --no-deps -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1 \
+  -e VTYS_TEST_DSN="host=db dbname=vtys_test user=vtys password=local-demo-only" app python -m unittest discover -s tests
+```
+
 ## Mağaza vitrini
 
-[Kahve seti vitrini](http://127.0.0.1:8030/magaza), bir mağazanın ürün sayfasında mevcut teklif API’siyle kuponu nasıl gösterip müşteri kararını kaydedebildiğini örnekler. **Kuponu göster** örnek veriyi arka planda hazırlar. A’yı **Reddet** ile kapatın, **Başka Teklif İste** ile B’ye geçin ve **Kabul Et** sonrasında paneldeki kabul geçmişini açın. Karar alışverişi gerçekleştirmez.
+[Kahve seti vitrini](http://127.0.0.1:8030/magaza), bir mağazanın ürün sayfasında mevcut teklif API’siyle kuponu nasıl gösterip müşteri kararını kaydedebildiğini örnekler. Vitrin yalnız müşterinin göreceği alanları içerir: ürün, kupon teklifi ve **Hesabım** altında iletişim bilgileri ile kabul edilen kuponlar. Model skoru ve teknik kimlikler gösterilmez. Hesap değiştirmek için sağ üstteki müşteri adına tıklayıp müşteri kodu girin. **Bilgilerimi düzenle** yalnız ad, e-posta, telefon, şehir ve ilgilenilen kategoriyi değiştirir (`POST /hesabim`). Üyelik seviyesi ve mağaza notu paneldeki profil düzenleyicide kalır. Ortalama sepet ve alışveriş sıklığı hiçbir formdan yazılmaz, mevcut değerleri korunur. Müşteri arama, yeni hesap oluşturma ve teknik ayrıntılar paneldedir. **Kuponu göster** örnek veriyi arka planda hazırlar. A’yı **Reddet** ile kapatın, **Başka Teklif İste** ile B’ye geçin ve **Kabul Et** sonrasında alttaki **Yönetim paneli** bağlantısıyla kabul geçmişini açın. Karar alışverişi gerçekleştirmez.
+
+Vitrindeki ürün görüntüleme, kupon gösterimi, ret, başka teklif isteği ve kabul `demo.vitrin_olaylari` tablosuna gerçek zamanla yazılır (`POST /vitrin-olay`). Kupon hareketleri teklif kimliğine bağlanır; ürün ve müşteri teklifin kendi satırından alınır, başka müşterinin teklifine hareket yazılamaz. Panelde müşteri seçince **Vitrin hareketleri** bölümü son 50 hareketi gösterir (`GET /vitrin-hareketleri`).
 
 ## B04 örnek üretimi
 

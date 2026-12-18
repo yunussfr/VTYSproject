@@ -1,6 +1,8 @@
+import os
 import unittest
+from uuid import uuid4
 
-from autokdd.musteri import ProfileValidationError, validate_profile_payload
+from autokdd.musteri import ProfileValidationError, save_customer_profile, validate_profile_payload
 
 
 class ProfileContractTests(unittest.TestCase):
@@ -35,3 +37,22 @@ class ProfileContractTests(unittest.TestCase):
             validate_profile_payload(
                 {"musteri_id": "test-03", "ad_soyad": "Test", "uyelik_seviyesi": "Bilinmeyen"}
             )
+
+
+@unittest.skipUnless(os.environ.get("VTYS_TEST_DSN"), "VTYS_TEST_DSN gerekli")
+class ProfileScopeTests(unittest.TestCase):
+    def test_customer_scope_keeps_store_fields(self):
+        dsn = os.environ["VTYS_TEST_DSN"]
+        customer = "kapsam-" + uuid4().hex[:8]
+        save_customer_profile(dsn, {
+            "sozlesme_surumu": 1, "musteri_id": customer, "ad_soyad": "Mağaza Kaydı",
+            "uyelik_seviyesi": "VIP", "notlar": "mağaza notu", "ortalama_sepet": 5000,
+        })
+        saved = save_customer_profile(dsn, {
+            "sozlesme_surumu": 1, "musteri_id": customer, "ad_soyad": "Müşteri Adı",
+            "sehir": "İzmir", "uyelik_seviyesi": "Yeni", "notlar": "değişmemeli",
+            "alisveris_sikligi": 99,
+        }, kapsam="musteri")
+        self.assertEqual((saved["ad_soyad"], saved["sehir"]), ("Müşteri Adı", "İzmir"))
+        self.assertEqual((saved["uyelik_seviyesi"], saved["notlar"]), ("VIP", "mağaza notu"))
+        self.assertEqual((saved["ortalama_sepet"], saved["alisveris_sikligi"]), (0.0, 0))
