@@ -78,7 +78,7 @@ Testler için `python -m unittest discover -s tests` çalıştırın.
 
 ## Mağaza vitrini
 
-[Kahve seti vitrini](http://127.0.0.1:8030/magaza), bir mağazanın ürün sayfasında mevcut teklif API’siyle kuponu nasıl gösterip müşteri kararını kaydedebildiğini örnekler. **Kuponu göster** örnek veriyi arka planda hazırlar. A’yı **Reddet** ile kapatın, **Başka Teklif İste** ile B’ye geçin ve **Kabul Et** sonrasında paneldeki kabul geçmişini açın. Karar alışverişi gerçekleştirmez.
+[Kahve seti vitrini](http://127.0.0.1:8030/magaza), bir mağazanın ürün sayfasında mevcut teklif API’siyle kuponu nasıl gösterip müşteri kararını kaydedebildiğini örnekler. Vitrin yalnız müşterinin göreceği alanları içerir: ürün, kupon teklifi ve **Hesabım** altında iletişim bilgileri ile kabul edilen kuponlar. Model skoru ve teknik kimlikler gösterilmez. Hesap değiştirmek için sağ üstteki müşteri adına tıklayıp müşteri kodu girin. Müşteri arama, yeni hesap oluşturma ve teknik ayrıntılar paneldedir. **Kuponu göster** örnek veriyi arka planda hazırlar. A’yı **Reddet** ile kapatın, **Başka Teklif İste** ile B’ye geçin ve **Kabul Et** sonrasında alttaki **Yönetim paneli** bağlantısıyla kabul geçmişini açın. Karar alışverişi gerçekleştirmez.
 
 ## B04 örnek üretimi
 
