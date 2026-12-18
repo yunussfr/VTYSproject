@@ -154,7 +154,10 @@ def process(batches, dsn=None):
         return [validate(batch) for batch in batches]
     try:
         with psycopg.connect(dsn, connect_timeout=4) as conn, conn.transaction():
-            catalog = validation_catalog(conn)
+            catalog = validation_catalog(conn, {
+                row["urun_id"] for batch in batches if isinstance(batch, dict) and isinstance(batch.get("satirlar"), list)
+                for row in batch["satirlar"] if isinstance(row, dict) and isinstance(row.get("urun_id"), str)
+            })
             results = [validate(batch, catalog) for batch in batches]
             persist(conn, batches, results)
     except BatchConflict as exc:

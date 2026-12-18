@@ -18,6 +18,19 @@ docker compose exec app python -m autokdd --parti b02-gecerli
 
 İlk çalıştırmadan önce isterseniz `.env.example` dosyasını `.env` olarak kopyalayıp portu ve yerel parolayı değiştirin. Varsayılan parola yalnız yerel ders demosu içindir. Veritabanı portu ana makineye açılmaz. `docker compose down` servisleri durdurur ve proje verisini yerel volume içinde korur. Aynı portta ayrıca Python panelini başlatmayın.
 
+## DMBGN ürünleri
+
+Compose ilk kurulumda [DMBGN](https://github.com/fengtong-xiao/DMBGN/tree/master/data) `item_df` tablosundaki 164.917 tekil ürünü `demo.urunler` tablosuna yükler (`sql/009_dmbgn_urunler.sql`). Ürün kimliği `dmbgn-urun-<item_id>`, adı `Ürün <item_id>` olur. Kategori, marka ve fiyat seviyesi (1–7) kaynaktan gelir. Ürün, kupon oturumunda sepete eklendiği veya sipariş edildiği kaynak kuponun B01 kombinasyonuna bağlanır. 164.499 ürün en az bir kombinasyona bağlıdır, toplam 655.598 bağ vardır. Vitrin bir DMBGN ürünü için bu bağlardan oturum davranışı en güçlü üç atanabilir kuponu temsili skorlarla teklif eder. Yükleme bir kez yapılır, sonraki `docker compose up` çalıştırmaları atlar.
+
+Vitrin ürünleri aranabilir ve sayfalı bir ızgarada gösterir (`GET /urunler?ara=&sonra=`). Görseller ürün kimliğiyle tohumlanan rastgele fotoğraflardır (picsum.photos). İnternet yoksa ürüne özgü renk geçişi görünür. Paneldeki ürün seçimi aramaya göre en fazla 50 ürün listeler.
+
+`examples/dmbgn/` altındaki CSV dosyaları SHA-256 özeti doğrulanan kaynak arşivden yeniden üretilebilir:
+
+```sh
+curl -L -o artifacts/dmbgn/kdd_data.pkl.zip https://raw.githubusercontent.com/fengtong-xiao/DMBGN/master/data/kdd_data.pkl.zip
+uv run --python 3.13 --with pandas --with numpy python -I scripts/dmbgn_urunler.py
+```
+
 ## DMBGN arşivini PostgreSQL’e aktarma
 
 Compose kurulumu B01 kataloğundaki 87 kombinasyonu `demo-urun-001` ürününe `dmbgn_demo` olarak bağlar. Her kombinasyondaki en sık görülen kupon, eşitlikte kupon kimliğiyle seçilir. Ürün bağı demo kataloğuna aittir. Arşiv müşterileri ve mevcut model koşusunun skorları için Compose çalışırken proje kökünde PowerShell ile çalıştırın.

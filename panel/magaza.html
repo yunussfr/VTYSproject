@@ -23,18 +23,27 @@
   </div>
 </header>
 <main>
+<section class="store-catalog" aria-labelledby="catalog-title">
+  <div class="store-catalog-head">
+    <h2 id="catalog-title">Ürünler</h2>
+    <label class="store-search">Ürün ara
+      <input type="search" id="store-product-search" placeholder="Ürün adı, kategori veya marka numarası">
+    </label>
+  </div>
+  <p id="store-catalog-status" role="status"></p>
+  <ul id="store-product-grid" class="store-grid"></ul>
+  <button type="button" id="store-product-more" hidden>Daha fazla ürün</button>
+</section>
+
 <article class="store-product" aria-labelledby="product-title">
-  <div class="store-product-placeholder" aria-hidden="true">
+  <div class="store-product-image">
+    <img id="store-product-img" alt="">
     <span id="store-product-badge">Kahve &amp; Mutfak</span>
   </div>
   <div class="store-product-copy">
-    <label class="store-product-picker">Ürün
-      <select id="store-product-select">
-        <option value="b02-urun">Kahve Seti</option>
-      </select>
-    </label>
     <h1 id="product-title">Kahve Seti</h1>
     <p class="store-price" id="store-price">349 TL</p>
+    <p class="store-product-meta" id="store-product-meta"></p>
   </div>
 </article>
 

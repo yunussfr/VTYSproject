@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 import psycopg
 
 from autokdd.demo import BatchConflict, process
-from autokdd.katalog import coupon_page, form_catalog, products
+from autokdd.katalog import coupon_page, form_catalog, product_detail, products
 from autokdd.musteri import (
     ProfileValidationError,
     customer_predictions,
@@ -50,10 +50,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/durum":
             return self.reply({"kayit": bool(DSN)})
-        if self.path == "/katalog":
+        if urlsplit(self.path).path == "/katalog":
             try:
+                wanted = parse_qs(urlsplit(self.path).query).get("urunler", [""])[0]
                 with trace():
-                    return self.reply(form_catalog(DSN))
+                    return self.reply(form_catalog(DSN, [item for item in wanted.split(",") if item][:50]))
             except psycopg.Error:
                 return self.reply({"mesaj": "PostgreSQL kupon kataloğu okunamadı."}, status=503)
         url = urlsplit(self.path)
@@ -67,6 +68,7 @@ class Handler(BaseHTTPRequestHandler):
             "/musteri-atamalari",
             "/vitrin-hareketleri",
             "/urunler",
+            "/urun",
             "/kuponlar",
         ):
             try:
@@ -94,7 +96,10 @@ class Handler(BaseHTTPRequestHandler):
                     if url.path == "/vitrin-hareketleri":
                         return self.reply(customer_events(DSN, customer))
                     if url.path == "/urunler":
-                        return self.reply(products(DSN))
+                        return self.reply(products(DSN, search, after, params.get("limit", ["24"])[0]))
+                    if url.path == "/urun":
+                        found = product_detail(DSN, params.get("urun", [""])[0])
+                        return self.reply(found or {"mesaj": "Ürün bulunamadı."}, status=200 if found else 404)
                     if url.path == "/kuponlar":
                         return self.reply(coupon_page(DSN, params.get("urun", [""])[0], after, search))
                     return self.reply(archive_options(DSN, customer))
