@@ -123,7 +123,10 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(batch, dict):
                 raise ValueError
             if self.path == "/kume-teklif":
-                return self.reply(cluster_offer(DSN, batch))
+                try:
+                    return self.reply(cluster_offer(DSN, batch))
+                except ValueError as exc:
+                    return self.reply({"mesaj": str(exc)}, status=400)
             if self.path == "/teklif":
                 return self.reply(handle(batch, DSN))
             if self.path == "/musteri-profil":

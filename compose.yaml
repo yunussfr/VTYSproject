@@ -41,6 +41,7 @@ services:
       <<: *client
       VTYS_DEMO_DSN: dbname=vtys
       VTYS_BIND: 0.0.0.0
+      VTYS_DMBGN_URL: http://dmbgn-model:8040
     ports:
       - "127.0.0.1:${VTYS_PORT:-8030}:8030"
     healthcheck:
@@ -48,6 +49,21 @@ services:
       interval: 3s
       timeout: 3s
       retries: 10
+
+  dmbgn-model:
+    build:
+      context: .
+      dockerfile: Dockerfile.model
+    environment:
+      VTYS_DMBGN_ROOT: /model-data
+    volumes:
+      - ./artifacts/dmbgn:/model-data:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8040/durum', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 180s
 
 volumes:
   data:

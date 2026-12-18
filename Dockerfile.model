@@ -1,0 +1,10 @@
+FROM python:3.13-slim
+WORKDIR /work
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+RUN python -m pip install --no-cache-dir torch==2.11.0 --index-url https://download.pytorch.org/whl/cpu
+RUN python -m pip install --no-cache-dir pandas==2.3.3 numpy==2.2.6 scikit-learn==1.7.2 torch-geometric==2.8.0 tqdm xxhash h5py
+RUN python -m pip install --no-cache-dir --no-deps deepctr-torch==0.3.0
+COPY notebooks/kupon_kullanim_skoru.ipynb notebooks/kupon_kullanim_skoru.ipynb
+COPY model_worker model_worker
+USER 65534:65534
+CMD ["python", "-m", "model_worker"]

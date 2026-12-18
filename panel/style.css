@@ -191,8 +191,6 @@ input[readonly]{background:#f4f6f1;color:#52645e}
 .profile-editor-status{margin:10px 0 0;font-size:13px}
 .profile-editor-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
 
-.saved-manual-box{margin-top:16px;background:#fafcfa}
-#saved-manual-offer h4{margin:16px 0 8px;font-size:15px}
 
 .model-summary{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));margin-bottom:14px}
 .model-kpi{padding:12px 14px;border-radius:11px;border:1px solid #d7e4dc;background:#f4faf6}

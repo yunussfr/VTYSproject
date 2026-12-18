@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DMBGN canlı tahmin girdisi v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["surum", "musteri_id", "urun_id", "kupon_id", "kaynak_kupon_id", "kampanya_id", "veri_kesimi", "profil", "kupon", "gecmis_tamam", "gecmis", "davranis_tamam", "davranislar"],
+  "properties": {
+    "surum": {"const": 1},
+    "musteri_id": {"type": "string", "minLength": 1},
+    "urun_id": {"type": "string", "minLength": 1},
+    "kupon_id": {"type": "string", "minLength": 1},
+    "kaynak_kupon_id": {"type": "string", "minLength": 1},
+    "kampanya_id": {"type": "string", "minLength": 1},
+    "veri_kesimi": {"type": "string", "format": "date-time"},
+    "profil": {
+      "type": "object", "additionalProperties": false,
+      "required": ["cinsiyet", "yas_seviyesi", "alisveris_seviyesi", "siparis_sayisi", "toplam_tutar", "indirimli_siparis_sayisi", "en_yuksek_siparis", "ortalama_siparis", "en_dusuk_siparis"],
+      "properties": {
+        "cinsiyet": {"type": "string", "minLength": 1},
+        "yas_seviyesi": {"type": "string", "minLength": 1},
+        "alisveris_seviyesi": {"type": "string", "minLength": 1},
+        "siparis_sayisi": {"type": "number", "minimum": 0},
+        "toplam_tutar": {"type": "number", "minimum": 0},
+        "indirimli_siparis_sayisi": {"type": "number", "minimum": 0},
+        "en_yuksek_siparis": {"type": "number", "minimum": 0},
+        "ortalama_siparis": {"type": "number", "minimum": 0},
+        "en_dusuk_siparis": {"type": "number", "minimum": 0}
+      }
+    },
+    "kupon": {
+      "type": "object", "additionalProperties": false,
+      "required": ["minimum_sepet", "indirim"],
+      "properties": {
+        "minimum_sepet": {"type": "number", "minimum": 0},
+        "indirim": {"type": "number", "minimum": 0}
+      }
+    },
+    "gecmis_tamam": {"const": true},
+    "gecmis": {
+      "type": "array", "maxItems": 6,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["kaynak_oturum_id", "kaynak_kupon_id", "kampanya_id", "toplama_zamani", "kullanim_zamani"],
+        "properties": {
+          "kaynak_oturum_id": {"type": "string", "minLength": 1},
+          "kaynak_kupon_id": {"type": "string", "minLength": 1},
+          "kampanya_id": {"type": "string", "minLength": 1},
+          "toplama_zamani": {"type": "string", "format": "date-time"},
+          "kullanim_zamani": {"type": "string", "format": "date-time"}
+        }
+      }
+    },
+    "davranis_tamam": {"const": true},
+    "davranislar": {
+      "type": "array", "minItems": 1, "maxItems": 20,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["zaman", "tur", "urun_kaynak_id", "kategori_id", "marka_id", "fiyat_seviyesi"],
+        "properties": {
+          "zaman": {"type": "string", "format": "date-time"},
+          "tur": {"enum": ["sepet", "siparis"]},
+          "urun_kaynak_id": {"type": "integer", "minimum": 0},
+          "kategori_id": {"type": "integer", "minimum": 0},
+          "marka_id": {"type": "integer", "minimum": 0},
+          "fiyat_seviyesi": {"type": "integer", "minimum": 0}
+        }
+      }
+    }
+  }
+}

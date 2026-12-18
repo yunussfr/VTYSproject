@@ -83,29 +83,20 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
     if (t) {
       const card = add(box, 'div', null, 'ticket');
       const main = add(card, 'div', null, 'terms');
-      const title = t.sira === 2 ? 'Karşı teklif' : candidateList ? 'Gösterilen teklif' : 'İlk teklif';
-      add(main, 'small', title + ' · ' + t.kupon_id);
+      add(main, 'small', 'SİZE ÖZEL TEKLİF');
       add(main, 'h3', product);
       add(main, 'div', money(t.indirim_tutari) + ' indirim', 'discount');
-      add(main, 'div', 'Minimum sepet · ' + money(t.minimum_sepet_tutari));
+      add(main, 'div', money(t.minimum_sepet_tutari) + ' ve üzeri alışverişinizde geçerli.');
       const start = date(t.gecerlilik_baslangici);
       const end = date(new Date(t.gecerlilik_bitisi).getTime() - 1);
-      add(main, 'div', 'Geçerlilik · ' + (start === end ? start : start + ' – ' + end));
+      add(main, 'div', end + ' tarihine kadar geçerli.' + (start !== end ? ' Başlangıç: ' + start + '.' : ''));
       const side = add(card, 'div', null, 'why');
-      add(side, 'small', 'KUPON TOPLANIRSA KULLANIM OLASILIĞI');
-      add(side, 'b', score(t));
-      add(side, 'div', reason(t));
-      if (t.sira === 2) {
-        const prior = history[0];
-        for (const [key, title] of [['minimum_sepet_tutari','Minimum sepet'],['indirim_tutari','İndirim']]) {
-          if (prior && +prior[key] !== +t[key])
-            add(side, 'div', title + ' · ' + money(prior[key]) + ' → ' + money(t[key]), 'change');
-        }
-      }
+      add(side, 'small', 'ALIŞVERİŞİNİZDE KULLANIN');
+      add(side, 'b', money(t.indirim_tutari) + ' kazanın');
+      add(side, 'div', 'Sepetiniz ' + money(t.minimum_sepet_tutari) + ' veya üzerine ulaştığında indirim uygulanır.');
       active = t;
     }
     const controls = add(box, 'div', null, 'decisions');
-    const noCounter = 'Karşı teklif için minimum sepet yükselmemeli, indirim azalmamalı ve koşullardan en az biri iyileşmeli. Bu kurala uyan aday yok.';
     if (data.durum === 'teklif') {
       button(controls, 'Kabul Et', 'kabul');
       button(controls, 'Reddet', 'ret');
@@ -119,32 +110,50 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
       add(controls, 'b', action === 'ilk' ? 'Seçilen adaylar arasında gösterilebilecek kupon kalmadı.' :
         'Karşı teklif artık uygun değil. Akış tamamlandı.');
     }
-    if (t?.sira === 1 && ['teklif','reddedildi'].includes(data.durum)) {
-      if (data.karsi_teklif_var) button(controls, 'Başka Teklif İste', 'yeni');
-      else add(box, 'p', noCounter);
+    if (candidateList && t && ['teklif','reddedildi','kabul_edildi'].includes(data.durum)) {
+      if (data.sonraki_teklif_var) button(controls, 'Yeniden Teklif Al', data.durum === 'teklif' ? 'sonraki' : 'ilk');
+      else {
+        const unavailable = add(controls, 'button', 'Yeniden Teklif Al');
+        unavailable.type = 'button';
+        unavailable.disabled = true;
+        add(box, 'p', 'Seçilen kuponlar arasında gösterilebilecek başka teklif kalmadı. Yeni teklif için farklı kuponlar seçip değerlendirin.');
+      }
+    } else if (!candidateList && t?.sira === 1 && ['teklif','reddedildi'].includes(data.durum)) {
+      if (data.karsi_teklif_var) button(controls, 'Yeniden Teklif Al', 'yeni');
+      else {
+        const unavailable = add(controls, 'button', 'Yeniden Teklif Al');
+        unavailable.type = 'button';
+        unavailable.disabled = true;
+        add(box, 'p', 'Şu anda sunabileceğimiz başka bir teklif bulunmuyor.');
+      }
     }
-    if (candidateList && data.sonraki_teklif_var && data.durum !== 'teklif') button(controls, showOffer, 'ilk');
-    showDecisions(history);
   }
   async function send(action) {
     box.querySelectorAll('button').forEach(b => b.disabled = true);
-    const payload = action === 'ilk'
+    const payload = (action === 'ilk' || action === 'sonraki')
       ? {islem:action, parti_id:batch.parti_id, parti:batch,
         musteri_id:first.musteri_id, urun_id:first.urun_id}
       : {islem:action, teklif_id:active.teklif_id};
     if (candidateList && run.kaydedildi) payload.secilen_adaylar = true;
     try {
+      if (action === 'sonraki') {
+        const declined = await fetch('/teklif', {method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({islem:'ret', teklif_id:active.teklif_id, secilen_adaylar:true})});
+        const result = await declined.json();
+        if (!declined.ok) throw new Error(result.mesaj);
+        payload.islem = 'ilk';
+      }
       const response = await fetch('/teklif', {method:'POST',
         headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
       const data = await response.json();
       if (!response.ok) throw new Error(data.mesaj);
-      render(data, action);
+      render(data, action === 'sonraki' ? 'ilk' : action);
       if (data.kalici && data.durum === 'kabul_edildi') document.dispatchEvent(new Event('kupon-atandi'));
     } catch (err) {
       box.querySelector('.bad')?.remove();
       const error = add(box, 'div', 'İşlem tamamlanamadı. Teklifi yeniden açıp deneyin.', 'bad');
       technicalDetails(error, [err.message]);
-      box.querySelectorAll('button').forEach(b => b.disabled = false);
+      box.querySelectorAll('button[data-action]').forEach(b => b.disabled = false);
     }
   }
   button(box, candidateList ? showOffer : 'Kuponu göster','ilk');

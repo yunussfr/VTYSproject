@@ -137,18 +137,7 @@
 </section>
 <h2>Kupon adayları <small id="count"></small></h2>
 <div id="rows"></div>
-<p class="note">Yalnız bu listedeki kuponlar değerlendirilir. Kayıtlı model tahmini veya elle girilmiş örnek tahmini bulunmayan kuponlar için teklif oluşturulmaz.</p>
-<button class="primary" disabled id="submit">Seçilen kuponları değerlendir</button>
-<section id="result" role="status" hidden></section>
-<section id="saved-manual-section" class="saved-manual-box">
-<div class="subhead-row">
-<h3>PostgreSQL’de kayıtlı elle kupon adayları</h3>
-<small id="saved-manual-count"></small>
-</div>
-<p class="note compact-note">“Kuponları kontrol et ve kaydet” dediğinizde adaylar PostgreSQL veritabanına kalıcı olarak yazılır ve sayfayı yenileseniz de burada kalır. Kaydedilmemiş taslaklar sayfa yenilenince temizlenir.</p>
-<div id="saved-manual-list" aria-live="polite">Müşteri seçin.</div>
-<div id="saved-manual-offer"></div>
-</section>
+<p class="note">Teklif yalnız bu listedeki kuponlar arasından oluşturulur. Tahmini bulunmayan kuponlar için teklif verilemez.</p>
 </form>
 <section id="model-predictions" aria-labelledby="model-predictions-title">
 <div class="subhead-row">
@@ -158,10 +147,13 @@
 </div>
 <small id="model-customer-badge"></small>
 </div>
-<p class="note compact-note">DMBGN, kuponun toplanması durumundaki kullanım olasılığını tahmin eder. Kayıtlı model doğruluk ölçümü bulunmadığından doğruluk oranı gösterilmiyor. Seçtiğiniz kuponları yukarıdan değerlendirin.</p>
+<p class="note compact-note">Seçilen kuponlar, varsa PostgreSQL’de kayıtlı DMBGN kullanım olasılıklarıyla değerlendirilir. Yeni model tahmini üretilmez; doğrulanmış model doğruluk oranı bulunmamaktadır.</p>
+<button class="primary" type="submit" form="form" disabled id="submit">Teklif Al</button>
+<section id="result" role="status" hidden></section>
 <div id="model-summary" class="model-summary" hidden></div>
 <div id="model-table-wrap" aria-live="polite">Model tahminleri yükleniyor…</div>
 <div id="model-offer-box"></div>
+<div id="model-guidance" aria-live="polite"></div>
 <div id="model-samples" class="model-samples" hidden></div>
 </section>
 </main>

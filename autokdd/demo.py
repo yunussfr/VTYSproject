@@ -68,7 +68,7 @@ def register(conn, batch, result):
     """, (run, pid, result["satir_sayisi"]))
 
 
-def save(conn, batch, result):
+def save(conn, batch, result, live_scores=None):
     pid, run = batch["parti_id"], result["kosu_id"]
     for row in batch["satirlar"]:
         source = row.get("dmbgn_esleme", {})
@@ -100,7 +100,13 @@ def save(conn, batch, result):
             continue
         score = row.get("skor_bilgisi")
         source_session = source.get("kaynak_oturum_id")
-        if batch["kaynak"] == "elle":
+        if live_scores is not None:
+            score = live_scores.get(row["satir_anahtari"])
+            if not score:
+                fail(result, row, "skor_bilgisi", "model_skoru_yok", "Doğrulanmış model skoru bulunamadı.")
+                continue
+            source_session = score["kaynak_oturum_id"]
+        elif batch["kaynak"] == "elle":
             archived = model_score(conn, row, batch.get("teklif_kesimi", batch["olusturma_zamani"]))
             if archived:
                 score = archived
@@ -149,14 +155,14 @@ class InvalidGroup(Exception):
     pass
 
 
-def process(batches, dsn=None):
+def process(batches, dsn=None, live_scores=None):
     if not dsn:
         return [validate(batch) for batch in batches]
     try:
         with psycopg.connect(dsn, connect_timeout=4) as conn, conn.transaction():
             catalog = validation_catalog(conn)
             results = [validate(batch, catalog) for batch in batches]
-            persist(conn, batches, results)
+            persist(conn, batches, results, live_scores)
     except BatchConflict as exc:
         # The group rolled back. Record just the failed retry against the original batch.
         result = exc.result
@@ -175,7 +181,7 @@ def process(batches, dsn=None):
     return results
 
 
-def persist(conn, batches, results):
+def persist(conn, batches, results, live_scores=None):
     registered = set()
     for batch, result in zip(batches, results):
         try:
@@ -199,7 +205,7 @@ def persist(conn, batches, results):
             if any(r["hatalar"] for r in results):
                 raise InvalidGroup
             for batch, result in zip(batches, results):
-                save(conn, batch, result)
+                save(conn, batch, result, None if live_scores is None else live_scores.get(batch["parti_id"], {}))
             if any(r["hatalar"] for r in results):
                 raise InvalidGroup
     except (InvalidGroup, psycopg.DataError, psycopg.IntegrityError) as exc:
