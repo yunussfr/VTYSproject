@@ -84,7 +84,7 @@
       <div class="card" id="customer-picker">
         <div class="toolbar">
           <label class="search-field">Müşteri ara
-            <input type="search" id="customer-search" name="ara" placeholder="Müşteri kodu, örn. dmbgn-9648" autocomplete="off">
+            <input type="search" id="customer-search" name="ara" placeholder="Ad soyad veya müşteri no, örn. 9648" autocomplete="off">
             <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
           </label>
           <div class="segmented view-switch" role="tablist" aria-label="Müşteri görünümü">
@@ -291,8 +291,9 @@
 <section class="candidate">
 <div class="line"><div class="candidate-summary"><strong></strong><small class="assignment-count"></small><small class="candidate-score" hidden></small></div><button type="button" class="remove">Kaldır</button></div>
 <div class="fields">
-<label>Kupon<input name="kupon_id" readonly></label>
-<label>Kampanya<input name="kampanya_id" readonly></label>
+<input type="hidden" name="kupon_id"><input type="hidden" name="kampanya_id">
+<label>Kupon kodu<input class="coupon-code-view" readonly></label>
+<label>Kampanya<input class="campaign-view" readonly></label>
 <label>İndirim<input type="number" name="indirim_tutari" readonly></label>
 <label>Minimum sepet<input type="number" name="minimum_sepet_tutari" readonly></label>
 <label>Geçerlilik başlangıcı<input type="date" name="start" required></label>

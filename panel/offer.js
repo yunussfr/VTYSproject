@@ -6,11 +6,22 @@ function customerName(id) {
 const CAMPAIGN_LABELS = {'demo-c0':'Kış Fırsatları', 'demo-c1':'Haftanın İndirimleri', 'demo-c2':'Kahvaltı Şöleni',
   'demo-c3':'Büyük Sepet Kampanyası', 'b02-standart':'Hoş Geldin İndirimi', 'b02-puan':'Sadakat Puanı'};
 const campaignName = id => CAMPAIGN_LABELS[id] || id;
+// Kupon kimliği veride kalır; müşteriye ve panelde kampanyaya göre okunur bir kod gösterilir.
+const CAMPAIGN_CODES = {'demo-c0':'KIS', 'demo-c1':'HAFTA', 'demo-c2':'KAHVALTI', 'demo-c3':'SEPET',
+  'b02-standart':'HOSGELDIN', 'b02-puan':'SADAKAT'};
+function couponCode(id, campaign) {
+  const digits = String(id || '').match(/(\d+)$/);
+  const prefix = CAMPAIGN_CODES[campaign] || 'KUPON';
+  return digits ? prefix + digits[1].padStart(3, '0') : String(id || '');
+}
+// Müşteri kimliği veride kalır; ekranda numara olarak gösterilir.
+const customerNumber = id => String(id || '').startsWith('dmbgn-') ? 'No. ' + id.slice(6) : id ? 'Mağaza hesabı' : '';
 
 // Ürün adına göre vitrin bilgisi (katalog.js): kategori, fiyat, miktar, görseller.
 function catalogEntry(name) {
   const row = typeof VITRIN_KATALOGU === 'object' && VITRIN_KATALOGU[name];
-  return row ? {kategori: row[0], fiyat: row[1], miktar: row[2], gorsel: row[3], gorselBuyuk: row[4]} : null;
+  return row ? {kategori: row[0], fiyat: row[1], miktar: row[2], gorsel: row[3], gorselBuyuk: row[4],
+    yerel: row[5] ? '/gorseller/' + row[5] + '.jpg' : null} : null;
 }
 const formatTL = value => Number(value).toLocaleString('tr-TR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' TL';
 
@@ -68,7 +79,7 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
     for (const row of history) {
       const entry = add(decisions, 'div', null, 'event');
       const decision = {kabul:'Kabul edildi',ret:'Reddedildi'}[row.karar] || 'Karar bekliyor';
-      add(entry, 'b', row.sira + '. teklif · ' + row.kupon_id + ' · ' + decision);
+      add(entry, 'b', row.sira + '. teklif · ' + couponCode(row.kupon_id, row.kampanya_id) + ' · ' + decision);
       add(entry, 'div', reason(row) + ' · ' + score(row));
       if (row.yeni_istek) add(entry, 'div', 'Başka teklif istendi.');
       if (row.karar === 'kabul') add(entry, 'div',
@@ -96,6 +107,7 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
       add(main, 'h3', product);
       add(main, 'div', money(t.indirim_tutari) + ' indirim', 'discount');
       add(main, 'div', money(t.minimum_sepet_tutari) + ' ve üzeri alışverişinizde geçerli.');
+      if (t.kupon_id) add(main, 'div', 'Kupon kodu: ' + couponCode(t.kupon_id, t.kampanya_id), 'coupon-code');
       const start = date(t.gecerlilik_baslangici);
       const end = date(new Date(t.gecerlilik_bitisi).getTime() - 1);
       add(main, 'div', end + ' tarihine kadar geçerli.' + (start !== end ? ' Başlangıç: ' + start + '.' : ''));
@@ -176,7 +188,7 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
       if (data.kalici && data.durum === 'kabul_edildi') document.dispatchEvent(new Event('kupon-atandi'));
       document.dispatchEvent(new CustomEvent('teklif-karari', {detail: {
         islem: action, onceki_teklif_id: payload.teklif_id || null,
-        teklif_id: data.teklif?.teklif_id || null, durum: data.durum,
+        teklif_id: data.teklif?.teklif_id || null, durum: data.durum, teklif: data.teklif || active || null,
       }}));
     } catch (err) {
       box.querySelector('.bad')?.remove();

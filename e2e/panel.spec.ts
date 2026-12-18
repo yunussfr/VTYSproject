@@ -37,11 +37,20 @@ test.describe('Panel gezintisi', () => {
 
   test('listeden müşteri seçmek genel bakışı açar', async ({ page }) => {
     await page.goto('/#/musteriler');
-    const satir = page.locator('#customer-picker [data-customer]').nth(1);
+    const satir = page.locator('#customer-picker [data-customer^="dmbgn-"]').nth(1);
     const kod = await satir.getAttribute('data-customer');
     await satir.click();
     await expect(page).toHaveURL(new RegExp(`musteri=${kod}.*#/genel`));
-    await expect(page.locator('#context-meta')).toContainText(kod!);
+    await expect(page.locator('#context-meta')).toContainText(kod!.replace(/^dmbgn-/, 'No. '));
+  });
+
+  test('müşteri listesi ad ve şehir gösterir, adla aranır', async ({ page }) => {
+    await page.goto('/#/musteriler');
+    const ilk = page.locator('#customer-picker [data-customer^="dmbgn-"]').first();
+    await expect(ilk.locator('b')).not.toHaveText(/^dmbgn-|^No\./);
+    const ad = (await ilk.locator('b').innerText()).split(' ')[0];
+    await page.locator('#customer-search').fill(ad);
+    await expect(page.locator('#customer-picker [data-customer] b').first()).toContainText(ad);
   });
 
   test('profil düzenleme penceresi açılır ve Escape ile kapanır', async ({ page }) => {

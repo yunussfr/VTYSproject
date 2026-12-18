@@ -120,6 +120,12 @@ DMBGN arşivindeki ürün ve müşteriler anonimdir ("Ürün 123", "Müşteri 45
 docker compose run --rm -T --no-deps -v "$PWD/scripts:/work/scripts:ro" app python scripts/vitrin_susleme.py
 ```
 
+Ürün görsellerini internetsiz sunum için bir kez indirin (yaklaşık 22 MB, `panel/gorseller/`, git'e girmez; yeniden `docker compose up -d --build app` gerekir). İndirilmemişse görseller Open Food Facts'ten yüklenir:
+
+```bash
+python3 scripts/vitrin_susleme.py --gorseller panel/gorseller
+```
+
 Kaynaklar ve lisanslar: [scripts/vitrin_veri/KAYNAKLAR.md](scripts/vitrin_veri/KAYNAKLAR.md). `--geri` eski adlara döndürür.
 
 ## Tarayıcı testleri (Playwright)

@@ -34,8 +34,8 @@
       <div class="store-menu-panel">
         <a class="store-menu-link" href="/magaza?hesap=1" data-nav="hesap">Hesabım ve kuponlarım</a>
         <form id="store-login-form" class="store-login-row">
-          <label>Başka müşteri koduyla giriş
-            <input type="text" id="store-login-input" placeholder="Örn: dmbgn-9648" autocomplete="off" required>
+          <label>Başka müşteri numarasıyla giriş
+            <input type="text" id="store-login-input" placeholder="Müşteri no, örn. 9648" inputmode="text" autocomplete="off" required>
           </label>
           <button type="submit" class="primary">Giriş yap</button>
         </form>
@@ -53,7 +53,7 @@
         <p id="store-catalog-status" role="status"></p>
       </div>
       <label class="store-eligible-toggle">
-        <input type="checkbox" id="store-only-eligible">
+        <input type="checkbox" id="store-only-eligible" checked>
         <span>Yalnız bana uygun kuponlu ürünler</span>
       </label>
     </div>
@@ -71,13 +71,19 @@
       </div>
       <div class="store-product-copy">
         <h1 id="product-title">Ürün</h1>
-        <p class="store-price" id="store-price"></p>
+        <div class="store-price" id="store-price" aria-live="polite"></div>
+        <p class="store-price-note" id="store-price-note" hidden></p>
         <p class="store-product-meta" id="store-product-meta"></p>
         <div class="store-shopping-actions">
           <form id="store-order-form" class="store-order-form">
-            <label class="store-order-amount">Tutar (TL)
-              <input type="number" id="store-order-amount" min="1" max="9999999" step="0.01" value="349" inputmode="decimal" required>
-            </label>
+            <div class="store-qty" role="group" aria-labelledby="store-qty-label">
+              <span id="store-qty-label">Adet</span>
+              <div class="store-qty-control">
+                <button type="button" data-qty="-1" aria-label="Adedi azalt">−</button>
+                <input type="number" id="store-qty" min="1" max="99" value="1" inputmode="numeric" aria-labelledby="store-qty-label">
+                <button type="button" data-qty="1" aria-label="Adedi artır">+</button>
+              </div>
+            </div>
             <button type="submit" class="primary" id="store-place-order">Sipariş ver</button>
           </form>
           <button type="button" id="store-add-cart">Sepete ekle</button>

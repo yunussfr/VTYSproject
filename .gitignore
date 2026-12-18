@@ -9,3 +9,6 @@ __pycache__/
 node_modules/
 test-results/
 playwright-report/
+
+# Vitrin ürün görsellerinin yerel kopyası (scripts/vitrin_susleme.py --gorseller)
+/panel/gorseller/

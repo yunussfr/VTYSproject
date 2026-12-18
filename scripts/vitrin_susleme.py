@@ -103,6 +103,12 @@ def decorate_customers(conn, mapping):
     female, male, last = (Weighted(names[key]) for key in ("kadin", "erkek", "soyad"))
     cities = Weighted(sorted(json.loads((DATA / "iller.json").read_text(encoding="utf-8")).items()))
     preferred = preferred_categories(conn, mapping)
+    # Profili olmayan müşteriler (eski test/entegrasyon kayıtları) listede kod olarak görünmesin.
+    conn.execute("""
+        INSERT INTO demo.musteri_profilleri (musteri_id, ad_soyad, profil_kaynagi)
+        SELECT musteri_id, 'Müşteri', 'panel' FROM demo.kullanicilar k
+        WHERE NOT EXISTS (SELECT 1 FROM demo.musteri_profilleri p WHERE p.musteri_id = k.musteri_id)
+    """)
     rows = conn.execute("""
         SELECT p.musteri_id, p.cinsiyet, p.tercih_kategori FROM demo.musteri_profilleri p ORDER BY 1
     """).fetchall()
@@ -152,14 +158,44 @@ def restore(conn):
 
 def write_catalog_js(path):
     catalog = json.loads((DATA / "urunler.json").read_text(encoding="utf-8"))
-    rows = {item["ad"]: [item["kategori"], item["fiyat"], item["miktar"], item["gorsel"], item["gorsel_buyuk"]]
+    rows = {item["ad"]: [item["kategori"], item["fiyat"], item["miktar"], item["gorsel"], item["gorsel_buyuk"], item["kod"]]
             for item in catalog}
     Path(path).write_text(
         "// scripts/vitrin_susleme.py ile üretilir; kaynaklar scripts/vitrin_veri/KAYNAKLAR.md.\n"
-        "// Ürün adı → [kategori, fiyat (TL), miktar, küçük görsel, büyük görsel]\n"
+        "// Ürün adı → [kategori, fiyat (TL), miktar, küçük görsel, büyük görsel, görsel kodu]\n"
         "const VITRIN_KATALOGU = " + json.dumps(rows, ensure_ascii=False, separators=(",", ":")) + ";\n",
         encoding="utf-8")
     return len(rows)
+
+
+def download_images(folder):
+    """Ürün görsellerini (400 px) yerel klasöre indirir; vitrin internetsiz de çalışır."""
+    import concurrent.futures
+    import urllib.request
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    catalog = json.loads((DATA / "urunler.json").read_text(encoding="utf-8"))
+
+    def fetch(item):
+        target = folder / f"{item['kod']}.jpg"
+        if target.is_file() and target.stat().st_size:
+            return True
+        request = urllib.request.Request(item["gorsel_buyuk"], headers={"User-Agent": "VTYS-vitrin/1.0"})
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                data = response.read()
+        except OSError:
+            return False
+        if not data.startswith(b"\xff\xd8"):
+            return False
+        temporary = target.with_suffix(".part")
+        temporary.write_bytes(data)
+        temporary.replace(target)
+        return True
+
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        results = list(pool.map(fetch, catalog))
+    return {"gorsel": sum(results), "eksik": len(results) - sum(results)}
 
 
 def main():
@@ -167,7 +203,11 @@ def main():
     parser.add_argument("--dsn", default="", help="PostgreSQL bağlantısı (varsayılan: PG* ortam değişkenleri)")
     parser.add_argument("--geri", action="store_true", help="DMBGN ürün ve müşteri adlarını eski hâline döndür")
     parser.add_argument("--katalog-js", metavar="YOL", help="yalnız vitrin katalog dosyasını (panel/katalog.js) üret")
+    parser.add_argument("--gorseller", metavar="KLASOR", help="yalnız ürün görsellerini indir (panel/gorseller)")
     args = parser.parse_args()
+    if args.gorseller:
+        print(json.dumps(download_images(args.gorseller)))
+        return
     if args.katalog_js:
         print(json.dumps({"katalog_urunu": write_catalog_js(args.katalog_js)}))
         return
