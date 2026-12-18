@@ -76,9 +76,18 @@ Kaydettikten sonra **Kupon adayları** kartları seçili müşteri ve kupon içi
 
 Testler için `python -m unittest discover -s tests` çalıştırın.
 
+PostgreSQL testlerini de Compose içinde ayrı bir `vtys_test` veritabanında çalıştırmak için:
+
+```sh
+docker compose exec -T db psql -U vtys -d vtys -X -c "DROP DATABASE IF EXISTS vtys_test" -c "CREATE DATABASE vtys_test"
+docker compose run --rm -T -e PGDATABASE=vtys_test migrate
+docker compose run --rm -T --no-deps -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1 \
+  -e VTYS_TEST_DSN="host=db dbname=vtys_test user=vtys password=local-demo-only" app python -m unittest discover -s tests
+```
+
 ## Mağaza vitrini
 
-[Kahve seti vitrini](http://127.0.0.1:8030/magaza), bir mağazanın ürün sayfasında mevcut teklif API’siyle kuponu nasıl gösterip müşteri kararını kaydedebildiğini örnekler. Vitrin yalnız müşterinin göreceği alanları içerir: ürün, kupon teklifi ve **Hesabım** altında iletişim bilgileri ile kabul edilen kuponlar. Model skoru ve teknik kimlikler gösterilmez. Hesap değiştirmek için sağ üstteki müşteri adına tıklayıp müşteri kodu girin. Müşteri arama, yeni hesap oluşturma ve teknik ayrıntılar paneldedir. **Kuponu göster** örnek veriyi arka planda hazırlar. A’yı **Reddet** ile kapatın, **Başka Teklif İste** ile B’ye geçin ve **Kabul Et** sonrasında alttaki **Yönetim paneli** bağlantısıyla kabul geçmişini açın. Karar alışverişi gerçekleştirmez.
+[Kahve seti vitrini](http://127.0.0.1:8030/magaza), bir mağazanın ürün sayfasında mevcut teklif API’siyle kuponu nasıl gösterip müşteri kararını kaydedebildiğini örnekler. Vitrin yalnız müşterinin göreceği alanları içerir: ürün, kupon teklifi ve **Hesabım** altında iletişim bilgileri ile kabul edilen kuponlar. Model skoru ve teknik kimlikler gösterilmez. Hesap değiştirmek için sağ üstteki müşteri adına tıklayıp müşteri kodu girin. **Bilgilerimi düzenle** yalnız ad, e-posta, telefon, şehir ve ilgilenilen kategoriyi değiştirir (`POST /hesabim`). Üyelik seviyesi ve mağaza notu paneldeki profil düzenleyicide kalır. Ortalama sepet ve alışveriş sıklığı hiçbir formdan yazılmaz, mevcut değerleri korunur. Müşteri arama, yeni hesap oluşturma ve teknik ayrıntılar paneldedir. **Kuponu göster** örnek veriyi arka planda hazırlar. A’yı **Reddet** ile kapatın, **Başka Teklif İste** ile B’ye geçin ve **Kabul Et** sonrasında alttaki **Yönetim paneli** bağlantısıyla kabul geçmişini açın. Karar alışverişi gerçekleştirmez.
 
 ## B04 örnek üretimi
 

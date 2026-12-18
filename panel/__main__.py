@@ -112,7 +112,7 @@ class Handler(BaseHTTPRequestHandler):
 
     @trace()
     def do_POST(self):
-        if self.path not in ("/autokdd/dogrula", "/autokdd/uret", "/teklif", "/musteri-profil", "/magaza-teklif-uret"):
+        if self.path not in ("/autokdd/dogrula", "/autokdd/uret", "/teklif", "/musteri-profil", "/hesabim", "/magaza-teklif-uret"):
             return self.send_error(404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -125,6 +125,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(handle(batch, DSN))
             if self.path == "/musteri-profil":
                 return self.reply(save_customer_profile(DSN, batch))
+            if self.path == "/hesabim":
+                return self.reply(save_customer_profile(DSN, batch, kapsam="musteri"))
             if self.path == "/magaza-teklif-uret":
                 return self.reply(
                     generate_storefront_offer(DSN, batch.get("musteri_id", ""), batch.get("urun_id", "b02-urun"))

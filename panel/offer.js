@@ -249,13 +249,14 @@ function renderCustomerProfileTable(container, profile) {
   container.append(wrap);
 }
 
-function buildProfileEditor(container, { profile = null, isNew = false, onSaved, onCancel }) {
+// customerView: müşteri vitrinden yalnız iletişim bilgilerini düzenler; mağaza alanları panelde kalır.
+function buildProfileEditor(container, { profile = null, isNew = false, onSaved, onCancel, customerView = false }) {
   container.replaceChildren();
   const form = document.createElement('form');
   form.className = 'profile-editor';
 
   const heading = document.createElement('h4');
-  heading.textContent = isNew ? 'Yeni müşteri hesabı oluştur (PostgreSQL’e kaydedilir)' : 'Müşteri bilgilerini düzenle';
+  heading.textContent = isNew ? 'Yeni müşteri hesabı oluştur (PostgreSQL’e kaydedilir)' : customerView ? 'Bilgilerimi düzenle' : 'Müşteri bilgilerini düzenle';
   form.append(heading);
 
   const grid = document.createElement('div');
@@ -301,10 +302,6 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
     required: true,
     placeholder: 'Örn: Ayşe Yılmaz',
   });
-  addInput('uyelik_seviyesi', 'Üyelik seviyesi', isNew ? 'Yeni' : (profile?.uyelik_seviyesi || 'Standart'), {
-    tag: 'select',
-    options: ['Yeni', 'Standart', 'Premium', 'VIP'],
-  });
   addInput('eposta', 'E-posta', isNew ? '' : (profile?.eposta || ''), {
     type: 'email',
     placeholder: 'ornek@eposta.com',
@@ -315,22 +312,18 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
   addInput('sehir', 'Şehir', isNew ? '' : (profile?.sehir || ''), {
     placeholder: 'İstanbul',
   });
-  addInput('tercih_kategori', 'Tercih kategorisi', isNew ? '' : (profile?.tercih_kategori || ''), {
+  addInput('tercih_kategori', customerView ? 'İlgilendiğim kategori' : 'Tercih kategorisi', isNew ? '' : (profile?.tercih_kategori || ''), {
     placeholder: 'Kahve, Elektronik…',
   });
-  addInput('ortalama_sepet', 'Ortalama sepet (TL)', isNew ? '0' : String(profile?.ortalama_sepet ?? 0), {
-    type: 'number',
-    min: 0,
-    step: '0.01',
-  });
-  addInput('alisveris_sikligi', 'Alışveriş sıklığı (sipariş)', isNew ? '0' : String(profile?.alisveris_sikligi ?? 0), {
-    type: 'number',
-    min: 0,
-    step: '1',
-  });
-  addInput('notlar', 'Notlar', isNew ? '' : (profile?.notlar || ''), {
-    placeholder: 'Kısa müşteri notu (isteğe bağlı)',
-  });
+  if (!customerView) {
+    addInput('uyelik_seviyesi', 'Üyelik seviyesi', isNew ? 'Yeni' : (profile?.uyelik_seviyesi || 'Standart'), {
+      tag: 'select',
+      options: ['Yeni', 'Standart', 'Premium', 'VIP'],
+    });
+    addInput('notlar', 'Mağaza notu', isNew ? '' : (profile?.notlar || ''), {
+      placeholder: 'Kısa müşteri notu (isteğe bağlı)',
+    });
+  }
 
   form.append(grid);
 
@@ -344,7 +337,7 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
   const submit = document.createElement('button');
   submit.type = 'submit';
   submit.className = 'primary';
-  submit.textContent = isNew ? 'Hesabı oluştur ve kaydet' : 'Değişiklikleri PostgreSQL’e kaydet';
+  submit.textContent = isNew ? 'Hesabı oluştur ve kaydet' : customerView ? 'Kaydet' : 'Değişiklikleri PostgreSQL’e kaydet';
   const cancel = document.createElement('button');
   cancel.type = 'button';
   cancel.textContent = 'Vazgeç';
@@ -362,17 +355,17 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
       sozlesme_surumu: 1,
       musteri_id: String(fd.get('musteri_id') || '').trim(),
       ad_soyad: String(fd.get('ad_soyad') || '').trim(),
-      uyelik_seviyesi: String(fd.get('uyelik_seviyesi') || 'Standart'),
       eposta: String(fd.get('eposta') || '').trim() || null,
       telefon: String(fd.get('telefon') || '').trim() || null,
       sehir: String(fd.get('sehir') || '').trim() || null,
       tercih_kategori: String(fd.get('tercih_kategori') || '').trim() || null,
-      ortalama_sepet: Number(fd.get('ortalama_sepet') || 0),
-      alisveris_sikligi: parseInt(String(fd.get('alisveris_sikligi') || '0'), 10) || 0,
-      notlar: String(fd.get('notlar') || '').trim() || null,
     };
+    if (!customerView) {
+      body.uyelik_seviyesi = String(fd.get('uyelik_seviyesi') || 'Standart');
+      body.notlar = String(fd.get('notlar') || '').trim() || null;
+    }
     try {
-      const response = await fetch('/musteri-profil', {
+      const response = await fetch(customerView ? '/hesabim' : '/musteri-profil', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),

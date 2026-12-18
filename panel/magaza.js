@@ -141,6 +141,7 @@ editBtn.onclick = () => {
   buildProfileEditor(profileEditor, {
     profile: activeProfile,
     isNew: false,
+    customerView: true,
     onCancel: () => {
       profileEditor.hidden = true;
       profileEditor.replaceChildren();

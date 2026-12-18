@@ -322,10 +322,21 @@ def customer_profile(dsn, customer_id):
     }
 
 
-def save_customer_profile(dsn, raw_payload):
+# Müşteri vitrinden yalnız kendi iletişim bilgilerini, mağaza panelden bunlara ek olarak
+# üyelik seviyesi ve notları yazar. Ortalama sepet ve alışveriş sıklığı elle girilmez.
+CUSTOMER_FIELDS = ("ad_soyad", "eposta", "telefon", "sehir", "tercih_kategori")
+STORE_FIELDS = CUSTOMER_FIELDS + ("uyelik_seviyesi", "notlar")
+PROFILE_SCOPES = {"musteri": CUSTOMER_FIELDS, "magaza": STORE_FIELDS}
+
+
+def save_customer_profile(dsn, raw_payload, kapsam="magaza"):
     payload = validate_profile_payload(raw_payload)
     if not dsn:
         raise ProfileValidationError("PostgreSQL bağlantısı olmadan müşteri hesabı kaydedilemez.")
+    fields = PROFILE_SCOPES[kapsam]
+    columns = ", ".join(fields)
+    values = ", ".join(f"%({name})s" for name in fields)
+    updates = ", ".join(f"{name} = EXCLUDED.{name}" for name in fields)
 
     with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn, conn.transaction():
         inserted = query(
@@ -335,36 +346,23 @@ def save_customer_profile(dsn, raw_payload):
             (payload["musteri_id"],),
         )
         is_new = inserted.rowcount == 1
-        query(
+        stored = query(
             conn,
-            "musteri_profil_kaydet",
-            """
-            INSERT INTO demo.musteri_profilleri
-                (musteri_id, ad_soyad, eposta, telefon, sehir, uyelik_seviyesi,
-                 tercih_kategori, ortalama_sepet, alisveris_sikligi, notlar, guncelleme_zamani)
-            VALUES (%(musteri_id)s, %(ad_soyad)s, %(eposta)s, %(telefon)s, %(sehir)s,
-                    %(uyelik_seviyesi)s, %(tercih_kategori)s, %(ortalama_sepet)s,
-                    %(alisveris_sikligi)s, %(notlar)s, now())
-            ON CONFLICT (musteri_id) DO UPDATE SET
-                ad_soyad = EXCLUDED.ad_soyad,
-                eposta = EXCLUDED.eposta,
-                telefon = EXCLUDED.telefon,
-                sehir = EXCLUDED.sehir,
-                uyelik_seviyesi = EXCLUDED.uyelik_seviyesi,
-                tercih_kategori = EXCLUDED.tercih_kategori,
-                ortalama_sepet = EXCLUDED.ortalama_sepet,
-                alisveris_sikligi = EXCLUDED.alisveris_sikligi,
-                notlar = EXCLUDED.notlar,
-                guncelleme_zamani = now()
+            f"musteri_profil_kaydet_{kapsam}",
+            f"""
+            INSERT INTO demo.musteri_profilleri (musteri_id, {columns}, guncelleme_zamani)
+            VALUES (%(musteri_id)s, {values}, now())
+            ON CONFLICT (musteri_id) DO UPDATE SET {updates}, guncelleme_zamani = now()
+            RETURNING uyelik_seviyesi, ortalama_sepet, alisveris_sikligi
             """,
             payload,
-        )
+        ).fetchone()
         _ensure_space_coordinates(
             conn,
             payload["musteri_id"],
-            payload["uyelik_seviyesi"],
-            payload["ortalama_sepet"],
-            payload["alisveris_sikligi"],
+            stored["uyelik_seviyesi"],
+            float(stored["ortalama_sepet"]),
+            int(stored["alisveris_sikligi"]),
         )
 
     profile = customer_profile(dsn, payload["musteri_id"])
