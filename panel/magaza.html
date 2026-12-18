@@ -51,6 +51,10 @@
         <h1 id="catalog-title">Ürünler</h1>
         <p id="store-catalog-status" role="status"></p>
       </div>
+      <label class="store-eligible-toggle">
+        <input type="checkbox" id="store-only-eligible">
+        <span>Yalnız bana uygun kuponlu ürünler</span>
+      </label>
     </div>
     <ul id="store-product-grid" class="store-grid"></ul>
     <div class="store-more"><button type="button" id="store-product-more" hidden>Daha fazla ürün göster</button></div>
@@ -68,6 +72,16 @@
         <h1 id="product-title">Ürün</h1>
         <p class="store-price" id="store-price"></p>
         <p class="store-product-meta" id="store-product-meta"></p>
+        <div class="store-shopping-actions">
+          <form id="store-order-form" class="store-order-form">
+            <label class="store-order-amount">Tutar (TL)
+              <input type="number" id="store-order-amount" min="1" max="9999999" step="0.01" value="349" inputmode="decimal" required>
+            </label>
+            <button type="submit" class="primary" id="store-place-order">Sipariş ver</button>
+          </form>
+          <button type="button" id="store-add-cart">Sepete ekle</button>
+        </div>
+        <p id="store-action-status" class="store-action-status" role="status"></p>
         <section class="store-coupon" aria-labelledby="coupon-title">
           <div class="store-coupon-head"><svg class="icon" aria-hidden="true"><use href="#i-ticket"/></svg><h2 id="coupon-title">Size özel kupon</h2></div>
           <p class="store-coupon-lead" id="store-coupon-lead">Bu ürün için size uygun indirimi görün.</p>

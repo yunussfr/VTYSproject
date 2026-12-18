@@ -9,4 +9,8 @@
 !contracts/**
 !examples/
 !examples/**
+!notebooks/
+!notebooks/kupon_kullanim_skoru.ipynb
+!model_worker/
+!model_worker/**
 **/__pycache__/

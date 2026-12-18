@@ -15,19 +15,25 @@ const productImage = document.getElementById('store-product-img');
 const productMeta = document.getElementById('store-product-meta');
 const productGrid = document.getElementById('store-product-grid');
 const productSearch = document.getElementById('store-product-search');
+const onlyEligibleToggle = document.getElementById('store-only-eligible');
 const productMore = document.getElementById('store-product-more');
 const catalogStatus = document.getElementById('store-catalog-status');
 const couponLead = document.getElementById('store-coupon-lead');
+const addCartBtn = document.getElementById('store-add-cart');
+const orderForm = document.getElementById('store-order-form');
+const orderAmountInput = document.getElementById('store-order-amount');
+const actionStatus = document.getElementById('store-action-status');
 
 // Fiyat ve görsel etiketi henüz veritabanında yok; bilinen ürünler için vitrin bilgisi.
 const PRODUCT_META = {
-  'b02-urun': { title: 'Kahve Seti', price: '349 TL', badge: 'Kahve & Mutfak' },
-  'demo-urun-001': { title: 'Demo Ürünü', price: '799 örnek birim', badge: 'Demo kataloğu' },
+  'b02-urun': { title: 'Kahve Seti', price: '349 TL', badge: 'Kahve & Mutfak', amount: 349 },
+  'demo-urun-001': { title: 'Demo Ürünü', price: '799 örnek birim', badge: 'Demo kataloğu', amount: 799 },
 };
 
 let activeCustomer = '';
 let activeProfile = null;
 let currentOfferSource = null;
+let acceptedOffersCache = [];
 let lastViewed = '';
 let activeProduct = { urun_id: 'b02-urun', urun_adi: 'Örnek kahve seti' };
 let productCursor = null;
@@ -108,12 +114,18 @@ function renderStoreProfile(profile) {
   profileBox.replaceChildren();
   const list = document.createElement('dl');
   list.className = 'store-profile';
+  const fmtMoney = v => Number(v || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const rows = [
     ['Ad Soyad', profile.ad_soyad],
     ['E-posta', profile.eposta],
     ['Telefon', profile.telefon],
     ['Şehir', profile.sehir],
     ['İlgilendiğim kategori', profile.tercih_kategori],
+    ['Cinsiyet kodu', formatDemographic(GENDER_LABELS, profile.cinsiyet)],
+    ['Yaş seviyesi', formatDemographic(null, profile.yas_seviyesi, 'Seviye')],
+    ['Alışveriş seviyesi', formatDemographic({ '-1': 'Belirsiz (-1)' }, profile.alisveris_seviyesi, 'Seviye')],
+    ['Sipariş geçmişi', `${Number(profile.alisveris_sikligi || 0).toLocaleString('tr-TR')} sipariş (${Number(profile.indirimli_siparis_sayisi || 0).toLocaleString('tr-TR')} indirimli)`],
+    ['Ortalama / Toplam sepet', `${fmtMoney(profile.ortalama_sepet)} · Toplam ${fmtMoney(profile.toplam_siparis)}`],
   ];
   for (const [label, value] of rows) {
     const dt = document.createElement('dt');
@@ -129,6 +141,7 @@ async function loadAcceptedForStore(customerId) {
   acceptedBox.textContent = 'Kuponlar yükleniyor…';
   try {
     const rows = await fetchJson('/musteri-atamalari', { musteri: customerId });
+    acceptedOffersCache = rows;
     acceptedBox.replaceChildren();
     if (!rows.length) {
       const empty = document.createElement('div');
@@ -177,7 +190,7 @@ async function loadAcceptedForStore(customerId) {
 
 async function refreshOfferState() {
   couponArea.replaceChildren();
-  startCoupon.hidden = false;
+  startCoupon.hidden = true;
   startCoupon.disabled = false;
   storefrontStatus.textContent = '';
   currentOfferSource = null;
@@ -191,9 +204,34 @@ async function refreshOfferState() {
   if (!activeCustomer) return;
   try {
     const source = await fetchJson('/magaza-teklifleri', { musteri: activeCustomer, urun: activeProduct.urun_id });
-    if (source && source.parti) currentOfferSource = source;
+    if (source && source.parti) {
+      currentOfferSource = source;
+      startCoupon.hidden = false;
+      startCoupon.textContent = 'Kuponu göster';
+    } else if (source && source.uygun_kupon_sayisi > 0) {
+      currentOfferSource = null;
+      startCoupon.hidden = false;
+      startCoupon.textContent = 'Kuponu göster';
+    } else {
+      startCoupon.hidden = true;
+      couponLead.hidden = true;
+      storefrontStatus.textContent = 'Bu ürün için hesabınıza özel uygun bir kupon bulunmuyor.';
+    }
   } catch {
-    // Kayıtlı teklif yoksa düğmeye basınca yeni teklif üretilir.
+    startCoupon.hidden = true;
+    couponLead.hidden = true;
+    storefrontStatus.textContent = 'Kupon durumu kontrol edilemedi.';
+  }
+}
+
+async function reloadStoreProfile() {
+  if (!activeCustomer) return;
+  try {
+    activeProfile = await fetchJson('/musteri-profil', { musteri: activeCustomer });
+    activePill.textContent = activeProfile.ad_soyad;
+    renderStoreProfile(activeProfile);
+  } catch {
+    // Sessiz geç
   }
 }
 
@@ -207,6 +245,7 @@ async function setActiveCustomer(customerId) {
   profileEditor.hidden = true;
   profileEditor.replaceChildren();
   profileBox.textContent = 'Hesap bilgileri yükleniyor…';
+  actionStatus.textContent = '';
   try {
     activeProfile = await fetchJson('/musteri-profil', { musteri: clean });
     activePill.textContent = activeProfile.ad_soyad;
@@ -216,6 +255,7 @@ async function setActiveCustomer(customerId) {
     profileBox.textContent = 'Hesap bilgileri alınamadı.';
   }
   if (currentView === 'urun') logProductView();
+  if (onlyEligibleToggle.checked) loadProducts(true);
   await Promise.all([refreshOfferState(), loadAcceptedForStore(clean)]);
 }
 
@@ -295,6 +335,9 @@ function showProduct(row) {
   productBadge.textContent = meta.badge || (row.kategori_id ? 'Kategori ' + row.kategori_id : 'Mağaza');
   productMeta.textContent = [productFacts(row),
     row.kupon_sayisi === 0 ? 'Bu ürün için kupon yok' : ''].filter(Boolean).join(' · ');
+  const suggestedAmount = meta.amount || (row.fiyat_seviyesi ? Number(row.fiyat_seviyesi) * 100 : 100);
+  if (orderAmountInput) orderAmountInput.value = String(suggestedAmount);
+  if (actionStatus) actionStatus.textContent = '';
   setImage(productImage, row.urun_id, 640, 480);
   productImage.alt = productTitle.textContent;
 }
@@ -342,7 +385,12 @@ async function loadProducts(reset) {
   if (reset) productGrid.append(...Array.from({length: 8}, () => Object.assign(document.createElement('li'), {className: 'store-skeleton'})));
   productMore.disabled = true;
   try {
-    const data = await fetchJson('/urunler', { ara: productSearch.value.trim(), sonra: productCursor || '' });
+    const params = { ara: productSearch.value.trim(), sonra: productCursor || '' };
+    if (onlyEligibleToggle.checked && activeCustomer) {
+      params.musteri = activeCustomer;
+      params.yalniz_uygun = '1';
+    }
+    const data = await fetchJson('/urunler', params);
     if (revision !== productRevision) return;
     productGrid.querySelectorAll('.store-skeleton').forEach(node => node.remove());
     productGrid.append(...data.urunler.map(productCard));
@@ -350,7 +398,7 @@ async function loadProducts(reset) {
     const shown = productGrid.childElementCount;
     catalogStatus.textContent = shown
       ? Number(data.toplam).toLocaleString('tr-TR') + ' ürün' + (productSearch.value.trim() ? ' bulundu' : '')
-      : 'Aramanızla eşleşen ürün yok. Başka bir kelime deneyin.';
+      : onlyEligibleToggle.checked ? 'Hesabınız için uygun kuponlu ürün bulunamadı.' : 'Aramanızla eşleşen ürün yok. Başka bir kelime deneyin.';
     productMore.hidden = !productCursor;
   } catch {
     if (revision === productRevision) {
@@ -367,7 +415,69 @@ productSearch.oninput = () => {
   clearTimeout(productTimer);
   productTimer = setTimeout(() => loadProducts(true), 250);
 };
+onlyEligibleToggle.onchange = () => loadProducts(true);
 productMore.onclick = () => loadProducts(false);
+
+addCartBtn.onclick = async () => {
+  if (!activeCustomer || !activeProduct?.urun_id) return;
+  addCartBtn.disabled = true;
+  actionStatus.textContent = 'Sepete ekleniyor…';
+  try {
+    const res = await fetch('/vitrin-olay', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ musteri_id: activeCustomer, urun_id: activeProduct.urun_id, olay_turu: 'sepete_ekle' }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.mesaj || 'Sepete eklenemedi.');
+    actionStatus.textContent = 'Ürün sepet hareketlerinize kaydedildi.';
+  } catch (err) {
+    actionStatus.textContent = err.message || 'Sepete eklenemedi.';
+  } finally {
+    addCartBtn.disabled = false;
+  }
+};
+
+orderForm.onsubmit = async event => {
+  event.preventDefault();
+  if (!activeCustomer || !activeProduct?.urun_id) return;
+  const amount = Number(orderAmountInput.value);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    actionStatus.textContent = 'Geçerli bir sipariş tutarı girin.';
+    return;
+  }
+  const matchedOffer = acceptedOffersCache.find(row => row.urun_id === activeProduct.urun_id);
+  const payload = {
+    musteri_id: activeCustomer,
+    urun_id: activeProduct.urun_id,
+    olay_turu: 'siparis_ver',
+    siparis_tutari: amount,
+  };
+  if (matchedOffer?.teklif_id) {
+    payload.teklif_id = matchedOffer.teklif_id;
+    payload.indirimli = true;
+  }
+  const btn = document.getElementById('store-place-order');
+  btn.disabled = true;
+  actionStatus.textContent = 'Sipariş kaydediliyor…';
+  try {
+    const res = await fetch('/vitrin-olay', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.mesaj || 'Sipariş kaydedilemedi.');
+    actionStatus.textContent = matchedOffer
+      ? 'Siparişiniz kabul edilen kuponla birlikte kaydedildi.'
+      : 'Siparişiniz kaydedildi ve hesap özetiniz güncellendi.';
+    await reloadStoreProfile();
+  } catch (err) {
+    actionStatus.textContent = err.message || 'Sipariş kaydedilemedi.';
+  } finally {
+    btn.disabled = false;
+  }
+};
 
 startCoupon.onclick = async () => {
   startCoupon.disabled = true;
@@ -394,8 +504,8 @@ startCoupon.onclick = async () => {
       { kosu_id: source.kosu_id, kaydedildi: source.kaydedildi, urun_adi: source.urun_adi },
       { candidateList: Boolean(source.secilen_adaylar), startImmediately: true, customerView: true }
     );
-  } catch {
-    storefrontStatus.textContent = 'Kupon hazırlanamadı. Biraz sonra tekrar deneyin.';
+  } catch (err) {
+    storefrontStatus.textContent = err?.message || 'Kupon hazırlanamadı. Biraz sonra tekrar deneyin.';
     startCoupon.disabled = false;
   }
 };

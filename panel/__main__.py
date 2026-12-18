@@ -10,6 +10,15 @@ from urllib.parse import parse_qs, urlsplit
 import psycopg
 
 from autokdd.demo import BatchConflict, process
+from autokdd.dmbgn_teklif import (
+    ModelOfferError,
+    ModelUnavailable,
+    coupon_page as dmbgn_coupon_page,
+    eligible_samples,
+    live_input_readiness,
+    model_status,
+    score_batch,
+)
 from autokdd.katalog import coupon_page, form_catalog, product_detail, products
 from autokdd.musteri import (
     ProfileValidationError,
@@ -23,6 +32,7 @@ from autokdd.uretici import generate
 from autokdd.vitrin import StorefrontEventError, customer_events, record_event
 from autokdd.teklif import OfferError, accepted_offers, archive_options, customer_page, handle
 from autokdd.uzay import customer_space
+from autokdd.kume_teklif import cluster_offer
 
 DSN = os.environ.get("VTYS_DEMO_DSN")
 
@@ -60,6 +70,10 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         if url.path in (
             "/autokdd/dmbgn",
+            "/dmbgn/durum",
+            "/dmbgn/uygun-kuponlar",
+            "/dmbgn/ornek-musteriler",
+            "/dmbgn/canli-girdi",
             "/musteriler",
             "/musteri-uzayi",
             "/musteri-profil",
@@ -77,6 +91,16 @@ class Handler(BaseHTTPRequestHandler):
                 search = params.get("ara", [""])[0].strip()
                 customer = params.get("musteri", ["demo-musteri-001"])[0]
                 with trace():
+                    if url.path == "/dmbgn/durum":
+                        return self.reply(model_status(DSN))
+                    if url.path == "/dmbgn/uygun-kuponlar":
+                        return self.reply(dmbgn_coupon_page(DSN, customer, params.get("urun", [""])[0], after, search))
+                    if url.path == "/dmbgn/ornek-musteriler":
+                        return self.reply(eligible_samples(DSN, params.get("urun", ["demo-urun-001"])[0]))
+                    if url.path == "/dmbgn/canli-girdi":
+                        return self.reply(live_input_readiness(
+                            DSN, customer, params.get("urun", [""])[0], params.get("kupon", [""])[0]
+                        ))
                     if url.path == "/musteriler":
                         return self.reply(customer_page(DSN, after, search))
                     if url.path == "/musteri-uzayi":
@@ -96,7 +120,9 @@ class Handler(BaseHTTPRequestHandler):
                     if url.path == "/vitrin-hareketleri":
                         return self.reply(customer_events(DSN, customer))
                     if url.path == "/urunler":
-                        return self.reply(products(DSN, search, after, params.get("limit", ["24"])[0]))
+                        only_eligible = params.get("yalniz_uygun", [""])[0] in ("1", "true", "evet")
+                        eligible_customer = params.get("musteri", [""])[0] if only_eligible else ""
+                        return self.reply(products(DSN, search, after, params.get("limit", ["24"])[0], eligible_customer))
                     if url.path == "/urun":
                         found = product_detail(DSN, params.get("urun", [""])[0])
                         return self.reply(found or {"mesaj": "Ürün bulunamadı."}, status=200 if found else 404)
@@ -121,7 +147,11 @@ class Handler(BaseHTTPRequestHandler):
 
     @trace()
     def do_POST(self):
-        if self.path not in ("/autokdd/dogrula", "/autokdd/uret", "/teklif", "/musteri-profil", "/hesabim", "/vitrin-olay", "/magaza-teklif-uret"):
+        if self.path not in (
+            "/autokdd/dogrula", "/autokdd/uret", "/dmbgn/teklif-uret",
+            "/teklif", "/musteri-profil", "/hesabim", "/vitrin-olay",
+            "/magaza-teklif-uret", "/kume-teklif",
+        ):
             return self.send_error(404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -130,6 +160,13 @@ class Handler(BaseHTTPRequestHandler):
             batch = json.loads(self.rfile.read(size), parse_constant=reject_constant)
             if not isinstance(batch, dict):
                 raise ValueError
+            if self.path == "/dmbgn/teklif-uret":
+                return self.reply(score_batch(DSN, batch))
+            if self.path == "/kume-teklif":
+                try:
+                    return self.reply(cluster_offer(DSN, batch))
+                except ValueError as exc:
+                    return self.reply({"mesaj": str(exc)}, status=400)
             if self.path == "/teklif":
                 return self.reply(handle(batch, DSN))
             if self.path == "/musteri-profil":
@@ -149,8 +186,10 @@ class Handler(BaseHTTPRequestHandler):
             if batch.get("kaynak") != "elle" or "uretici" in batch:
                 return self.reply({"mesaj": "Bu adres yalnız elle giriş içindir."}, status=400)
             self.reply(process([batch], DSN)[0])
-        except (ProfileValidationError, StorefrontEventError) as exc:
+        except (ProfileValidationError, StorefrontEventError, ModelOfferError) as exc:
             self.reply({"mesaj": str(exc)}, status=400)
+        except ModelUnavailable as exc:
+            self.reply({"mesaj": str(exc)}, status=503)
         except OfferError as exc:
             self.reply({"mesaj": str(exc)}, status=409)
         except BatchConflict as exc:

@@ -1,8 +1,15 @@
 import os
 import unittest
+from datetime import datetime, timezone
+from uuid import uuid4
 
+import pandas as pd
+import psycopg
+
+from autokdd.dmbgn_kaynak import ARCHIVE_ID, import_frames
+from autokdd.dmbgn_teklif import RUN
 from autokdd.katalog import form_catalog, product_detail, products
-from autokdd.musteri import generate_storefront_offer
+from autokdd.musteri import ProfileValidationError, generate_storefront_offer
 from autokdd.teklif import handle
 
 
@@ -24,13 +31,87 @@ class DmbgnProductTests(unittest.TestCase):
                          ("dmbgn", "3307", "92172", 3))
         self.assertGreater(detail["kupon_sayisi"], 0)
 
-    def test_storefront_offer_uses_product_coupons(self):
-        source = generate_storefront_offer(DSN, "test-dmbgn-urun", "dmbgn-urun-0")
+    def test_storefront_offer_requires_eligible_source_session_and_rescores(self):
+        # Kaynak oturumu olmayan müşteri için rastgele örnek skor üretilmez.
+        with self.assertRaises(ProfileValidationError):
+            generate_storefront_offer(DSN, "test-dmbgn-urun-yok", "dmbgn-urun-0")
+
+        # dmbgn-urun-0 için katalogdaki gerçek bir atanabilir kuponu al ve kaynak oturumu oluştur.
+        catalog_rows = form_catalog(DSN, ["dmbgn-urun-0"])
+        self.assertTrue(catalog_rows)
+        with psycopg.connect(DSN) as conn:
+            target = conn.execute("""
+                SELECT q.kupon_id, q.kaynak_kupon_id, c.kaynak_kampanya_id,
+                       k.minimum_sepet_tutari, k.indirim_tutari
+                FROM demo.urun_kombinasyonlari uc
+                JOIN demo.kombinasyonlar k USING (kombinasyon_id)
+                JOIN demo.kampanyalar c USING (kampanya_id)
+                JOIN demo.kuponlar q USING (kombinasyon_id)
+                WHERE uc.urun_id = 'dmbgn-urun-0' AND q.atanabilir AND c.aktif
+                  AND c.butce >= k.indirim_tutari
+                  AND q.kaynak_kupon_id IS NOT NULL AND c.kaynak_kampanya_id IS NOT NULL
+                ORDER BY q.kupon_id
+                LIMIT 1
+            """).fetchone()
+            self.assertIsNotNone(target)
+            kupon_id, src_coupon, src_campaign, min_spend, discount = target
+            customer_id = "test-dmbgn-" + uuid4().hex[:10]
+            source_user = "src-" + uuid4().hex[:10]
+            session_id = "sess-" + uuid4().hex[:10]
+            conn.execute(
+                "INSERT INTO demo.kullanicilar (musteri_id, kaynak, kaynak_kullanici_id) VALUES (%s, 'dmbgn', %s)",
+                (customer_id, source_user),
+            )
+            conn.execute("""
+                INSERT INTO demo.dmbgn_kaynak_arsivleri (arsiv_id, sha256, oturum_sayisi, davranis_sayisi, urun_sayisi)
+                VALUES (%s, %s, 1, 1, 1)
+                ON CONFLICT (arsiv_id) DO NOTHING
+            """, (ARCHIVE_ID, "0" * 64))
+            next_row = conn.execute(
+                "SELECT coalesce(max(satir_no), 0) + 1 FROM demo.dmbgn_kaynak_oturumlari WHERE arsiv_id=%s",
+                (ARCHIVE_ID,),
+            ).fetchone()[0]
+            conn.execute("""
+                INSERT INTO demo.dmbgn_kaynak_oturumlari (
+                    arsiv_id, satir_no, oturum_id, musteri_id, kaynak_musteri_id,
+                    kaynak_kupon_id, kampanya, minimum_sepet, indirim, toplama_sirasi,
+                    kullanildi, veri_bolumu
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 100, false, 'test')
+            """, (ARCHIVE_ID, next_row, session_id, customer_id, source_user,
+                  src_coupon, src_campaign, min_spend, discount))
+            next_ev = conn.execute(
+                "SELECT coalesce(max(satir_no), 0) + 1 FROM demo.dmbgn_kaynak_davranislari WHERE arsiv_id=%s",
+                (ARCHIVE_ID,),
+            ).fetchone()[0]
+            conn.execute("""
+                INSERT INTO demo.dmbgn_kaynak_davranislari (
+                    arsiv_id, satir_no, oturum_id, kaynak_kupon_id, minimum_sepet, indirim,
+                    toplama_sirasi, kaynak_urun_id, davranis, asama, sira, davranis_sirasi, kullanildi
+                ) VALUES (%s, %s, %s, %s, %s, %s, 100, '0', 'cart', 'bef', 1, 90, false)
+            """, (ARCHIVE_ID, next_ev, session_id, src_coupon, min_spend, discount))
+
+        def fake_scorer(sessions):
+            self.assertEqual(sessions, [session_id])
+            return {
+                "model_kosu_id": RUN,
+                "skor_zamani": datetime.now(timezone.utc).isoformat(),
+                "tahminler": [{
+                    "oturum_id": session_id,
+                    "kaynak_musteri_id": source_user,
+                    "kaynak_kupon_id": src_coupon,
+                    "kaynak_toplama_sirasi": 100,
+                    "veri_bolumu": "test",
+                    "skor": 0.8125,
+                }],
+            }
+
+        source = generate_storefront_offer(DSN, customer_id, "dmbgn-urun-0", scorer=fake_scorer)
+        self.assertEqual(source["kaynak_turu"], "sabit_dmbgn")
         rows = source["parti"]["satirlar"]
-        catalog = {row["kupon_id"] for row in form_catalog(DSN, ["dmbgn-urun-0"])}
-        self.assertTrue(rows)
-        self.assertTrue({row["kupon_id"] for row in rows} <= catalog)
+        self.assertEqual([row["kupon_id"] for row in rows], [kupon_id])
         self.assertEqual({row["urun_id"] for row in rows}, {"dmbgn-urun-0"})
-        offer = handle(dict(islem="ilk", parti_id=source["parti"]["parti_id"], musteri_id="test-dmbgn-urun",
+        self.assertEqual(source["sonuc"]["aday_skorlari"][0]["tur"], "sabit_dmbgn")
+        offer = handle(dict(islem="ilk", parti_id=source["parti"]["parti_id"], musteri_id=customer_id,
                             urun_id="dmbgn-urun-0", secilen_adaylar=True), DSN)
         self.assertEqual(offer["durum"], "teklif")
+        self.assertEqual(offer["teklif"]["kupon_id"], kupon_id)
