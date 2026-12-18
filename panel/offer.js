@@ -83,20 +83,17 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
     if (t) {
       const card = add(box, 'div', null, 'ticket');
       const main = add(card, 'div', null, 'terms');
-      const title = t.sira === 2 ? 'Karşı teklif' : candidateList ? 'Gösterilen teklif' : 'İlk teklif';
-      add(main, 'small', customerView ? (t.sira === 2 ? 'Size yeni bir teklifimiz var' : 'Size özel teklif') : title + ' · ' + t.kupon_id);
+      add(main, 'small', customerView ? (t.sira === 2 ? 'Size yeni bir teklifimiz var' : 'Size özel teklif') : 'SİZE ÖZEL TEKLİF');
       add(main, 'h3', product);
       add(main, 'div', money(t.indirim_tutari) + ' indirim', 'discount');
-      add(main, 'div', 'Minimum sepet · ' + money(t.minimum_sepet_tutari));
+      add(main, 'div', money(t.minimum_sepet_tutari) + ' ve üzeri alışverişinizde geçerli.');
       const start = date(t.gecerlilik_baslangici);
       const end = date(new Date(t.gecerlilik_bitisi).getTime() - 1);
-      add(main, 'div', 'Geçerlilik · ' + (start === end ? start : start + ' – ' + end));
+      add(main, 'div', end + ' tarihine kadar geçerli.' + (start !== end ? ' Başlangıç: ' + start + '.' : ''));
       const side = add(card, 'div', null, 'why');
-      if (!customerView) {
-        add(side, 'small', 'KUPON TOPLANIRSA KULLANIM OLASILIĞI');
-        add(side, 'b', score(t));
-        add(side, 'div', reason(t));
-      }
+      add(side, 'small', 'ALIŞVERİŞİNİZDE KULLANIN');
+      add(side, 'b', money(t.indirim_tutari) + ' kazanın');
+      add(side, 'div', 'Sepetiniz ' + money(t.minimum_sepet_tutari) + ' veya üzerine ulaştığında indirim uygulanır.');
       if (t.sira === 2) {
         const prior = history[0];
         for (const [key, title] of [['minimum_sepet_tutari','Minimum sepet'],['indirim_tutari','İndirim']]) {
@@ -104,11 +101,10 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
             add(side, 'div', title + ' · ' + money(prior[key]) + ' → ' + money(t[key]), 'change');
         }
       }
-      if (!side.childElementCount) side.remove();
       active = t;
     }
     const controls = add(box, 'div', null, 'decisions');
-    const noCounter = customerView ? 'Şu an size sunabileceğimiz başka bir kupon yok.' : 'Karşı teklif için minimum sepet yükselmemeli, indirim azalmamalı ve koşullardan en az biri iyileşmeli. Bu kurala uyan aday yok.';
+    const noCounter = customerView ? 'Şu an size sunabileceğimiz başka bir kupon yok.' : 'Şu anda sunabileceğimiz başka bir teklif bulunmuyor.';
     if (data.durum === 'teklif') {
       button(controls, 'Kabul Et', 'kabul');
       button(controls, 'Reddet', 'ret');
@@ -122,31 +118,52 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
       add(controls, 'b', customerView ? 'Şu an size sunabileceğimiz bir kupon yok.' : action === 'ilk' ? 'Seçilen adaylar arasında gösterilebilecek kupon kalmadı.' :
         'Karşı teklif artık uygun değil. Akış tamamlandı.');
     }
-    if (t?.sira === 1 && ['teklif','reddedildi'].includes(data.durum)) {
-      if (data.karsi_teklif_var) button(controls, 'Başka Teklif İste', 'yeni');
-      else if (!customerView) add(box, 'p', noCounter);
-      else if (data.durum === 'reddedildi' && !(candidateList && data.sonraki_teklif_var)) add(box, 'p', noCounter);
+    if (customerView) {
+      if (t?.sira === 1 && ['teklif','reddedildi'].includes(data.durum)) {
+        if (data.karsi_teklif_var) button(controls, 'Başka Teklif İste', 'yeni');
+        else if (data.durum === 'reddedildi' && !(candidateList && data.sonraki_teklif_var)) add(box, 'p', noCounter);
+      }
+      const customerHidesNext = data.durum === 'kabul_edildi' || controls.querySelector('[data-action=yeni]');
+      if (candidateList && data.sonraki_teklif_var && data.durum !== 'teklif' && !customerHidesNext)
+        button(controls, showOffer, 'ilk');
+    } else if (candidateList && t && ['teklif','reddedildi','kabul_edildi'].includes(data.durum)) {
+      if (data.sonraki_teklif_var) button(controls, 'Yeniden Teklif Al', data.durum === 'teklif' ? 'sonraki' : 'ilk');
+      else {
+        const unavailable = add(controls, 'button', 'Yeniden Teklif Al');
+        unavailable.type = 'button';
+        unavailable.disabled = true;
+        add(box, 'p', 'Seçilen kuponlar arasında gösterilebilecek başka teklif kalmadı. Yeni teklif için farklı kuponlar seçip değerlendirin.');
+      }
+    } else if (!candidateList && t?.sira === 1 && ['teklif','reddedildi'].includes(data.durum)) {
+      if (data.karsi_teklif_var) button(controls, 'Yeniden Teklif Al', 'yeni');
+      else {
+        const unavailable = add(controls, 'button', 'Yeniden Teklif Al');
+        unavailable.type = 'button';
+        unavailable.disabled = true;
+        add(box, 'p', noCounter);
+      }
     }
-    // Müşteri tek seçenek görür: karşı teklif varsa o, kabulden sonra yeni kupon yok.
-    const customerHidesNext = customerView &&
-      (data.durum === 'kabul_edildi' || controls.querySelector('[data-action=yeni]'));
-    if (candidateList && data.sonraki_teklif_var && data.durum !== 'teklif' && !customerHidesNext)
-      button(controls, showOffer, 'ilk');
-    showDecisions(history);
   }
   async function send(action) {
     box.querySelectorAll('button').forEach(b => b.disabled = true);
-    const payload = action === 'ilk'
+    const payload = (action === 'ilk' || action === 'sonraki')
       ? {islem:action, parti_id:batch.parti_id, parti:batch,
         musteri_id:first.musteri_id, urun_id:first.urun_id}
       : {islem:action, teklif_id:active.teklif_id};
     if (candidateList && run.kaydedildi) payload.secilen_adaylar = true;
     try {
+      if (action === 'sonraki') {
+        const declined = await fetch('/teklif', {method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({islem:'ret', teklif_id:active.teklif_id, secilen_adaylar:true})});
+        const result = await declined.json();
+        if (!declined.ok) throw new Error(result.mesaj);
+        payload.islem = 'ilk';
+      }
       const response = await fetch('/teklif', {method:'POST',
         headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
       const data = await response.json();
       if (!response.ok) throw new Error(data.mesaj);
-      render(data, action);
+      render(data, action === 'sonraki' ? 'ilk' : action);
       if (data.kalici && data.durum === 'kabul_edildi') document.dispatchEvent(new Event('kupon-atandi'));
       document.dispatchEvent(new CustomEvent('teklif-karari', {detail: {
         islem: action, onceki_teklif_id: payload.teklif_id || null,
@@ -156,7 +173,7 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
       box.querySelector('.bad')?.remove();
       const error = add(box, 'div', 'İşlem tamamlanamadı. Teklifi yeniden açıp deneyin.', 'bad');
       if (!customerView) technicalDetails(error, [err.message]);
-      box.querySelectorAll('button').forEach(b => b.disabled = false);
+      box.querySelectorAll('button[data-action]').forEach(b => b.disabled = false);
     }
   }
   button(box, candidateList ? showOffer : 'Kuponu göster','ilk');
@@ -181,6 +198,14 @@ function setStoredCustomer(id) {
   }
 }
 
+const GENDER_LABELS = { '0': 'Kod 0', '1': 'Kod 1', 'default': 'Varsayılan (default)' };
+
+function formatDemographic(labelMap, val, prefix = '') {
+  if (val == null || val === '') return 'Belirtilmedi';
+  if (labelMap && Object.hasOwn(labelMap, String(val))) return labelMap[String(val)];
+  return prefix ? prefix + ' ' + val : String(val);
+}
+
 function renderCustomerProfileTable(container, profile) {
   container.replaceChildren();
   if (!profile) {
@@ -190,6 +215,7 @@ function renderCustomerProfileTable(container, profile) {
   const stats = profile.istatistik || {};
   const space = profile.uzay;
   const fmtNum = v => Number(v || 0).toLocaleString('tr-TR');
+  const fmtMoney = v => Number(v || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const rows = [
     ['Müşteri Kodu', profile.musteri_id, 'Ad Soyad', profile.ad_soyad || '—'],
     [
@@ -201,10 +227,16 @@ function renderCustomerProfileTable(container, profile) {
     ['E-posta', profile.eposta || 'Belirtilmedi', 'Telefon', profile.telefon || 'Belirtilmedi'],
     ['Şehir', profile.sehir || 'Belirtilmedi', 'Tercih Kategorisi', profile.tercih_kategori || 'Belirtilmedi'],
     [
-      'Ortalama Sepet',
-      Number(profile.ortalama_sepet || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' TL',
-      'Alışveriş Sıklığı',
-      fmtNum(profile.alisveris_sikligi) + ' sipariş',
+      'Cinsiyet / Yaş Seviyesi',
+      formatDemographic(GENDER_LABELS, profile.cinsiyet) + ' · ' + formatDemographic(null, profile.yas_seviyesi, 'Seviye'),
+      'Alışveriş Seviyesi',
+      formatDemographic({ '-1': 'Belirsiz (-1)' }, profile.alisveris_seviyesi, 'Seviye'),
+    ],
+    [
+      'Ortalama / Toplam Sipariş',
+      fmtMoney(profile.ortalama_sepet) + ' · Toplam ' + fmtMoney(profile.toplam_siparis),
+      'Sipariş / İndirimli Sipariş',
+      fmtNum(profile.alisveris_sikligi) + ' sipariş · ' + fmtNum(profile.indirimli_siparis_sayisi) + ' indirimli (Min ' + fmtMoney(profile.en_dusuk_siparis) + ' / Maks ' + fmtMoney(profile.en_yuksek_siparis) + ')',
     ],
     [
       '3B Uzay Segmenti',
@@ -213,10 +245,10 @@ function renderCustomerProfileTable(container, profile) {
       space ? '%' + Math.round(space.uniqueness_score * 100) + ' · ' + fmtNum(space.bag_sayisi) + ' bağ' : '—',
     ],
     [
-      'DMBGN Model Tahmini',
-      fmtNum(stats.model_tahmin_sayisi) + ' tahmin',
-      'Kayıtlı Elle Aday / Kabul',
-      fmtNum(stats.elle_aday_sayisi) + ' aday (' + fmtNum(stats.elle_parti_sayisi) + ' parti) · ' + fmtNum(stats.kabul_edilen_teklif) + ' kabul · ' + fmtNum(stats.toplam_puan) + ' puan',
+      'DMBGN Kaynak Oturumu',
+      fmtNum(stats.uygun_kaynak_oturum_sayisi) + ' uygun / ' + fmtNum(stats.kaynak_oturum_sayisi) + ' toplam · ' + fmtNum(stats.model_tahmin_sayisi) + ' kayıtlı skor',
+      'Vitrin Davranışı / Kabul',
+      fmtNum(stats.vitrin_davranis_sayisi) + ' sepet-sipariş · ' + fmtNum(stats.kabul_edilen_teklif) + ' kabul · ' + fmtNum(stats.toplam_puan) + ' puan',
     ],
   ];
 
@@ -273,8 +305,9 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
     input.name = name;
     if (attrs.tag === 'select') {
       for (const opt of attrs.options) {
-        const option = new Option(opt, opt);
-        if (opt === value) option.selected = true;
+        const [optVal, optLabel] = Array.isArray(opt) ? opt : [opt, opt];
+        const option = new Option(optLabel, optVal);
+        if (String(optVal) === String(value ?? '')) option.selected = true;
         input.add(option);
       }
     } else {
@@ -319,6 +352,30 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
   addInput('tercih_kategori', customerView ? 'İlgilendiğim kategori' : 'Tercih kategorisi', isNew ? '' : (profile?.tercih_kategori || ''), {
     placeholder: 'Kahve, Elektronik…',
   });
+  addInput('cinsiyet', 'Cinsiyet kodu', isNew ? '' : (profile?.cinsiyet ?? ''), {
+    tag: 'select',
+    options: [
+      ['', 'Belirtilmedi'],
+      ['0', 'Kod 0'],
+      ['1', 'Kod 1'],
+      ['default', 'Varsayılan (default)'],
+    ],
+  });
+  addInput('yas_seviyesi', 'Yaş seviyesi (0–8)', isNew ? '' : (profile?.yas_seviyesi ?? ''), {
+    tag: 'select',
+    options: [
+      ['', 'Belirtilmedi'],
+      ...Array.from({ length: 9 }, (_, i) => [String(i), 'Seviye ' + i]),
+    ],
+  });
+  addInput('alisveris_seviyesi', 'Alışveriş seviyesi', isNew ? '' : (profile?.alisveris_seviyesi ?? ''), {
+    tag: 'select',
+    options: [
+      ['', 'Belirtilmedi'],
+      ['-1', 'Belirsiz (-1)'],
+      ...Array.from({ length: 10 }, (_, i) => [String(i + 1), 'Seviye ' + (i + 1)]),
+    ],
+  });
   if (!customerView) {
     addInput('uyelik_seviyesi', 'Üyelik seviyesi', isNew ? 'Yeni' : (profile?.uyelik_seviyesi || 'Standart'), {
       tag: 'select',
@@ -355,6 +412,8 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
     status.className = 'profile-editor-status';
     status.textContent = 'PostgreSQL’e kaydediliyor…';
     const fd = new FormData(form);
+    const yasRaw = String(fd.get('yas_seviyesi') || '').trim();
+    const alisverisRaw = String(fd.get('alisveris_seviyesi') || '').trim();
     const body = {
       sozlesme_surumu: 1,
       musteri_id: String(fd.get('musteri_id') || '').trim(),
@@ -363,6 +422,9 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
       telefon: String(fd.get('telefon') || '').trim() || null,
       sehir: String(fd.get('sehir') || '').trim() || null,
       tercih_kategori: String(fd.get('tercih_kategori') || '').trim() || null,
+      cinsiyet: String(fd.get('cinsiyet') || '').trim() || null,
+      yas_seviyesi: yasRaw === '' ? null : Number(yasRaw),
+      alisveris_seviyesi: alisverisRaw === '' ? null : Number(alisverisRaw),
     };
     if (!customerView) {
       body.uyelik_seviyesi = String(fd.get('uyelik_seviyesi') || 'Standart');

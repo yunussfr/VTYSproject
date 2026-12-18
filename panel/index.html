@@ -110,6 +110,7 @@
 <small id="customer-profile-badge"></small>
 </div>
 <div id="customer-profile-box" aria-live="polite">Müşteri seçin.</div>
+<div id="customer-live-readiness" class="note compact-note" aria-live="polite"></div>
 <div id="customer-profile-editor" hidden></div>
 </div>
 <div class="customer-offers" id="kabul-gecmisi">
@@ -125,22 +126,21 @@
 </div>
 </section>
 <form id="form">
-<h2>Elle giriş</h2>
-<section id="manual-picker" aria-label="Elle giriş müşterisi">
-<label>Elle giriş için müşteri ara<input type="search" name="ara" placeholder="Müşteri kodu"></label>
-<p data-status role="status"></p>
-<ul data-list class="customer-list"></ul>
-<div class="pagination"><button data-more type="button" hidden>Daha fazla göster</button><button data-less type="button" hidden>Daha az göster</button></div>
+<h2>Teklif hedefi ve kupon seçimi</h2>
+<section class="settings">
+<label>Teklif türü<select id="target-mode"><option value="person">Kişiye göre</option><option value="cluster">Kümeye göre</option></select></label>
+<label id="cluster-label" hidden>Küme<select id="target-cluster"><option value="0">Premium · Sadık Müşteri Kümesi</option><option value="1">Yeni Müşteri Kümesi</option><option value="2">Standart Müşteri Kümesi</option></select></label>
 </section>
 <section class="settings">
-<label>Seçili müşteri<input id="customer" readonly></label>
-<button type="button" id="generate">+ Örnek müşteri oluştur</button>
+<label id="person-label">Seçili müşteri<input id="customer" readonly placeholder="Yukarıdan müşteri seçin"></label>
 <label>Ürün ara<input id="product-search" type="search" placeholder="Ürün adı, numara, kategori"></label>
 <label>Ürün<select id="product" required></select></label>
+<label class="inline-check"><input id="product-only-eligible" type="checkbox"> Yalnız seçili müşteriye uygun ürünler</label>
 <label>Teklif günü<input id="day" type="date" required></label>
 </section>
 <section id="coupon-picker">
-<h2>Kupon kataloğu</h2>
+<h2>Uygun kupon kataloğu</h2>
+<p class="note compact-note" id="coupon-picker-note">Kişiye göre teklifte yalnız seçili müşterinin DMBGN kaynak oturumu ve teklif öncesi davranış verisi bulunan kuponları listelenir.</p>
 <label>Kupon veya kampanya ara<input type="search" name="ara" placeholder="Kupon ya da kampanya kodu"></label>
 <p data-status role="status"></p>
 <ul data-list class="catalog-list"></ul>
@@ -148,18 +148,7 @@
 </section>
 <h2>Kupon adayları <small id="count"></small></h2>
 <div id="rows"></div>
-<p class="note">Teklif, bu listeye eklediğiniz kuponlardan seçilir. Müşterinin kupon için kayıtlı model tahmini varsa o kullanılır. Örnek tahmin isteğe bağlıdır.</p>
-<button class="primary" disabled id="submit">Kuponları kontrol et ve kaydet</button>
-<section id="result" role="status" hidden></section>
-<section id="saved-manual-section" class="saved-manual-box">
-<div class="subhead-row">
-<h3>PostgreSQL’de kayıtlı elle kupon adayları</h3>
-<small id="saved-manual-count"></small>
-</div>
-<p class="note compact-note">“Kuponları kontrol et ve kaydet” dediğinizde adaylar PostgreSQL veritabanına kalıcı olarak yazılır ve sayfayı yenileseniz de burada kalır. Kaydedilmemiş taslaklar sayfa yenilenince temizlenir.</p>
-<div id="saved-manual-list" aria-live="polite">Müşteri seçin.</div>
-<div id="saved-manual-offer"></div>
-</section>
+<p class="note">Teklif yalnız gerekli DMBGN verisi bulunan seçili kuponlar arasından sabit model ağırlıklarıyla yeniden puanlanarak oluşturulur.</p>
 </form>
 <section id="model-predictions" aria-labelledby="model-predictions-title">
 <div class="subhead-row">
@@ -169,10 +158,14 @@
 </div>
 <small id="model-customer-badge"></small>
 </div>
-<p class="note compact-note">Seçili müşteri için DMBGN modelinin PostgreSQL’de kayıtlı kupon kullanım olasılığı tahminleri ve önerdiği en güçlü teklif sırası.</p>
+<p class="note compact-note" id="dmbgn-service-status">Sabit ağırlıklı DMBGN servisi kontrol ediliyor…</p>
+<p class="note compact-note">Kişiye göre teklif alındığında, seçili müşterinin kaynakta mevcut ve teklif öncesi davranış verisi bulunan kupon oturumları sabit DMBGN ağırlıklarıyla yeniden puanlanır ve PostgreSQL’e kaydedilir.</p>
+<button class="primary" type="submit" form="form" disabled id="submit">Modelle Puanla ve Teklif Al</button>
+<section id="result" role="status" hidden></section>
 <div id="model-summary" class="model-summary" hidden></div>
 <div id="model-table-wrap" aria-live="polite">Model tahminleri yükleniyor…</div>
 <div id="model-offer-box"></div>
+<div id="model-guidance" aria-live="polite"></div>
 <div id="model-samples" class="model-samples" hidden></div>
 </section>
 </main>
@@ -186,7 +179,6 @@
 <label>Minimum sepet<input type="number" name="minimum_sepet_tutari" readonly></label>
 <label>Başlangıç<input type="date" name="start" required></label>
 <label>Bitiş<input type="date" name="end" required></label>
-<label>Tahmini kullanım olasılığı (%) · örnek değer<input name="score" type="number" min="0" max="100" step="any" placeholder="İsteğe bağlı"></label>
 </div>
 <div class="errors"></div>
 </section>

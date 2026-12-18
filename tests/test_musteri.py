@@ -51,8 +51,14 @@ class ProfileScopeTests(unittest.TestCase):
         saved = save_customer_profile(dsn, {
             "sozlesme_surumu": 1, "musteri_id": customer, "ad_soyad": "Müşteri Adı",
             "sehir": "İzmir", "uyelik_seviyesi": "Yeni", "notlar": "değişmemeli",
+            "cinsiyet": "1", "yas_seviyesi": 4, "alisveris_seviyesi": 7,
             "alisveris_sikligi": 99,
         }, kapsam="musteri")
         self.assertEqual((saved["ad_soyad"], saved["sehir"]), ("Müşteri Adı", "İzmir"))
+        self.assertEqual((saved["cinsiyet"], saved["yas_seviyesi"], saved["alisveris_seviyesi"]), ("1", 4, 7))
         self.assertEqual((saved["uyelik_seviyesi"], saved["notlar"]), ("VIP", "mağaza notu"))
         self.assertEqual((saved["ortalama_sepet"], saved["alisveris_sikligi"]), (0.0, 0))
+        with self.assertRaises(ProfileValidationError):
+            validate_profile_payload({"musteri_id": customer, "ad_soyad": "Test", "cinsiyet": "gecersiz"})
+        with self.assertRaises(ProfileValidationError):
+            validate_profile_payload({"musteri_id": customer, "ad_soyad": "Test", "yas_seviyesi": 99})

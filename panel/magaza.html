@@ -26,9 +26,15 @@
 <section class="store-catalog" aria-labelledby="catalog-title">
   <div class="store-catalog-head">
     <h2 id="catalog-title">Ürünler</h2>
-    <label class="store-search">Ürün ara
-      <input type="search" id="store-product-search" placeholder="Ürün adı, kategori veya marka numarası">
-    </label>
+    <div class="store-catalog-controls">
+      <label class="store-eligible-toggle">
+        <input type="checkbox" id="store-only-eligible">
+        <span>Yalnız bana uygun kuponlu ürünler</span>
+      </label>
+      <label class="store-search">Ürün ara
+        <input type="search" id="store-product-search" placeholder="Ürün adı, kategori veya marka numarası">
+      </label>
+    </div>
   </div>
   <p id="store-catalog-status" role="status"></p>
   <ul id="store-product-grid" class="store-grid"></ul>
@@ -44,6 +50,16 @@
     <h1 id="product-title">Kahve Seti</h1>
     <p class="store-price" id="store-price">349 TL</p>
     <p class="store-product-meta" id="store-product-meta"></p>
+    <div class="store-shopping-actions">
+      <button type="button" id="store-add-cart">Sepete ekle</button>
+      <form id="store-order-form" class="store-order-form">
+        <label class="store-order-amount">Tutar
+          <input type="number" id="store-order-amount" min="1" max="9999999" step="0.01" value="349" required>
+        </label>
+        <button type="submit" class="primary" id="store-place-order">Sipariş ver</button>
+      </form>
+    </div>
+    <p id="store-action-status" class="store-action-status" role="status"></p>
   </div>
 </article>
 
