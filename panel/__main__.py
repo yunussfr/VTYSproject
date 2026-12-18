@@ -22,6 +22,7 @@ from autokdd.musteri import (
 from autokdd.uretici import generate
 from autokdd.teklif import OfferError, accepted_offers, archive_options, customer_page, handle
 from autokdd.uzay import customer_space
+from autokdd.kume_teklif import cluster_offer
 
 DSN = os.environ.get("VTYS_DEMO_DSN")
 
@@ -112,7 +113,7 @@ class Handler(BaseHTTPRequestHandler):
 
     @trace()
     def do_POST(self):
-        if self.path not in ("/autokdd/dogrula", "/autokdd/uret", "/teklif", "/musteri-profil", "/magaza-teklif-uret"):
+        if self.path not in ("/autokdd/dogrula", "/autokdd/uret", "/teklif", "/musteri-profil", "/magaza-teklif-uret", "/kume-teklif"):
             return self.send_error(404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -121,6 +122,8 @@ class Handler(BaseHTTPRequestHandler):
             batch = json.loads(self.rfile.read(size), parse_constant=reject_constant)
             if not isinstance(batch, dict):
                 raise ValueError
+            if self.path == "/kume-teklif":
+                return self.reply(cluster_offer(DSN, batch))
             if self.path == "/teklif":
                 return self.reply(handle(batch, DSN))
             if self.path == "/musteri-profil":

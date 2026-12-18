@@ -118,16 +118,13 @@
 </div>
 </section>
 <form id="form">
-<h2>Elle giriş</h2>
-<section id="manual-picker" aria-label="Elle giriş müşterisi">
-<label>Elle giriş için müşteri ara<input type="search" name="ara" placeholder="Müşteri kodu"></label>
-<p data-status role="status"></p>
-<ul data-list class="customer-list"></ul>
-<div class="pagination"><button data-more type="button" hidden>Daha fazla göster</button><button data-less type="button" hidden>Daha az göster</button></div>
+<h2>Teklif hedefi ve kupon seçimi</h2>
+<section class="settings">
+<label>Teklif türü<select id="target-mode"><option value="person">Kişiye göre</option><option value="cluster">Kümeye göre</option></select></label>
+<label id="cluster-label" hidden>Küme<select id="target-cluster"><option value="0">Premium · Sadık Müşteri Kümesi</option><option value="1">Yeni Müşteri Kümesi</option><option value="2">Standart Müşteri Kümesi</option></select></label>
 </section>
 <section class="settings">
-<label>Seçili müşteri<input id="customer" readonly></label>
-<button type="button" id="generate">+ Örnek müşteri oluştur</button>
+<label id="person-label">Seçili müşteri<input id="customer" readonly placeholder="Yukarıdan müşteri seçin"></label>
 <label>Ürün<select id="product" required></select></label>
 <label>Teklif günü<input id="day" type="date" required></label>
 </section>
@@ -140,8 +137,8 @@
 </section>
 <h2>Kupon adayları <small id="count"></small></h2>
 <div id="rows"></div>
-<p class="note">Teklif, bu listeye eklediğiniz kuponlardan seçilir. Müşterinin kupon için kayıtlı model tahmini varsa o kullanılır. Örnek tahmin isteğe bağlıdır.</p>
-<button class="primary" disabled id="submit">Kuponları kontrol et ve kaydet</button>
+<p class="note">Yalnız bu listedeki kuponlar değerlendirilir. Kayıtlı model tahmini veya elle girilmiş örnek tahmini bulunmayan kuponlar için teklif oluşturulmaz.</p>
+<button class="primary" disabled id="submit">Seçilen kuponları değerlendir</button>
 <section id="result" role="status" hidden></section>
 <section id="saved-manual-section" class="saved-manual-box">
 <div class="subhead-row">
@@ -161,7 +158,7 @@
 </div>
 <small id="model-customer-badge"></small>
 </div>
-<p class="note compact-note">Seçili müşteri için DMBGN modelinin PostgreSQL’de kayıtlı kupon kullanım olasılığı tahminleri ve önerdiği en güçlü teklif sırası.</p>
+<p class="note compact-note">DMBGN, kuponun toplanması durumundaki kullanım olasılığını tahmin eder. Kayıtlı model doğruluk ölçümü bulunmadığından doğruluk oranı gösterilmiyor. Seçtiğiniz kuponları yukarıdan değerlendirin.</p>
 <div id="model-summary" class="model-summary" hidden></div>
 <div id="model-table-wrap" aria-live="polite">Model tahminleri yükleniyor…</div>
 <div id="model-offer-box"></div>
