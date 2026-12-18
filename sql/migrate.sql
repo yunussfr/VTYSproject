@@ -16,6 +16,8 @@ SELECT NOT EXISTS (SELECT FROM demo.urunler WHERE urun_id='b02-urun') AS b02_mis
 \ir 005_dmbgn_katalog.sql
 \ir 006_musteri_uzayi.sql
 \ir 007_musteri_profilleri.sql
-\ir 008_kume_teklifleri.sql
-\ir 009_dmbgn_kaynak_verileri.sql
+\ir 008_vitrin_olaylari.sql
+\ir 009_dmbgn_urunler.sql
+\ir 010_kume_teklifleri.sql
+\ir 011_dmbgn_kaynak_verileri.sql
 SELECT pg_advisory_unlock(8042026);

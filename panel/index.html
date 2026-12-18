@@ -116,6 +116,13 @@
 <h3>Önceden kabul edilen teklifler</h3>
 <div id="accepted-offers" aria-live="polite">Geçmişi görmek için müşteri seçin.</div>
 </div>
+<div class="customer-offers" id="vitrin-hareketleri">
+<div class="subhead-row">
+<h3>Vitrin hareketleri</h3>
+<small>Mağaza vitrininde son 50 hareket</small>
+</div>
+<div id="storefront-events" aria-live="polite">Hareketleri görmek için müşteri seçin.</div>
+</div>
 </section>
 <form id="form">
 <h2>Teklif hedefi ve kupon seçimi</h2>
@@ -125,6 +132,7 @@
 </section>
 <section class="settings">
 <label id="person-label">Seçili müşteri<input id="customer" readonly placeholder="Yukarıdan müşteri seçin"></label>
+<label>Ürün ara<input id="product-search" type="search" placeholder="Ürün adı, numara, kategori"></label>
 <label>Ürün<select id="product" required></select></label>
 <label>Teklif günü<input id="day" type="date" required></label>
 </section>

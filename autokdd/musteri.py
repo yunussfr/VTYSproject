@@ -322,10 +322,21 @@ def customer_profile(dsn, customer_id):
     }
 
 
-def save_customer_profile(dsn, raw_payload):
+# Müşteri vitrinden yalnız kendi iletişim bilgilerini, mağaza panelden bunlara ek olarak
+# üyelik seviyesi ve notları yazar. Ortalama sepet ve alışveriş sıklığı elle girilmez.
+CUSTOMER_FIELDS = ("ad_soyad", "eposta", "telefon", "sehir", "tercih_kategori")
+STORE_FIELDS = CUSTOMER_FIELDS + ("uyelik_seviyesi", "notlar")
+PROFILE_SCOPES = {"musteri": CUSTOMER_FIELDS, "magaza": STORE_FIELDS}
+
+
+def save_customer_profile(dsn, raw_payload, kapsam="magaza"):
     payload = validate_profile_payload(raw_payload)
     if not dsn:
         raise ProfileValidationError("PostgreSQL bağlantısı olmadan müşteri hesabı kaydedilemez.")
+    fields = PROFILE_SCOPES[kapsam]
+    columns = ", ".join(fields)
+    values = ", ".join(f"%({name})s" for name in fields)
+    updates = ", ".join(f"{name} = EXCLUDED.{name}" for name in fields)
 
     with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn, conn.transaction():
         inserted = query(
@@ -335,36 +346,23 @@ def save_customer_profile(dsn, raw_payload):
             (payload["musteri_id"],),
         )
         is_new = inserted.rowcount == 1
-        query(
+        stored = query(
             conn,
-            "musteri_profil_kaydet",
-            """
-            INSERT INTO demo.musteri_profilleri
-                (musteri_id, ad_soyad, eposta, telefon, sehir, uyelik_seviyesi,
-                 tercih_kategori, ortalama_sepet, alisveris_sikligi, notlar, guncelleme_zamani)
-            VALUES (%(musteri_id)s, %(ad_soyad)s, %(eposta)s, %(telefon)s, %(sehir)s,
-                    %(uyelik_seviyesi)s, %(tercih_kategori)s, %(ortalama_sepet)s,
-                    %(alisveris_sikligi)s, %(notlar)s, now())
-            ON CONFLICT (musteri_id) DO UPDATE SET
-                ad_soyad = EXCLUDED.ad_soyad,
-                eposta = EXCLUDED.eposta,
-                telefon = EXCLUDED.telefon,
-                sehir = EXCLUDED.sehir,
-                uyelik_seviyesi = EXCLUDED.uyelik_seviyesi,
-                tercih_kategori = EXCLUDED.tercih_kategori,
-                ortalama_sepet = EXCLUDED.ortalama_sepet,
-                alisveris_sikligi = EXCLUDED.alisveris_sikligi,
-                notlar = EXCLUDED.notlar,
-                guncelleme_zamani = now()
+            f"musteri_profil_kaydet_{kapsam}",
+            f"""
+            INSERT INTO demo.musteri_profilleri (musteri_id, {columns}, guncelleme_zamani)
+            VALUES (%(musteri_id)s, {values}, now())
+            ON CONFLICT (musteri_id) DO UPDATE SET {updates}, guncelleme_zamani = now()
+            RETURNING uyelik_seviyesi, ortalama_sepet, alisveris_sikligi
             """,
             payload,
-        )
+        ).fetchone()
         _ensure_space_coordinates(
             conn,
             payload["musteri_id"],
-            payload["uyelik_seviyesi"],
-            payload["ortalama_sepet"],
-            payload["alisveris_sikligi"],
+            stored["uyelik_seviyesi"],
+            float(stored["ortalama_sepet"]),
+            int(stored["alisveris_sikligi"]),
         )
 
     profile = customer_profile(dsn, payload["musteri_id"])
@@ -561,6 +559,35 @@ def storefront_offer_source(dsn, customer_id, product_id=""):
     return None
 
 
+STOREFRONT_COUPONS = 3
+
+
+def _product_coupons(dsn, product_id):
+    """DMBGN ürününde, ürünün kupon oturumlarında en çok görüldüğü kombinasyonların atanabilir kuponları."""
+    if not dsn:
+        raise ProfileValidationError("Bu ürün için kupon hazırlamak PostgreSQL bağlantısı gerektirir.")
+    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+        rows = query(conn, "vitrin_urun_kuponlari", """
+            SELECT DISTINCT ON (uc.oturum_davranisi, k.kombinasyon_id)
+                   u.ad AS urun_adi, uc.urun_id, k.kampanya_id, k.kombinasyon_id, q.kupon_id,
+                   k.indirim_tutari::text AS indirim_tutari,
+                   k.minimum_sepet_tutari::text AS minimum_sepet_tutari, c.para_birimi
+            FROM demo.urun_kombinasyonlari uc
+            JOIN demo.urunler u USING (urun_id)
+            JOIN demo.kombinasyonlar k USING (kombinasyon_id)
+            JOIN demo.kampanyalar c USING (kampanya_id)
+            JOIN demo.kuponlar q USING (kombinasyon_id)
+            WHERE uc.urun_id = %s AND q.atanabilir AND c.aktif
+            ORDER BY uc.oturum_davranisi DESC NULLS LAST, k.kombinasyon_id, q.kupon_id
+            LIMIT %s
+        """, (product_id, STOREFRONT_COUPONS)).fetchall()
+    if not rows:
+        raise ProfileValidationError("Bu ürün için şu an kupon yok.")
+    name = rows[0]["urun_adi"]
+    return [{key: row[key] for key in ("urun_id", "kampanya_id", "kombinasyon_id", "kupon_id", "indirim_tutari",
+                                       "minimum_sepet_tutari", "para_birimi")} for row in rows], name
+
+
 def generate_storefront_offer(dsn, customer_id, product_id="b02-urun"):
     """Aktif müşteri hesabı adına PostgreSQL'de kalıcı bir mağaza teklif partisi üretir."""
     customer_id = (customer_id or "").strip()
@@ -568,10 +595,15 @@ def generate_storefront_offer(dsn, customer_id, product_id="b02-urun"):
     if not customer_id or not re.fullmatch(r"[a-zA-Z0-9_-]{2,64}", customer_id):
         raise ProfileValidationError("Geçerli bir müşteri kimliği gereklidir.")
 
-    coupons = ["kupon-b02-a", "kupon-b02-b", "kupon-b02-c"] if product_id == "b02-urun" else [
-        "demo-kupon-344",
-        "demo-kupon-319",
-    ]
+    if product_id in ("b02-urun", "demo-urun-001"):
+        coupons = ["kupon-b02-a", "kupon-b02-b", "kupon-b02-c"] if product_id == "b02-urun" else [
+            "demo-kupon-344",
+            "demo-kupon-319",
+        ]
+        bases = [CATALOG[coupon_id] for coupon_id in coupons]
+        product_name = "Örnek kahve seti" if product_id == "b02-urun" else "Demo ürünü"
+    else:
+        bases, product_name = _product_coupons(dsn, product_id)
     now = datetime.now(ISTANBUL)
     day = now.date()
     start_iso = f"{day.isoformat()}T00:00:00+03:00"
@@ -581,8 +613,7 @@ def generate_storefront_offer(dsn, customer_id, product_id="b02-urun"):
 
     rng = random.Random(f"magaza-{customer_id}-{product_id}-{batch_id}")
     rows = []
-    for idx, coupon_id in enumerate(coupons, 1):
-        base = CATALOG[coupon_id]
+    for idx, base in enumerate(bases, 1):
         score = round(0.55 + rng.random() * 0.37, 2)
         rows.append(
             dict(
@@ -615,7 +646,6 @@ def generate_storefront_offer(dsn, customer_id, product_id="b02-urun"):
     if result["durum"] != "dogrulandi":
         raise ProfileValidationError("Mağaza teklifi hazırlanamadı.")
 
-    product_name = "Örnek kahve seti" if product_id == "b02-urun" else "Demo ürünü"
     return {
         "kaynak_turu": "magaza_demo",
         "kaynak_etiketi": "Hesaba özel hazırlanan vitrin teklifi",

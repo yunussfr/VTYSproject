@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 import psycopg
 
 from autokdd.demo import BatchConflict, process
-from autokdd.katalog import coupon_page, form_catalog, products
+from autokdd.katalog import coupon_page, form_catalog, product_detail, products
 from autokdd.musteri import (
     ProfileValidationError,
     customer_predictions,
@@ -20,6 +20,7 @@ from autokdd.musteri import (
     storefront_offer_source,
 )
 from autokdd.uretici import generate
+from autokdd.vitrin import StorefrontEventError, customer_events, record_event
 from autokdd.teklif import OfferError, accepted_offers, archive_options, customer_page, handle
 from autokdd.uzay import customer_space
 from autokdd.kume_teklif import cluster_offer
@@ -50,10 +51,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/durum":
             return self.reply({"kayit": bool(DSN)})
-        if self.path == "/katalog":
+        if urlsplit(self.path).path == "/katalog":
             try:
+                wanted = parse_qs(urlsplit(self.path).query).get("urunler", [""])[0]
                 with trace():
-                    return self.reply(form_catalog(DSN))
+                    return self.reply(form_catalog(DSN, [item for item in wanted.split(",") if item][:50]))
             except psycopg.Error:
                 return self.reply({"mesaj": "PostgreSQL kupon kataloğu okunamadı."}, status=503)
         url = urlsplit(self.path)
@@ -65,7 +67,9 @@ class Handler(BaseHTTPRequestHandler):
             "/musteri-tahminleri",
             "/magaza-teklifleri",
             "/musteri-atamalari",
+            "/vitrin-hareketleri",
             "/urunler",
+            "/urun",
             "/kuponlar",
         ):
             try:
@@ -90,8 +94,13 @@ class Handler(BaseHTTPRequestHandler):
                         return self.reply(storefront_offer_source(DSN, customer, params.get("urun", [""])[0]))
                     if url.path == "/musteri-atamalari":
                         return self.reply(accepted_offers(DSN, customer))
+                    if url.path == "/vitrin-hareketleri":
+                        return self.reply(customer_events(DSN, customer))
                     if url.path == "/urunler":
-                        return self.reply(products(DSN))
+                        return self.reply(products(DSN, search, after, params.get("limit", ["24"])[0]))
+                    if url.path == "/urun":
+                        found = product_detail(DSN, params.get("urun", [""])[0])
+                        return self.reply(found or {"mesaj": "Ürün bulunamadı."}, status=200 if found else 404)
                     if url.path == "/kuponlar":
                         return self.reply(coupon_page(DSN, params.get("urun", [""])[0], after, search))
                     return self.reply(archive_options(DSN, customer))
@@ -113,7 +122,7 @@ class Handler(BaseHTTPRequestHandler):
 
     @trace()
     def do_POST(self):
-        if self.path not in ("/autokdd/dogrula", "/autokdd/uret", "/teklif", "/musteri-profil", "/magaza-teklif-uret", "/kume-teklif"):
+        if self.path not in ("/autokdd/dogrula", "/autokdd/uret", "/teklif", "/musteri-profil", "/hesabim", "/vitrin-olay", "/magaza-teklif-uret", "/kume-teklif"):
             return self.send_error(404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -131,6 +140,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(handle(batch, DSN))
             if self.path == "/musteri-profil":
                 return self.reply(save_customer_profile(DSN, batch))
+            if self.path == "/vitrin-olay":
+                return self.reply(record_event(DSN, batch))
+            if self.path == "/hesabim":
+                return self.reply(save_customer_profile(DSN, batch, kapsam="musteri"))
             if self.path == "/magaza-teklif-uret":
                 return self.reply(
                     generate_storefront_offer(DSN, batch.get("musteri_id", ""), batch.get("urun_id", "b02-urun"))
@@ -142,7 +155,7 @@ class Handler(BaseHTTPRequestHandler):
             if batch.get("kaynak") != "elle" or "uretici" in batch:
                 return self.reply({"mesaj": "Bu adres yalnız elle giriş içindir."}, status=400)
             self.reply(process([batch], DSN)[0])
-        except ProfileValidationError as exc:
+        except (ProfileValidationError, StorefrontEventError) as exc:
             self.reply({"mesaj": str(exc)}, status=400)
         except OfferError as exc:
             self.reply({"mesaj": str(exc)}, status=409)
