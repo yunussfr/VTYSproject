@@ -205,6 +205,8 @@ input[readonly]{background:#f4f6f1;color:#52645e}
 .sample-chip{height:32px;padding:0 11px;font-size:12.5px;border-radius:999px;background:#f4f8f5;border:1px solid #cddbd3;color:#194236}
 .sample-chip:hover{background:#e4f1ea}
 .sample-chip[aria-pressed=true]{background:#12604e;border-color:#12604e;color:#fff}
+.inline-check{display:flex;align-items:center;gap:8px;flex-direction:row;align-self:end;padding-bottom:8px;cursor:pointer}
+.inline-check input{width:auto;margin:0}
 
 @media(max-width:720px){
   .profile-table tr{display:grid;grid-template-columns:1fr 1fr}

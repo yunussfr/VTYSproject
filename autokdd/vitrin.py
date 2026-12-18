@@ -1,41 +1,130 @@
-"""Mağaza vitrinindeki müşteri hareketlerini kaydeder ve panel için listeler."""
+"""Mağaza vitrinindeki müşteri hareketlerini (ürün, sepet, sipariş, kupon) kaydeder ve panel için listeler."""
+from decimal import Decimal, InvalidOperation
 import psycopg
 from psycopg.rows import dict_row
 
 from autokdd.queries import query
 
-EVENT_TYPES = {
-    "urun_goruntuleme", "kupon_gosterildi", "kupon_reddedildi",
-    "baska_teklif_istendi", "kupon_kabul_edildi",
+COUPON_EVENT_TYPES = {
+    "kupon_gosterildi", "kupon_reddedildi", "baska_teklif_istendi", "kupon_kabul_edildi",
 }
+PRODUCT_EVENT_TYPES = {"urun_goruntuleme", "sepete_ekle", "siparis_ver"}
+EVENT_TYPES = COUPON_EVENT_TYPES | PRODUCT_EVENT_TYPES
 
 
 class StorefrontEventError(ValueError):
     pass
 
 
+def _parse_amount(raw_amount):
+    if raw_amount is None or raw_amount == "":
+        return None
+    try:
+        amount = Decimal(str(raw_amount)).quantize(Decimal("0.01"))
+    except (InvalidOperation, ValueError) as exc:
+        raise StorefrontEventError("Sipariş tutarı geçerli bir sayı olmalıdır.") from exc
+    if not amount.is_finite() or amount <= 0 or amount > Decimal("9999999.99"):
+        raise StorefrontEventError("Sipariş tutarı sıfırdan büyük olmalıdır.")
+    return amount
+
+
+def _default_name(customer):
+    if customer == "b02-musteri":
+        return "Örnek Müşteri 1"
+    if customer == "demo-musteri-001":
+        return "Örnek Müşteri 2"
+    if customer.startswith("dmbgn-"):
+        return "Müşteri " + customer[6:]
+    return "Müşteri " + customer
+
+
 def record_event(dsn, raw):
     if not dsn:
         raise StorefrontEventError("Vitrin hareketi için PostgreSQL bağlantısı gerekli.")
+    if not isinstance(raw, dict):
+        raise StorefrontEventError("Vitrin hareketi geçersiz.")
     customer = str(raw.get("musteri_id") or "").strip()
     kind = raw.get("olay_turu")
     offer = raw.get("teklif_id")
     if not customer or kind not in EVENT_TYPES:
         raise StorefrontEventError("Vitrin hareketi geçersiz.")
-    if (kind == "urun_goruntuleme") != (offer is None):
-        raise StorefrontEventError("Kupon hareketleri teklif kimliğiyle, ürün görüntüleme kimliksiz gönderilir.")
+
+    amount = _parse_amount(raw.get("siparis_tutari"))
+    discounted = bool(raw.get("indirimli", False))
+
+    if kind in ("urun_goruntuleme", "sepete_ekle"):
+        if offer is not None or amount is not None or discounted:
+            raise StorefrontEventError("Ürün görüntüleme ve sepet hareketleri teklif veya tutar olmadan gönderilir.")
+    elif kind == "siparis_ver":
+        if amount is None:
+            raise StorefrontEventError("Sipariş hareketi için geçerli bir sipariş tutarı gereklidir.")
+    else:
+        if offer is None or amount is not None or discounted:
+            raise StorefrontEventError("Kupon hareketleri teklif kimliğiyle, ürün hareketleri kimliksiz gönderilir.")
+
     with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn, conn.transaction():
-        if offer is None:
+        if kind in ("urun_goruntuleme", "sepete_ekle"):
             product = str(raw.get("urun_id") or "").strip()
-            # Vitrine giriş yapan müşteri kaydı yoksa hesap olarak açılır.
             query(conn, "vitrin_musteri_ekle",
                   "INSERT INTO demo.kullanicilar (musteri_id) VALUES (%s) ON CONFLICT DO NOTHING",
                   (customer,))
-            row = query(conn, "vitrin_urun_goruntuleme", """
+            row = query(conn, "vitrin_urun_olayi", """
                 INSERT INTO demo.vitrin_olaylari (musteri_id, urun_id, olay_turu)
-                SELECT %s, urun_id, 'urun_goruntuleme' FROM demo.urunler WHERE urun_id=%s
+                SELECT %s, urun_id, %s FROM demo.urunler WHERE urun_id=%s
                 RETURNING olay_id
-            """, (customer, product)).fetchone()
+            """, (customer, kind, product)).fetchone()
+        elif kind == "siparis_ver":
+            product = str(raw.get("urun_id") or "").strip()
+            query(conn, "vitrin_musteri_ekle",
+                  "INSERT INTO demo.kullanicilar (musteri_id) VALUES (%s) ON CONFLICT DO NOTHING",
+                  (customer,))
+            if offer is not None:
+                # Teklif verilmişse o müşterinin bu ürün için kabul edilmiş teklifi olmalı.
+                row = query(conn, "vitrin_indirimli_siparis", """
+                    INSERT INTO demo.vitrin_olaylari
+                        (musteri_id, urun_id, olay_turu, teklif_id, siparis_tutari, indirimli)
+                    SELECT r.musteri_id, r.urun_id, 'siparis_ver', t.teklif_id, %s, true
+                    FROM demo.atamalar a
+                    JOIN demo.teklifler t USING (teklif_id)
+                    JOIN demo.skorlar s USING (skor_id)
+                    JOIN demo.parti_satirlari r USING (parti_id, satir_anahtari)
+                    WHERE t.teklif_id=%s AND r.musteri_id=%s AND (%s = '' OR r.urun_id=%s)
+                    RETURNING olay_id
+                """, (amount, str(offer), customer, product, product)).fetchone()
+                discounted = True
+            else:
+                row = query(conn, "vitrin_siparis", """
+                    INSERT INTO demo.vitrin_olaylari
+                        (musteri_id, urun_id, olay_turu, siparis_tutari, indirimli)
+                    SELECT %s, urun_id, 'siparis_ver', %s, %s FROM demo.urunler WHERE urun_id=%s
+                    RETURNING olay_id
+                """, (customer, amount, discounted, product)).fetchone()
+            if row is not None:
+                # DMBGN profilindeki sipariş istatistiklerini gerçek vitrin siparişinden türet.
+                query(conn, "vitrin_profil_siparis_guncelle", """
+                    INSERT INTO demo.musteri_profilleri (
+                        musteri_id, ad_soyad, alisveris_sikligi, ortalama_sepet,
+                        toplam_siparis, indirimli_siparis_sayisi, en_yuksek_siparis,
+                        en_dusuk_siparis, profil_kaynagi, guncelleme_zamani
+                    )
+                    VALUES (%(cid)s, %(name)s, 1, %(amt)s, %(amt)s, %(disc)s, %(amt)s, %(amt)s, 'vitrin', now())
+                    ON CONFLICT (musteri_id) DO UPDATE SET
+                        alisveris_sikligi = demo.musteri_profilleri.alisveris_sikligi + 1,
+                        toplam_siparis = demo.musteri_profilleri.toplam_siparis + %(amt)s,
+                        indirimli_siparis_sayisi = demo.musteri_profilleri.indirimli_siparis_sayisi + %(disc)s,
+                        en_yuksek_siparis = greatest(demo.musteri_profilleri.en_yuksek_siparis, %(amt)s),
+                        en_dusuk_siparis = CASE
+                            WHEN demo.musteri_profilleri.alisveris_sikligi = 0
+                                 OR demo.musteri_profilleri.en_dusuk_siparis = 0 THEN %(amt)s
+                            ELSE least(demo.musteri_profilleri.en_dusuk_siparis, %(amt)s)
+                        END,
+                        ortalama_sepet = round(
+                            (demo.musteri_profilleri.toplam_siparis + %(amt)s) /
+                            (demo.musteri_profilleri.alisveris_sikligi + 1), 2
+                        ),
+                        guncelleme_zamani = now()
+                """, {"cid": customer, "name": _default_name(customer),
+                      "amt": amount, "disc": 1 if discounted else 0})
         else:
             # Ürün ve müşteri istemciden değil, teklifin kendi satırından alınır.
             row = query(conn, "vitrin_kupon_olayi", """
@@ -58,6 +147,8 @@ def customer_events(dsn, customer, limit=50):
     with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
         rows = query(conn, "vitrin_hareketleri", """
             SELECT v.olay_id, v.olay_turu, v.olay_zamani, v.urun_id, u.ad AS urun_adi,
+                   u.kaynak_urun_id, u.kategori_id, u.marka_id, u.fiyat_seviyesi,
+                   v.siparis_tutari, v.indirimli,
                    v.teklif_id, r.kupon_id, k.indirim_tutari, k.minimum_sepet_tutari, c.para_birimi
             FROM demo.vitrin_olaylari v
             JOIN demo.urunler u USING (urun_id)
@@ -72,6 +163,7 @@ def customer_events(dsn, customer, limit=50):
         """, (customer, limit)).fetchall()
     return [
         {**row, "olay_zamani": row["olay_zamani"].isoformat(),
+         "siparis_tutari": None if row["siparis_tutari"] is None else str(row["siparis_tutari"]),
          "indirim_tutari": None if row["indirim_tutari"] is None else str(row["indirim_tutari"]),
          "minimum_sepet_tutari": None if row["minimum_sepet_tutari"] is None else str(row["minimum_sepet_tutari"])}
         for row in rows

@@ -110,6 +110,7 @@
 <small id="customer-profile-badge"></small>
 </div>
 <div id="customer-profile-box" aria-live="polite">Müşteri seçin.</div>
+<div id="customer-live-readiness" class="note compact-note" aria-live="polite"></div>
 <div id="customer-profile-editor" hidden></div>
 </div>
 <div class="customer-offers" id="kabul-gecmisi">
@@ -134,10 +135,12 @@
 <label id="person-label">Seçili müşteri<input id="customer" readonly placeholder="Yukarıdan müşteri seçin"></label>
 <label>Ürün ara<input id="product-search" type="search" placeholder="Ürün adı, numara, kategori"></label>
 <label>Ürün<select id="product" required></select></label>
+<label class="inline-check"><input id="product-only-eligible" type="checkbox"> Yalnız seçili müşteriye uygun ürünler</label>
 <label>Teklif günü<input id="day" type="date" required></label>
 </section>
 <section id="coupon-picker">
-<h2>Kupon kataloğu</h2>
+<h2>Uygun kupon kataloğu</h2>
+<p class="note compact-note" id="coupon-picker-note">Kişiye göre teklifte yalnız seçili müşterinin DMBGN kaynak oturumu ve teklif öncesi davranış verisi bulunan kuponları listelenir.</p>
 <label>Kupon veya kampanya ara<input type="search" name="ara" placeholder="Kupon ya da kampanya kodu"></label>
 <p data-status role="status"></p>
 <ul data-list class="catalog-list"></ul>
@@ -145,7 +148,7 @@
 </section>
 <h2>Kupon adayları <small id="count"></small></h2>
 <div id="rows"></div>
-<p class="note">Teklif yalnız bu listedeki kuponlar arasından oluşturulur. Tahmini bulunmayan kuponlar için teklif verilemez.</p>
+<p class="note">Teklif yalnız gerekli DMBGN verisi bulunan seçili kuponlar arasından sabit model ağırlıklarıyla yeniden puanlanarak oluşturulur.</p>
 </form>
 <section id="model-predictions" aria-labelledby="model-predictions-title">
 <div class="subhead-row">
@@ -155,8 +158,9 @@
 </div>
 <small id="model-customer-badge"></small>
 </div>
-<p class="note compact-note">Seçilen kuponlar, varsa PostgreSQL’de kayıtlı DMBGN kullanım olasılıklarıyla değerlendirilir. Yeni model tahmini üretilmez; doğrulanmış model doğruluk oranı bulunmamaktadır.</p>
-<button class="primary" type="submit" form="form" disabled id="submit">Teklif Al</button>
+<p class="note compact-note" id="dmbgn-service-status">Sabit ağırlıklı DMBGN servisi kontrol ediliyor…</p>
+<p class="note compact-note">Kişiye göre teklif alındığında, seçili müşterinin kaynakta mevcut ve teklif öncesi davranış verisi bulunan kupon oturumları sabit DMBGN ağırlıklarıyla yeniden puanlanır ve PostgreSQL’e kaydedilir.</p>
+<button class="primary" type="submit" form="form" disabled id="submit">Modelle Puanla ve Teklif Al</button>
 <section id="result" role="status" hidden></section>
 <div id="model-summary" class="model-summary" hidden></div>
 <div id="model-table-wrap" aria-live="polite">Model tahminleri yükleniyor…</div>
@@ -175,7 +179,6 @@
 <label>Minimum sepet<input type="number" name="minimum_sepet_tutari" readonly></label>
 <label>Başlangıç<input type="date" name="start" required></label>
 <label>Bitiş<input type="date" name="end" required></label>
-<label>Tahmini kullanım olasılığı (%) · örnek değer<input name="score" type="number" min="0" max="100" step="any" placeholder="İsteğe bağlı"></label>
 </div>
 <div class="errors"></div>
 </section>

@@ -198,6 +198,14 @@ function setStoredCustomer(id) {
   }
 }
 
+const GENDER_LABELS = { '0': 'Kod 0', '1': 'Kod 1', 'default': 'Varsayılan (default)' };
+
+function formatDemographic(labelMap, val, prefix = '') {
+  if (val == null || val === '') return 'Belirtilmedi';
+  if (labelMap && Object.hasOwn(labelMap, String(val))) return labelMap[String(val)];
+  return prefix ? prefix + ' ' + val : String(val);
+}
+
 function renderCustomerProfileTable(container, profile) {
   container.replaceChildren();
   if (!profile) {
@@ -207,6 +215,7 @@ function renderCustomerProfileTable(container, profile) {
   const stats = profile.istatistik || {};
   const space = profile.uzay;
   const fmtNum = v => Number(v || 0).toLocaleString('tr-TR');
+  const fmtMoney = v => Number(v || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const rows = [
     ['Müşteri Kodu', profile.musteri_id, 'Ad Soyad', profile.ad_soyad || '—'],
     [
@@ -218,10 +227,16 @@ function renderCustomerProfileTable(container, profile) {
     ['E-posta', profile.eposta || 'Belirtilmedi', 'Telefon', profile.telefon || 'Belirtilmedi'],
     ['Şehir', profile.sehir || 'Belirtilmedi', 'Tercih Kategorisi', profile.tercih_kategori || 'Belirtilmedi'],
     [
-      'Ortalama Sepet',
-      Number(profile.ortalama_sepet || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' TL',
-      'Alışveriş Sıklığı',
-      fmtNum(profile.alisveris_sikligi) + ' sipariş',
+      'Cinsiyet / Yaş Seviyesi',
+      formatDemographic(GENDER_LABELS, profile.cinsiyet) + ' · ' + formatDemographic(null, profile.yas_seviyesi, 'Seviye'),
+      'Alışveriş Seviyesi',
+      formatDemographic({ '-1': 'Belirsiz (-1)' }, profile.alisveris_seviyesi, 'Seviye'),
+    ],
+    [
+      'Ortalama / Toplam Sipariş',
+      fmtMoney(profile.ortalama_sepet) + ' · Toplam ' + fmtMoney(profile.toplam_siparis),
+      'Sipariş / İndirimli Sipariş',
+      fmtNum(profile.alisveris_sikligi) + ' sipariş · ' + fmtNum(profile.indirimli_siparis_sayisi) + ' indirimli (Min ' + fmtMoney(profile.en_dusuk_siparis) + ' / Maks ' + fmtMoney(profile.en_yuksek_siparis) + ')',
     ],
     [
       '3B Uzay Segmenti',
@@ -230,10 +245,10 @@ function renderCustomerProfileTable(container, profile) {
       space ? '%' + Math.round(space.uniqueness_score * 100) + ' · ' + fmtNum(space.bag_sayisi) + ' bağ' : '—',
     ],
     [
-      'DMBGN Model Tahmini',
-      fmtNum(stats.model_tahmin_sayisi) + ' tahmin',
-      'Kayıtlı Elle Aday / Kabul',
-      fmtNum(stats.elle_aday_sayisi) + ' aday (' + fmtNum(stats.elle_parti_sayisi) + ' parti) · ' + fmtNum(stats.kabul_edilen_teklif) + ' kabul · ' + fmtNum(stats.toplam_puan) + ' puan',
+      'DMBGN Kaynak Oturumu',
+      fmtNum(stats.uygun_kaynak_oturum_sayisi) + ' uygun / ' + fmtNum(stats.kaynak_oturum_sayisi) + ' toplam · ' + fmtNum(stats.model_tahmin_sayisi) + ' kayıtlı skor',
+      'Vitrin Davranışı / Kabul',
+      fmtNum(stats.vitrin_davranis_sayisi) + ' sepet-sipariş · ' + fmtNum(stats.kabul_edilen_teklif) + ' kabul · ' + fmtNum(stats.toplam_puan) + ' puan',
     ],
   ];
 
@@ -290,8 +305,9 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
     input.name = name;
     if (attrs.tag === 'select') {
       for (const opt of attrs.options) {
-        const option = new Option(opt, opt);
-        if (opt === value) option.selected = true;
+        const [optVal, optLabel] = Array.isArray(opt) ? opt : [opt, opt];
+        const option = new Option(optLabel, optVal);
+        if (String(optVal) === String(value ?? '')) option.selected = true;
         input.add(option);
       }
     } else {
@@ -336,6 +352,30 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
   addInput('tercih_kategori', customerView ? 'İlgilendiğim kategori' : 'Tercih kategorisi', isNew ? '' : (profile?.tercih_kategori || ''), {
     placeholder: 'Kahve, Elektronik…',
   });
+  addInput('cinsiyet', 'Cinsiyet kodu', isNew ? '' : (profile?.cinsiyet ?? ''), {
+    tag: 'select',
+    options: [
+      ['', 'Belirtilmedi'],
+      ['0', 'Kod 0'],
+      ['1', 'Kod 1'],
+      ['default', 'Varsayılan (default)'],
+    ],
+  });
+  addInput('yas_seviyesi', 'Yaş seviyesi (0–8)', isNew ? '' : (profile?.yas_seviyesi ?? ''), {
+    tag: 'select',
+    options: [
+      ['', 'Belirtilmedi'],
+      ...Array.from({ length: 9 }, (_, i) => [String(i), 'Seviye ' + i]),
+    ],
+  });
+  addInput('alisveris_seviyesi', 'Alışveriş seviyesi', isNew ? '' : (profile?.alisveris_seviyesi ?? ''), {
+    tag: 'select',
+    options: [
+      ['', 'Belirtilmedi'],
+      ['-1', 'Belirsiz (-1)'],
+      ...Array.from({ length: 10 }, (_, i) => [String(i + 1), 'Seviye ' + (i + 1)]),
+    ],
+  });
   if (!customerView) {
     addInput('uyelik_seviyesi', 'Üyelik seviyesi', isNew ? 'Yeni' : (profile?.uyelik_seviyesi || 'Standart'), {
       tag: 'select',
@@ -372,6 +412,8 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
     status.className = 'profile-editor-status';
     status.textContent = 'PostgreSQL’e kaydediliyor…';
     const fd = new FormData(form);
+    const yasRaw = String(fd.get('yas_seviyesi') || '').trim();
+    const alisverisRaw = String(fd.get('alisveris_seviyesi') || '').trim();
     const body = {
       sozlesme_surumu: 1,
       musteri_id: String(fd.get('musteri_id') || '').trim(),
@@ -380,6 +422,9 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
       telefon: String(fd.get('telefon') || '').trim() || null,
       sehir: String(fd.get('sehir') || '').trim() || null,
       tercih_kategori: String(fd.get('tercih_kategori') || '').trim() || null,
+      cinsiyet: String(fd.get('cinsiyet') || '').trim() || null,
+      yas_seviyesi: yasRaw === '' ? null : Number(yasRaw),
+      alisveris_seviyesi: alisverisRaw === '' ? null : Number(alisverisRaw),
     };
     if (!customerView) {
       body.uyelik_seviyesi = String(fd.get('uyelik_seviyesi') || 'Standart');

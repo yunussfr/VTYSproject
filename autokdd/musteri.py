@@ -12,6 +12,15 @@ import psycopg
 from psycopg.rows import dict_row
 
 from .demo import process
+from .dmbgn_kaynak import ARCHIVE_ID
+from .dmbgn_teklif import (
+    ModelOfferError,
+    ModelUnavailable,
+    eligible_coupons,
+    eligible_samples,
+    score_batch,
+    score_sessions,
+)
 from .elle import CATALOG, ROOT
 from .queries import query
 from .teklif import archive_options
@@ -53,6 +62,15 @@ def _serial(value):
     return value
 
 
+def _optional_int(value, label):
+    if value is None or str(value).strip() == "":
+        return None
+    try:
+        return int(float(value))
+    except (TypeError, ValueError) as exc:
+        raise ProfileValidationError(f"{label} tam sayı olmalıdır.") from exc
+
+
 def validate_profile_payload(raw):
     if not isinstance(raw, dict):
         raise ProfileValidationError("Profil verisi JSON nesnesi olmalıdır.")
@@ -65,6 +83,9 @@ def validate_profile_payload(raw):
         "sehir": _clean_text(raw.get("sehir")),
         "uyelik_seviyesi": str(raw.get("uyelik_seviyesi") or "Standart").strip(),
         "tercih_kategori": _clean_text(raw.get("tercih_kategori")),
+        "cinsiyet": _clean_text(raw.get("cinsiyet")),
+        "yas_seviyesi": _optional_int(raw.get("yas_seviyesi"), "Yaş seviyesi"),
+        "alisveris_seviyesi": _optional_int(raw.get("alisveris_seviyesi"), "Alışveriş seviyesi"),
         "notlar": _clean_text(raw.get("notlar")),
     }
     try:
@@ -75,6 +96,19 @@ def validate_profile_payload(raw):
         payload["alisveris_sikligi"] = int(raw.get("alisveris_sikligi", 0) or 0)
     except (TypeError, ValueError) as exc:
         raise ProfileValidationError("Alışveriş sıklığı tam sayı olmalıdır.") from exc
+    for num_field, label in (
+        ("toplam_siparis", "Toplam sipariş"),
+        ("en_yuksek_siparis", "En yüksek sipariş"),
+        ("en_dusuk_siparis", "En düşük sipariş"),
+    ):
+        try:
+            payload[num_field] = round(float(raw.get(num_field, 0) or 0), 2)
+        except (TypeError, ValueError) as exc:
+            raise ProfileValidationError(f"{label} geçerli bir sayı olmalıdır.") from exc
+    try:
+        payload["indirimli_siparis_sayisi"] = int(raw.get("indirimli_siparis_sayisi", 0) or 0)
+    except (TypeError, ValueError) as exc:
+        raise ProfileValidationError("İndirimli sipariş sayısı tam sayı olmalıdır.") from exc
 
     errors = sorted(PROFILE_VALIDATOR.iter_errors(payload), key=lambda e: list(e.path))
     if errors:
@@ -173,14 +207,25 @@ def customer_profile(dsn, customer_id):
             "sehir": None,
             "uyelik_seviyesi": "Standart",
             "tercih_kategori": None,
+            "cinsiyet": None,
+            "yas_seviyesi": None,
+            "alisveris_seviyesi": None,
             "ortalama_sepet": 0.0,
             "alisveris_sikligi": 0,
+            "toplam_siparis": 0.0,
+            "indirimli_siparis_sayisi": 0,
+            "en_yuksek_siparis": 0.0,
+            "en_dusuk_siparis": 0.0,
+            "profil_kaynagi": None,
             "notlar": None,
             "kaynak": None,
             "kaynak_kullanici_id": None,
             "uzay": None,
             "istatistik": {
                 "model_tahmin_sayisi": 0,
+                "kaynak_oturum_sayisi": 0,
+                "uygun_kaynak_oturum_sayisi": 0,
+                "vitrin_davranis_sayisi": 0,
                 "elle_aday_sayisi": 0,
                 "elle_parti_sayisi": 0,
                 "kabul_edilen_teklif": 0,
@@ -203,8 +248,16 @@ def customer_profile(dsn, customer_id):
                 p.sehir,
                 p.uyelik_seviyesi,
                 p.tercih_kategori,
+                p.cinsiyet,
+                p.yas_seviyesi,
+                p.alisveris_seviyesi,
                 p.ortalama_sepet,
                 p.alisveris_sikligi,
+                p.toplam_siparis,
+                p.indirimli_siparis_sayisi,
+                p.en_yuksek_siparis,
+                p.en_dusuk_siparis,
+                p.profil_kaynagi,
                 p.notlar,
                 p.olusturma_zamani,
                 p.guncelleme_zamani,
@@ -231,6 +284,15 @@ def customer_profile(dsn, customer_id):
                 (SELECT count(*) FROM demo.parti_satirlari r
                  JOIN demo.skorlar s USING (parti_id, satir_anahtari)
                  WHERE r.musteri_id=%(cid)s AND s.tur IN ('hazir_dmbgn', 'sabit_dmbgn')) AS model_tahmin_sayisi,
+                (SELECT count(*) FROM demo.dmbgn_kaynak_oturumlari s
+                 WHERE s.arsiv_id=%(archive)s AND s.musteri_id=%(cid)s) AS kaynak_oturum_sayisi,
+                (SELECT count(*) FROM demo.dmbgn_kaynak_oturumlari s
+                 WHERE s.arsiv_id=%(archive)s AND s.musteri_id=%(cid)s
+                   AND EXISTS (SELECT 1 FROM demo.dmbgn_kaynak_davranislari d
+                               WHERE d.arsiv_id=s.arsiv_id AND d.oturum_id=s.oturum_id
+                                 AND d.asama='bef' AND d.sira <= 10 AND d.davranis_sirasi < s.toplama_sirasi)) AS uygun_kaynak_oturum_sayisi,
+                (SELECT count(*) FROM demo.vitrin_olaylari v
+                 WHERE v.musteri_id=%(cid)s AND v.olay_turu IN ('sepete_ekle', 'siparis_ver')) AS vitrin_davranis_sayisi,
                 (SELECT count(*) FROM demo.parti_satirlari r
                  JOIN demo.veri_partileri vp USING (parti_id)
                  WHERE r.musteri_id=%(cid)s AND vp.kaynak='elle') AS elle_aday_sayisi,
@@ -251,7 +313,7 @@ def customer_profile(dsn, customer_id):
                 (SELECT count(*) FROM demo.musteri_korelasyon_baglari
                  WHERE kaynak_musteri_id=%(cid)s OR hedef_musteri_id=%(cid)s) AS uzay_bag_sayisi
             """,
-            {"cid": customer_id},
+            {"cid": customer_id, "archive": ARCHIVE_ID},
         ).fetchone()
 
     if not row:
@@ -265,14 +327,25 @@ def customer_profile(dsn, customer_id):
             "sehir": None,
             "uyelik_seviyesi": "Standart",
             "tercih_kategori": None,
+            "cinsiyet": None,
+            "yas_seviyesi": None,
+            "alisveris_seviyesi": None,
             "ortalama_sepet": 0.0,
             "alisveris_sikligi": 0,
+            "toplam_siparis": 0.0,
+            "indirimli_siparis_sayisi": 0,
+            "en_yuksek_siparis": 0.0,
+            "en_dusuk_siparis": 0.0,
+            "profil_kaynagi": None,
             "notlar": None,
             "kaynak": None,
             "kaynak_kullanici_id": None,
             "uzay": None,
             "istatistik": {
                 "model_tahmin_sayisi": 0,
+                "kaynak_oturum_sayisi": 0,
+                "uygun_kaynak_oturum_sayisi": 0,
+                "vitrin_davranis_sayisi": 0,
                 "elle_aday_sayisi": 0,
                 "elle_parti_sayisi": 0,
                 "kabul_edilen_teklif": 0,
@@ -304,8 +377,16 @@ def customer_profile(dsn, customer_id):
         "sehir": row["sehir"],
         "uyelik_seviyesi": inferred_tier,
         "tercih_kategori": row["tercih_kategori"],
+        "cinsiyet": row["cinsiyet"],
+        "yas_seviyesi": None if row["yas_seviyesi"] is None else int(row["yas_seviyesi"]),
+        "alisveris_seviyesi": None if row["alisveris_seviyesi"] is None else int(row["alisveris_seviyesi"]),
         "ortalama_sepet": _serial(row["ortalama_sepet"]) if row["ortalama_sepet"] is not None else 0.0,
         "alisveris_sikligi": int(row["alisveris_sikligi"]) if row["alisveris_sikligi"] is not None else 0,
+        "toplam_siparis": _serial(row["toplam_siparis"]) if row["toplam_siparis"] is not None else 0.0,
+        "indirimli_siparis_sayisi": int(row["indirimli_siparis_sayisi"]) if row["indirimli_siparis_sayisi"] is not None else 0,
+        "en_yuksek_siparis": _serial(row["en_yuksek_siparis"]) if row["en_yuksek_siparis"] is not None else 0.0,
+        "en_dusuk_siparis": _serial(row["en_dusuk_siparis"]) if row["en_dusuk_siparis"] is not None else 0.0,
+        "profil_kaynagi": row["profil_kaynagi"],
         "notlar": row["notlar"],
         "olusturma_zamani": _serial(row["olusturma_zamani"]),
         "guncelleme_zamani": _serial(row["guncelleme_zamani"]),
@@ -314,6 +395,9 @@ def customer_profile(dsn, customer_id):
         "uzay": uzay,
         "istatistik": {
             "model_tahmin_sayisi": int(stats["model_tahmin_sayisi"]),
+            "kaynak_oturum_sayisi": int(stats["kaynak_oturum_sayisi"]),
+            "uygun_kaynak_oturum_sayisi": int(stats["uygun_kaynak_oturum_sayisi"]),
+            "vitrin_davranis_sayisi": int(stats["vitrin_davranis_sayisi"]),
             "elle_aday_sayisi": int(stats["elle_aday_sayisi"]),
             "elle_parti_sayisi": int(stats["elle_parti_sayisi"]),
             "kabul_edilen_teklif": int(stats["kabul_edilen_teklif"]),
@@ -322,9 +406,12 @@ def customer_profile(dsn, customer_id):
     }
 
 
-# Müşteri vitrinden yalnız kendi iletişim bilgilerini, mağaza panelden bunlara ek olarak
-# üyelik seviyesi ve notları yazar. Ortalama sepet ve alışveriş sıklığı elle girilmez.
-CUSTOMER_FIELDS = ("ad_soyad", "eposta", "telefon", "sehir", "tercih_kategori")
+# Müşteri vitrinden iletişim ve model demografi bilgilerini, mağaza panelden bunlara ek olarak
+# üyelik seviyesi ve notları yazar. Sipariş istatistikleri elle girilmez; kaynak ve vitrin siparişlerinden türetilir.
+CUSTOMER_FIELDS = (
+    "ad_soyad", "eposta", "telefon", "sehir", "tercih_kategori",
+    "cinsiyet", "yas_seviyesi", "alisveris_seviyesi",
+)
 STORE_FIELDS = CUSTOMER_FIELDS + ("uyelik_seviyesi", "notlar")
 PROFILE_SCOPES = {"musteri": CUSTOMER_FIELDS, "magaza": STORE_FIELDS}
 
@@ -337,6 +424,7 @@ def save_customer_profile(dsn, raw_payload, kapsam="magaza"):
     columns = ", ".join(fields)
     values = ", ".join(f"%({name})s" for name in fields)
     updates = ", ".join(f"{name} = EXCLUDED.{name}" for name in fields)
+    source_tag = "vitrin" if kapsam == "musteri" else "panel"
 
     with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn, conn.transaction():
         inserted = query(
@@ -350,12 +438,12 @@ def save_customer_profile(dsn, raw_payload, kapsam="magaza"):
             conn,
             f"musteri_profil_kaydet_{kapsam}",
             f"""
-            INSERT INTO demo.musteri_profilleri (musteri_id, {columns}, guncelleme_zamani)
-            VALUES (%(musteri_id)s, {values}, now())
+            INSERT INTO demo.musteri_profilleri (musteri_id, {columns}, profil_kaynagi, guncelleme_zamani)
+            VALUES (%(musteri_id)s, {values}, %(profil_kaynagi)s, now())
             ON CONFLICT (musteri_id) DO UPDATE SET {updates}, guncelleme_zamani = now()
             RETURNING uyelik_seviyesi, ortalama_sepet, alisveris_sikligi
             """,
-            payload,
+            {**payload, "profil_kaynagi": source_tag},
         ).fetchone()
         _ensure_space_coordinates(
             conn,
@@ -501,6 +589,7 @@ def customer_predictions(dsn, customer_id):
         ).fetchall()
 
     elle_partiler = customer_manual_batches(dsn, customer_id, limit=12)
+    uygun_ornekler = eligible_samples(dsn, limit=6)
     return {
         "dmbgn": dmbgn,
         "ornek_dmbgn_musteriler": [
@@ -511,18 +600,71 @@ def customer_predictions(dsn, customer_id):
             }
             for s in samples
         ],
+        "uygun_kaynak_musteriler": uygun_ornekler,
         "elle_partiler": elle_partiler,
     }
 
 
 def storefront_offer_source(dsn, customer_id, product_id=""):
-    """Mağaza vitrininde aktif müşteri için PostgreSQL'de hazır kayıtlı teklif partisi arar."""
+    """Mağaza vitrininde aktif müşteri için kayıtlı veya sabit DMBGN modeline uygun teklif kaynağını döndürür."""
     if not dsn or not customer_id:
         return None
     product_id = (product_id or "").strip()
 
-    # 1) Önce müşterinin panelden kaydedilmiş skorlu elle partilerine bak
+    # 1) Önce müşterinin bu ürün için kaydedilmiş gerçek/panel skorlu partilerine bak
     batches = customer_manual_batches(dsn, customer_id, limit=15)
+    for batch in batches:
+        if product_id and batch["urun_id"] != product_id:
+            continue
+        if batch["skorlu_sayisi"] > 0 and any(r.get("tur") in ("sabit_dmbgn", "hazir_dmbgn") for r in batch["satirlar"]):
+            return {
+                "kaynak_turu": "sabit_dmbgn",
+                "kaynak_etiketi": "DMBGN sabit model teklifi",
+                "parti": {
+                    "parti_id": batch["parti_id"],
+                    "kaynak": "elle",
+                    "satirlar": batch["satirlar"],
+                },
+                "kosu_id": batch["kosu_id"],
+                "urun_id": batch["urun_id"],
+                "urun_adi": batch["urun_adi"],
+                "kaydedildi": True,
+                "secilen_adaylar": True,
+                "uygun_kupon_sayisi": batch["skorlu_sayisi"],
+            }
+
+    # 2) Müşterinin bu ürün için kaynak oturumu ve teklif öncesi davranışı varsa sabit modelle yeniden puanlanabilir
+    if product_id:
+        eligible = eligible_coupons(dsn, customer_id, product_id, limit=20)
+        if eligible:
+            return {
+                "kaynak_turu": "sabit_dmbgn_hazir",
+                "kaynak_etiketi": "DMBGN sabit model yeniden puanlamasına hazır",
+                "parti": None,
+                "urun_id": product_id,
+                "urun_adi": eligible[0]["urun_adi"],
+                "kaydedildi": False,
+                "secilen_adaylar": True,
+                "uygun_kupon_sayisi": len(eligible),
+            }
+
+    # 3) Demo ürününde arşivlenmiş DMBGN tahminleri varsa onları sun
+    if not product_id or product_id == "demo-urun-001":
+        dmbgn = archive_options(dsn, customer_id)
+        if dmbgn and dmbgn.get("adaylar"):
+            return {
+                "kaynak_turu": "dmbgn",
+                "kaynak_etiketi": "DMBGN arşiv tahmini",
+                "parti": dmbgn["parti"],
+                "kosu_id": dmbgn["kosu_id"],
+                "urun_id": "demo-urun-001",
+                "urun_adi": dmbgn["adaylar"][0].get("urun_adi") or "Demo ürünü",
+                "kaydedildi": True,
+                "secilen_adaylar": False,
+                "uygun_kupon_sayisi": len(dmbgn["adaylar"]),
+            }
+
+    # 4) Panelden manuel olarak kaydedilmiş skorlu bir parti varsa onu da koru (rastgele üretmeden)
     for batch in batches:
         if product_id and batch["urun_id"] != product_id:
             continue
@@ -540,70 +682,37 @@ def storefront_offer_source(dsn, customer_id, product_id=""):
                 "urun_adi": batch["urun_adi"],
                 "kaydedildi": True,
                 "secilen_adaylar": True,
+                "uygun_kupon_sayisi": batch["skorlu_sayisi"],
             }
 
-    # 2) Müşterinin DMBGN model tahminleri varsa onları sun
-    if not product_id or product_id == "demo-urun-001":
-        dmbgn = archive_options(dsn, customer_id)
-        if dmbgn and dmbgn.get("adaylar"):
-            return {
-                "kaynak_turu": "dmbgn",
-                "kaynak_etiketi": "DMBGN model tahmini",
-                "parti": dmbgn["parti"],
-                "kosu_id": dmbgn["kosu_id"],
-                "urun_id": "demo-urun-001",
-                "urun_adi": dmbgn["adaylar"][0].get("urun_adi") or "Demo ürünü",
-                "kaydedildi": True,
-                "secilen_adaylar": False,
-            }
-    return None
+    return {
+        "kaynak_turu": None,
+        "kaynak_etiketi": "Uygun model oturumu bulunamadı",
+        "parti": None,
+        "urun_id": product_id or None,
+        "uygun_kupon_sayisi": 0,
+        "mesaj": "Bu ürün ve hesap için gerekli DMBGN oturum ve davranış verisi bulunmuyor.",
+    }
 
 
 STOREFRONT_COUPONS = 3
 
 
-def _product_coupons(dsn, product_id):
-    """DMBGN ürününde, ürünün kupon oturumlarında en çok görüldüğü kombinasyonların atanabilir kuponları."""
-    if not dsn:
-        raise ProfileValidationError("Bu ürün için kupon hazırlamak PostgreSQL bağlantısı gerektirir.")
-    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
-        rows = query(conn, "vitrin_urun_kuponlari", """
-            SELECT DISTINCT ON (uc.oturum_davranisi, k.kombinasyon_id)
-                   u.ad AS urun_adi, uc.urun_id, k.kampanya_id, k.kombinasyon_id, q.kupon_id,
-                   k.indirim_tutari::text AS indirim_tutari,
-                   k.minimum_sepet_tutari::text AS minimum_sepet_tutari, c.para_birimi
-            FROM demo.urun_kombinasyonlari uc
-            JOIN demo.urunler u USING (urun_id)
-            JOIN demo.kombinasyonlar k USING (kombinasyon_id)
-            JOIN demo.kampanyalar c USING (kampanya_id)
-            JOIN demo.kuponlar q USING (kombinasyon_id)
-            WHERE uc.urun_id = %s AND q.atanabilir AND c.aktif
-            ORDER BY uc.oturum_davranisi DESC NULLS LAST, k.kombinasyon_id, q.kupon_id
-            LIMIT %s
-        """, (product_id, STOREFRONT_COUPONS)).fetchall()
-    if not rows:
-        raise ProfileValidationError("Bu ürün için şu an kupon yok.")
-    name = rows[0]["urun_adi"]
-    return [{key: row[key] for key in ("urun_id", "kampanya_id", "kombinasyon_id", "kupon_id", "indirim_tutari",
-                                       "minimum_sepet_tutari", "para_birimi")} for row in rows], name
-
-
-def generate_storefront_offer(dsn, customer_id, product_id="b02-urun"):
-    """Aktif müşteri hesabı adına PostgreSQL'de kalıcı bir mağaza teklif partisi üretir."""
+def generate_storefront_offer(dsn, customer_id, product_id="b02-urun", scorer=None):
+    """Aktif müşteri ve ürün için yalnız kaynakta uygun oturumu bulunan kuponları sabit DMBGN modeliyle yeniden puanlar."""
     customer_id = (customer_id or "").strip()
     product_id = (product_id or "b02-urun").strip()
     if not customer_id or not re.fullmatch(r"[a-zA-Z0-9_-]{2,64}", customer_id):
         raise ProfileValidationError("Geçerli bir müşteri kimliği gereklidir.")
+    if not dsn:
+        raise ProfileValidationError("Vitrin teklifi için PostgreSQL bağlantısı gereklidir.")
 
-    if product_id in ("b02-urun", "demo-urun-001"):
-        coupons = ["kupon-b02-a", "kupon-b02-b", "kupon-b02-c"] if product_id == "b02-urun" else [
-            "demo-kupon-344",
-            "demo-kupon-319",
-        ]
-        bases = [CATALOG[coupon_id] for coupon_id in coupons]
-        product_name = "Örnek kahve seti" if product_id == "b02-urun" else "Demo ürünü"
-    else:
-        bases, product_name = _product_coupons(dsn, product_id)
+    eligible = eligible_coupons(dsn, customer_id, product_id, limit=STOREFRONT_COUPONS)
+    if not eligible:
+        raise ProfileValidationError(
+            "Bu müşteri ve ürün için gerekli DMBGN oturumu ve teklif öncesi davranış verisi bulunmuyor."
+        )
+
     now = datetime.now(ISTANBUL)
     day = now.date()
     start_iso = f"{day.isoformat()}T00:00:00+03:00"
@@ -611,28 +720,22 @@ def generate_storefront_offer(dsn, customer_id, product_id="b02-urun"):
     now_iso = now.replace(microsecond=0).isoformat()
     batch_id = "magaza-" + uuid4().hex[:16]
 
-    rng = random.Random(f"magaza-{customer_id}-{product_id}-{batch_id}")
-    rows = []
-    for idx, base in enumerate(bases, 1):
-        score = round(0.55 + rng.random() * 0.37, 2)
-        rows.append(
-            dict(
-                base,
-                satir_anahtari=f"aday-{idx}",
-                musteri_id=customer_id,
-                gecerlilik_baslangici=start_iso,
-                gecerlilik_bitisi=end_iso,
-                skor_bilgisi={
-                    "skor": score,
-                    "tur": "temsili",
-                    "skor_hedefi": "voucher_redeemed_if_collected",
-                    "skor_kaynagi": "magaza-vitrini",
-                    "kosu_id": batch_id,
-                    "skor_zamani": now_iso,
-                },
-            )
-        )
-
+    rows = [
+        {
+            "satir_anahtari": f"aday-{idx}",
+            "musteri_id": customer_id,
+            "urun_id": row["urun_id"],
+            "kampanya_id": row["kampanya_id"],
+            "kombinasyon_id": row["kombinasyon_id"],
+            "kupon_id": row["kupon_id"],
+            "indirim_tutari": row["indirim_tutari"],
+            "minimum_sepet_tutari": row["minimum_sepet_tutari"],
+            "para_birimi": row["para_birimi"],
+            "gecerlilik_baslangici": start_iso,
+            "gecerlilik_bitisi": end_iso,
+        }
+        for idx, row in enumerate(eligible, 1)
+    ]
     batch = {
         "sozlesme_surumu": 1,
         "parti_id": batch_id,
@@ -642,18 +745,20 @@ def generate_storefront_offer(dsn, customer_id, product_id="b02-urun"):
         "teklif_kesimi": now_iso,
         "satirlar": rows,
     }
-    result = process([batch], dsn)[0]
-    if result["durum"] != "dogrulandi":
-        raise ProfileValidationError("Mağaza teklifi hazırlanamadı.")
+    try:
+        scored = score_batch(dsn, batch, scorer=scorer or score_sessions)
+    except ModelOfferError as exc:
+        raise ProfileValidationError(str(exc)) from exc
 
     return {
-        "kaynak_turu": "magaza_demo",
-        "kaynak_etiketi": "Hesaba özel hazırlanan vitrin teklifi",
-        "parti": batch,
-        "kosu_id": result["kosu_id"],
+        "kaynak_turu": "sabit_dmbgn",
+        "kaynak_etiketi": "DMBGN sabit model yeniden puanlaması",
+        "parti": scored["parti"],
+        "kosu_id": scored["sonuc"]["kosu_id"],
         "urun_id": product_id,
-        "urun_adi": product_name,
-        "kaydedildi": bool(result.get("kaydedildi")),
+        "urun_adi": eligible[0]["urun_adi"],
+        "kaydedildi": bool(scored["sonuc"].get("kaydedildi")),
         "secilen_adaylar": True,
-        "sonuc": result,
+        "uygun_kupon_sayisi": len(eligible),
+        "sonuc": scored["sonuc"],
     }

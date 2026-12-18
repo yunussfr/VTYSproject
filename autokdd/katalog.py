@@ -3,6 +3,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from .elle import CATALOG, FIELDS
+from .dmbgn_kaynak import ARCHIVE_ID
 from .queries import query
 
 
@@ -62,29 +63,75 @@ def form_catalog(dsn, products):
 PRODUCT_PAGE = 24
 
 
-def products(dsn, search="", after="", limit=PRODUCT_PAGE):
-    """Sayfalı ürün listesi. Kimlik, ad, kategori veya marka içinde arar."""
+def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer=""):
+    """Sayfalı ürün listesi. Kimlik, ad, kategori veya marka içinde arar; istenirse müşteriye uygun DMBGN ürünlerini süzer."""
     limit = max(1, min(int(limit), 100))
+    eligible_customer = (eligible_customer or "").strip()
     if not dsn:
         rows = [dict(urun_id=key, urun_adi=value, kategori_id=None, marka_id=None, fiyat_seviyesi=None,
                      kaynak=None, kupon_sayisi=None)
                 for key, value in sorted({row["urun_id"]: row["urun_adi"] for row in form_catalog(None, None)}.items())
                 if key > after and search.lower() in (key + " " + value).lower()]
         return dict(toplam=len(rows), urunler=rows[:limit], sonraki=None)
-    params = dict(search=search.strip().lower(), after=after, limit=limit + 1)
+    params = dict(search=search.strip().lower(), after=after, limit=limit + 1,
+                  customer=eligible_customer, archive=ARCHIVE_ID)
     where = """(%(search)s = '' OR strpos(lower(u.urun_id), %(search)s) > 0 OR strpos(lower(u.ad), %(search)s) > 0
                OR u.kategori_id = %(search)s OR u.marka_id = %(search)s)"""
-    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
-        total = query(conn, "urun_sayisi", f"SELECT count(*) AS n FROM demo.urunler u WHERE {where}",
-                      params).fetchone()["n"]
-        rows = query(conn, "urunler", f"""
-            SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.marka_id, u.fiyat_seviyesi, u.kaynak,
-                   (SELECT count(*) FROM demo.urun_kombinasyonlari uc WHERE uc.urun_id = u.urun_id) AS kupon_sayisi
-            FROM demo.urunler u
-            WHERE {where} AND u.urun_id > %(after)s
-            ORDER BY u.urun_id
-            LIMIT %(limit)s
-        """, params).fetchall()
+    if eligible_customer:
+        cte = """
+            WITH uygun_kombinasyonlar AS (
+                SELECT DISTINCT k.kombinasyon_id
+                FROM demo.dmbgn_kaynak_oturumlari s
+                JOIN demo.kampanyalar c ON c.kaynak_kampanya_id = s.kampanya
+                JOIN demo.kombinasyonlar k
+                  ON k.kampanya_id = c.kampanya_id
+                 AND k.minimum_sepet_tutari = s.minimum_sepet
+                 AND k.indirim_tutari = s.indirim
+                JOIN demo.kuponlar q
+                  ON q.kombinasyon_id = k.kombinasyon_id
+                 AND q.kaynak_kupon_id = s.kaynak_kupon_id
+                WHERE s.arsiv_id = %(archive)s AND s.musteri_id = %(customer)s
+                  AND q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari
+                  AND EXISTS (SELECT 1 FROM demo.dmbgn_kaynak_davranislari d
+                              WHERE d.arsiv_id = s.arsiv_id AND d.oturum_id = s.oturum_id
+                                AND d.asama = 'bef' AND d.sira <= 10 AND d.davranis_sirasi < s.toplama_sirasi)
+                  AND NOT EXISTS (SELECT 1 FROM demo.atamalar a JOIN demo.teklifler t USING (teklif_id)
+                                  JOIN demo.skorlar x USING (skor_id) JOIN demo.parti_satirlari r USING (parti_id,satir_anahtari)
+                                  WHERE r.musteri_id = %(customer)s AND r.kupon_id = q.kupon_id)
+            ),
+            uygun_urunler AS (
+                SELECT uc.urun_id, count(DISTINCT uc.kombinasyon_id) AS uygun_kupon_sayisi
+                FROM demo.urun_kombinasyonlari uc
+                JOIN uygun_kombinasyonlar uk USING (kombinasyon_id)
+                GROUP BY uc.urun_id
+            )
+        """
+        with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+            total = query(conn, "uygun_urun_sayisi",
+                          f"{cte} SELECT count(*) AS n FROM uygun_urunler uu JOIN demo.urunler u USING (urun_id) WHERE {where}",
+                          params).fetchone()["n"]
+            rows = query(conn, "uygun_urunler", f"""
+                {cte}
+                SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.marka_id, u.fiyat_seviyesi, u.kaynak,
+                       uu.uygun_kupon_sayisi AS kupon_sayisi
+                FROM uygun_urunler uu
+                JOIN demo.urunler u USING (urun_id)
+                WHERE {where} AND u.urun_id > %(after)s
+                ORDER BY u.urun_id
+                LIMIT %(limit)s
+            """, params).fetchall()
+    else:
+        with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+            total = query(conn, "urun_sayisi", f"SELECT count(*) AS n FROM demo.urunler u WHERE {where}",
+                          params).fetchone()["n"]
+            rows = query(conn, "urunler", f"""
+                SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.marka_id, u.fiyat_seviyesi, u.kaynak,
+                       (SELECT count(*) FROM demo.urun_kombinasyonlari uc WHERE uc.urun_id = u.urun_id) AS kupon_sayisi
+                FROM demo.urunler u
+                WHERE {where} AND u.urun_id > %(after)s
+                ORDER BY u.urun_id
+                LIMIT %(limit)s
+            """, params).fetchall()
     page = rows[:limit]
     return dict(toplam=total, urunler=page, sonraki=page[-1]["urun_id"] if len(rows) > limit else None)
 

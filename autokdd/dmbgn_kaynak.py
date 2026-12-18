@@ -102,7 +102,50 @@ def import_frames(conn, logs, events, items, archive_id=ARCHIVE_ID, digest=DATA_
         """) as copy:
             for index, (item, cart, order, brand, shop, price) in enumerate(_records(items, ITEM_COLUMNS), 1):
                 copy.write_row((archive_id, index, str(item), cart, order, brand, shop, price))
+        _sync_customer_profiles(conn, archive_id)
     return {"zaten_aktarildi": False, "oturum": counts[0], "davranis": counts[1], "urun": counts[2]}
+
+
+def _sync_customer_profiles(conn, archive_id):
+    """DMBGN oturumlarındaki müşteri profil ve sipariş istatistiklerini musteri_profilleri tablosuna aktarır."""
+    conn.execute("""
+        INSERT INTO demo.musteri_profilleri (
+            musteri_id, ad_soyad, cinsiyet, yas_seviyesi, alisveris_seviyesi,
+            alisveris_sikligi, ortalama_sepet, toplam_siparis, indirimli_siparis_sayisi,
+            en_yuksek_siparis, en_dusuk_siparis, profil_kaynagi, guncelleme_zamani
+        )
+        SELECT DISTINCT ON (s.musteri_id)
+            s.musteri_id,
+            CASE WHEN s.musteri_id = 'demo-musteri-001' THEN 'Örnek Müşteri 2'
+                 ELSE 'Müşteri ' || s.kaynak_musteri_id END,
+            CASE WHEN s.cinsiyet IN ('0', '1', 'default') THEN s.cinsiyet ELSE NULL END,
+            CASE WHEN s.yas_seviyesi IS NOT NULL AND round(s.yas_seviyesi)::int BETWEEN 0 AND 8
+                 THEN round(s.yas_seviyesi)::smallint ELSE NULL END,
+            CASE WHEN s.alisveris_seviyesi IS NOT NULL AND round(s.alisveris_seviyesi)::int IN (-1,1,2,3,4,5,6,7,8,9,10)
+                 THEN round(s.alisveris_seviyesi)::smallint ELSE NULL END,
+            greatest(0, coalesce(round(s.siparis_sayisi)::int, 0)),
+            greatest(0, coalesce(round(s.ortalama_siparis::numeric, 2), 0.00)),
+            greatest(0, coalesce(round(s.toplam_siparis::numeric, 2), 0.00)),
+            greatest(0, coalesce(round(s.indirimli_siparis_sayisi)::int, 0)),
+            greatest(0, coalesce(round(s.en_yuksek_siparis::numeric, 2), 0.00)),
+            greatest(0, coalesce(round(s.en_dusuk_siparis::numeric, 2), 0.00)),
+            'dmbgn',
+            now()
+        FROM demo.dmbgn_kaynak_oturumlari s
+        WHERE s.arsiv_id = %s
+        ORDER BY s.musteri_id, s.toplama_sirasi DESC, s.satir_no DESC
+        ON CONFLICT (musteri_id) DO UPDATE SET
+            cinsiyet = COALESCE(demo.musteri_profilleri.cinsiyet, EXCLUDED.cinsiyet),
+            yas_seviyesi = COALESCE(demo.musteri_profilleri.yas_seviyesi, EXCLUDED.yas_seviyesi),
+            alisveris_seviyesi = COALESCE(demo.musteri_profilleri.alisveris_seviyesi, EXCLUDED.alisveris_seviyesi),
+            alisveris_sikligi = EXCLUDED.alisveris_sikligi,
+            ortalama_sepet = EXCLUDED.ortalama_sepet,
+            toplam_siparis = EXCLUDED.toplam_siparis,
+            indirimli_siparis_sayisi = EXCLUDED.indirimli_siparis_sayisi,
+            en_yuksek_siparis = EXCLUDED.en_yuksek_siparis,
+            en_dusuk_siparis = EXCLUDED.en_dusuk_siparis,
+            guncelleme_zamani = now()
+    """, (archive_id,))
 
 
 def main():

@@ -35,6 +35,13 @@ class SourceImportTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT musteri_id,toplama_sirasi,kullanim_sirasi FROM demo.dmbgn_kaynak_oturumlari WHERE arsiv_id=%s", (archive_id,)).fetchone(), (customer_id, 20, 30))
             self.assertEqual(conn.execute("SELECT davranis,asama,davranis_sirasi FROM demo.dmbgn_kaynak_davranislari WHERE arsiv_id=%s", (archive_id,)).fetchone(), ("cart", "bef", 19))
             self.assertEqual(conn.execute("SELECT sepet_gommesi,siparis_gommesi FROM demo.dmbgn_kaynak_urunleri WHERE arsiv_id=%s", (archive_id,)).fetchone(), ("0.1 0.2", None))
+            profile_row = conn.execute("""
+                SELECT cinsiyet, yas_seviyesi, alisveris_seviyesi, alisveris_sikligi,
+                       ortalama_sepet, toplam_siparis, indirimli_siparis_sayisi,
+                       en_yuksek_siparis, en_dusuk_siparis
+                FROM demo.musteri_profilleri WHERE musteri_id=%s
+            """, (customer_id,)).fetchone()
+            self.assertEqual(profile_row, ("0", 2, 3, 5, 20, 100, 1, 50, 2))
             with self.assertRaises(ValueError):
                 import_frames(conn, log, events, items.iloc[0:0], archive_id=archive_id)
             conn.rollback()

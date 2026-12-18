@@ -34,3 +34,34 @@ class StorefrontEventTests(unittest.TestCase):
         with self.assertRaises(StorefrontEventError):
             record_event(DSN, dict(musteri_id=customer, olay_turu="kupon_kabul_edildi"))
         self.assertEqual(customer_events(DSN, "baska-musteri"), [])
+
+    def test_cart_and_order_events_update_dmbgn_aligned_order_stats(self):
+        from autokdd.musteri import customer_profile, save_customer_profile
+        from autokdd.dmbgn_teklif import live_input_readiness
+        from uuid import uuid4
+
+        customer = "vitrin-dav-" + uuid4().hex[:8]
+        save_customer_profile(DSN, {
+            "sozlesme_surumu": 1, "musteri_id": customer, "ad_soyad": "Vitrin Müşterisi",
+            "cinsiyet": "0", "yas_seviyesi": 3, "alisveris_seviyesi": 5,
+        }, kapsam="musteri")
+        record_event(DSN, dict(musteri_id=customer, urun_id="dmbgn-urun-0", olay_turu="sepete_ekle"))
+        record_event(DSN, dict(musteri_id=customer, urun_id="dmbgn-urun-0", olay_turu="siparis_ver", siparis_tutari=120))
+        record_event(DSN, dict(musteri_id=customer, urun_id="dmbgn-urun-0", olay_turu="siparis_ver", siparis_tutari=300))
+
+        profile = customer_profile(DSN, customer)
+        self.assertEqual(profile["alisveris_sikligi"], 2)
+        self.assertAlmostEqual(profile["toplam_siparis"], 420.0)
+        self.assertAlmostEqual(profile["ortalama_sepet"], 210.0)
+        self.assertAlmostEqual(profile["en_dusuk_siparis"], 120.0)
+        self.assertAlmostEqual(profile["en_yuksek_siparis"], 300.0)
+        self.assertEqual(profile["istatistik"]["vitrin_davranis_sayisi"], 3)
+
+        readiness = live_input_readiness(DSN, customer, "dmbgn-urun-0")
+        self.assertTrue(readiness["canli_girdi_hazir"])
+        self.assertEqual(readiness["eksik_alanlar"], [])
+        self.assertEqual(readiness["vitrin_davranis_sayisi"], 3)
+        self.assertEqual([b["tur"] for b in readiness["girdi_ozeti"]["davranislar"]], ["sepet", "siparis", "siparis"])
+        self.assertEqual(readiness["girdi_ozeti"]["profil"]["cinsiyet"], "0")
+        self.assertEqual(readiness["girdi_ozeti"]["profil"]["yas_seviyesi"], "3.0")
+        self.assertEqual(readiness["girdi_ozeti"]["profil"]["alisveris_seviyesi"], "5.0")

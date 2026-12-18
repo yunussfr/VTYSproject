@@ -20,9 +20,9 @@ docker compose exec app python -m autokdd --parti b02-gecerli
 
 ## DMBGN ürünleri
 
-Compose ilk kurulumda [DMBGN](https://github.com/fengtong-xiao/DMBGN/tree/master/data) `item_df` tablosundaki 164.917 tekil ürünü `demo.urunler` tablosuna yükler (`sql/009_dmbgn_urunler.sql`). Ürün kimliği `dmbgn-urun-<item_id>`, adı `Ürün <item_id>` olur. Kategori, marka ve fiyat seviyesi (1–7) kaynaktan gelir. Ürün, kupon oturumunda sepete eklendiği veya sipariş edildiği kaynak kuponun B01 kombinasyonuna bağlanır. 164.499 ürün en az bir kombinasyona bağlıdır, toplam 655.598 bağ vardır. Vitrin bir DMBGN ürünü için bu bağlardan oturum davranışı en güçlü üç atanabilir kuponu temsili skorlarla teklif eder. Yükleme bir kez yapılır, sonraki `docker compose up` çalıştırmaları atlar.
+Compose ilk kurulumda [DMBGN](https://github.com/fengtong-xiao/DMBGN/tree/master/data) `item_df` tablosundaki 164.917 tekil ürünü `demo.urunler` tablosuna yükler (`sql/009_dmbgn_urunler.sql`). Ürün kimliği `dmbgn-urun-<item_id>`, adı `Ürün <item_id>` olur. Kategori, marka ve fiyat seviyesi (1–7) kaynaktan gelir. Ürün, kupon oturumunda sepete eklendiği veya sipariş edildiği kaynak kuponun B01 kombinasyonuna bağlanır. 164.499 ürün en az bir kombinasyona bağlıdır, toplam 655.598 bağ vardır. Vitrin ve panel, yalnız seçili müşteri için kaynak oturumu ve teklif öncesi davranış verisi bulunan kuponları sabit DMBGN ağırlıklarıyla yeniden puanlayarak teklif eder (`tur='sabit_dmbgn'`); uygun kaynak verisi olmayan ürünler için rastgele örnek skor üretilmez. Yükleme bir kez yapılır, sonraki `docker compose up` çalıştırmaları atlar.
 
-Vitrin ürünleri aranabilir ve sayfalı bir ızgarada gösterir (`GET /urunler?ara=&sonra=`). Görseller ürün kimliğiyle tohumlanan rastgele fotoğraflardır (picsum.photos). İnternet yoksa ürüne özgü renk geçişi görünür. Paneldeki ürün seçimi aramaya göre en fazla 50 ürün listeler.
+Vitrin ürünleri aranabilir ve sayfalı bir ızgarada gösterir (`GET /urunler?ara=&sonra=`; müşteriye uygun kuponlu ürünler için `&musteri=<id>&yalniz_uygun=1`). Görseller ürün kimliğiyle tohumlanan rastgele fotoğraflardır (picsum.photos). İnternet yoksa ürüne özgü renk geçişi görünür. Paneldeki ürün seçimi aramaya göre en fazla 50 ürün listeler.
 
 `examples/dmbgn/` altındaki CSV dosyaları SHA-256 özeti doğrulanan kaynak arşivden yeniden üretilebilir:
 
@@ -45,6 +45,14 @@ if ($LASTEXITCODE -eq 0) {
 ```
 
 İçe aktarma kaynak müşteri kimliği eşlemesini ve önceden verilmiş uygulama kimliklerini korur. Skor, kaynak kuponu ve koşulları katalogla birebir eşleşirse eklenir. Kaynak oturum ve anonim arşiv kesimi her skorla saklanır. Panelde **Müşterilerimiz** bölümünden müşteri seçin. Bir kuponun birden fazla skoru varsa teklif sıralaması en son uygun kaynak kesimindeki skoru kullanır.
+
+Kaynak DMBGN arşivindeki 62.068 kupon oturumu, 1.118.593 davranış ve 286.735 ürün özelliğini PostgreSQL’e (`sql/011_dmbgn_kaynak_verileri.sql`) aktarmak ve müşteri profil alanlarını (`cinsiyet`, `yas_seviyesi`, `alisveris_seviyesi` ve sipariş istatistikleri) `demo.musteri_profilleri` ile eşitlemek için:
+
+```powershell
+docker compose run --rm -T --no-deps -v "${PWD}\artifacts\dmbgn:/model-data:ro" app python -m autokdd.dmbgn_kaynak --dosya /model-data/kdd_data.pkl.zip
+```
+
+Compose içindeki `dmbgn-model` servisi sabit ağırlıkları (`bebfb57bfab2da18`) CPU üzerinde doğrulanmış SHA-256 özetleriyle yükler. Panel (`POST /dmbgn/teklif-uret`, `GET /dmbgn/uygun-kuponlar`) ve vitrin (`POST /magaza-teklif-uret`, `GET /magaza-teklifleri`) seçili müşterinin yalnız teklif öncesi davranışı bulunan uygun kaynak oturumlarını canlı olarak yeniden puanlar (`tur='sabit_dmbgn'`). Servis ve arşiv durumu `GET /dmbgn/durum` adresinden izlenir.
 
 ## DMBGN ağırlıklarından model skoru
 
@@ -100,9 +108,9 @@ docker compose run --rm -T --no-deps -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRIT
 
 ## Mağaza vitrini
 
-[Kahve seti vitrini](http://127.0.0.1:8030/magaza), bir mağazanın ürün sayfasında mevcut teklif API’siyle kuponu nasıl gösterip müşteri kararını kaydedebildiğini örnekler. Vitrin yalnız müşterinin göreceği alanları içerir: ürün, kupon teklifi ve **Hesabım** altında iletişim bilgileri ile kabul edilen kuponlar. Model skoru ve teknik kimlikler gösterilmez. Hesap değiştirmek için sağ üstteki müşteri adına tıklayıp müşteri kodu girin. **Bilgilerimi düzenle** yalnız ad, e-posta, telefon, şehir ve ilgilenilen kategoriyi değiştirir (`POST /hesabim`). Üyelik seviyesi ve mağaza notu paneldeki profil düzenleyicide kalır. Ortalama sepet ve alışveriş sıklığı hiçbir formdan yazılmaz, mevcut değerleri korunur. Müşteri arama, yeni hesap oluşturma ve teknik ayrıntılar paneldedir. **Kuponu göster** örnek veriyi arka planda hazırlar. A’yı **Reddet** ile kapatın, **Başka Teklif İste** ile B’ye geçin ve **Kabul Et** sonrasında alttaki **Yönetim paneli** bağlantısıyla kabul geçmişini açın. Karar alışverişi gerçekleştirmez.
+[Mağaza vitrini](http://127.0.0.1:8030/magaza), bir mağazanın ürün sayfasında mevcut teklif API’siyle kuponu nasıl gösterip müşteri kararını ve alışveriş davranışlarını kaydedebildiğini örnekler. Vitrin yalnız müşterinin göreceği alanları içerir: aranabilir ürün ızgarası (**Yalnız bana uygun kuponlu ürünler** süzgeciyle), ürün kartında **Sepete ekle** / **Sipariş ver** işlemleri, kupon teklifi ve **Hesabım** altında iletişim + demografi bilgileri (`cinsiyet`, `yas_seviyesi`, `alisveris_seviyesi`) ile kabul edilen kuponlar. Model skoru ve teknik kimlikler vitrinde gösterilmez. Hesap değiştirmek için sağ üstteki müşteri adına tıklayıp müşteri kodu girin. **Bilgilerimi düzenle** yalnız müşteriye açık iletişim ve demografi alanlarını değiştirir (`POST /hesabim`). Üyelik seviyesi ve mağaza notu paneldeki profil düzenleyicide kalır. Sipariş istatistikleri (`ortalama_sepet`, `alisveris_sikligi`, `toplam_siparis`, `indirimli_siparis_sayisi`, `en_yuksek_siparis`, `en_dusuk_siparis`) hiçbir formdan elle yazılmaz; DMBGN kaynak aktarımından ve vitrindeki gerçek sipariş (`siparis_ver`) hareketlerinden otomatik türetilir.
 
-Vitrindeki ürün görüntüleme, kupon gösterimi, ret, başka teklif isteği ve kabul `demo.vitrin_olaylari` tablosuna gerçek zamanla yazılır (`POST /vitrin-olay`). Kupon hareketleri teklif kimliğine bağlanır; ürün ve müşteri teklifin kendi satırından alınır, başka müşterinin teklifine hareket yazılamaz. Panelde müşteri seçince **Vitrin hareketleri** bölümü son 50 hareketi gösterir (`GET /vitrin-hareketleri`).
+Vitrindeki ürün görüntüleme (`urun_goruntuleme`), sepete ekleme (`sepete_ekle`), sipariş (`siparis_ver`), kupon gösterimi, ret, başka teklif isteği ve kabul `demo.vitrin_olaylari` tablosuna gerçek zamanla yazılır (`POST /vitrin-olay`). Bu hareketler ve profil alanları `contracts/dmbgn-canli-girdi-v1.schema.json` sözleşmesiyle birebir uyumludur; müşterinin sözleşme hazır oluşu `GET /dmbgn/canli-girdi` üzerinden ve panelde görüntülenir. Panelde müşteri seçince **Vitrin hareketleri** bölümü son 50 hareketi gösterir (`GET /vitrin-hareketleri`).
 
 ## B04 örnek üretimi
 

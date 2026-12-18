@@ -28,6 +28,40 @@ class ModelUnavailable(RuntimeError):
     pass
 
 
+def model_status(dsn):
+    """PostgreSQL kaynak arşivi ve sabit ağırlıklı DMBGN servisinin durumunu döndürür."""
+    archive = None
+    if dsn:
+        with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+            archive = conn.execute("""
+                SELECT arsiv_id, oturum_sayisi, davranis_sayisi, urun_sayisi, aktarim_zamani
+                FROM demo.dmbgn_kaynak_arsivleri WHERE arsiv_id=%s
+            """, (ARCHIVE_ID,)).fetchone()
+    url = os.environ.get("VTYS_DMBGN_URL", "http://dmbgn-model:8040").rstrip("/") + "/durum"
+    service_ready = False
+    service_model = None
+    try:
+        with urlopen(url, timeout=3) as response:
+            payload = json.load(response)
+            service_ready = bool(payload.get("hazir")) and payload.get("model") == RUN
+            service_model = payload.get("model")
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+        service_ready = False
+    return {
+        "hazir": bool(archive) and service_ready,
+        "kaynak_arsiv_yuklu": bool(archive),
+        "arsiv": None if not archive else {
+            "arsiv_id": archive["arsiv_id"],
+            "oturum_sayisi": int(archive["oturum_sayisi"]),
+            "davranis_sayisi": int(archive["davranis_sayisi"]),
+            "urun_sayisi": int(archive["urun_sayisi"]),
+            "aktarim_zamani": archive["aktarim_zamani"].isoformat(),
+        },
+        "model_servisi_hazir": service_ready,
+        "model_kosu_id": service_model or RUN,
+    }
+
+
 def eligible_coupons(dsn, customer, product, after="", search="", coupons=None, limit=21):
     if not dsn or not customer or not product:
         return []
@@ -68,6 +102,36 @@ def eligible_coupons(dsn, customer, product, after="", search="", coupons=None, 
                   coupons=coupons, limit=limit)).fetchall()
 
 
+def eligible_samples(dsn, product="demo-urun-001", limit=6):
+    """Kaynakta uygun oturumu ve teklif öncesi davranışı olan örnek müşterileri listeler."""
+    if not dsn:
+        return []
+    product = (product or "demo-urun-001").strip()
+    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+        rows = conn.execute("""
+            SELECT s.musteri_id, count(DISTINCT q.kupon_id) AS uygun_kupon_sayisi
+            FROM demo.urun_kombinasyonlari uc
+            JOIN demo.kombinasyonlar k USING (kombinasyon_id)
+            JOIN demo.kampanyalar c USING (kampanya_id)
+            JOIN demo.kuponlar q USING (kombinasyon_id)
+            JOIN demo.dmbgn_kaynak_oturumlari s
+              ON s.arsiv_id = %(archive)s
+             AND s.kaynak_kupon_id = q.kaynak_kupon_id
+             AND s.kampanya = c.kaynak_kampanya_id
+             AND s.minimum_sepet = k.minimum_sepet_tutari
+             AND s.indirim = k.indirim_tutari
+            WHERE uc.urun_id = %(product)s AND q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari
+              AND EXISTS (SELECT 1 FROM demo.dmbgn_kaynak_davranislari d
+                          WHERE d.arsiv_id = s.arsiv_id AND d.oturum_id = s.oturum_id
+                            AND d.asama = 'bef' AND d.sira <= 10 AND d.davranis_sirasi < s.toplama_sirasi)
+            GROUP BY s.musteri_id
+            ORDER BY (s.musteri_id IN ('demo-musteri-001', 'dmbgn-11850')) DESC,
+                     count(DISTINCT q.kupon_id) DESC, s.musteri_id
+            LIMIT %(limit)s
+        """, dict(archive=ARCHIVE_ID, product=product, limit=limit)).fetchall()
+    return [{"musteri_id": r["musteri_id"], "uygun_kupon_sayisi": int(r["uygun_kupon_sayisi"])} for r in rows]
+
+
 def coupon_page(dsn, customer, product, after, search):
     rows = eligible_coupons(dsn, customer, product, after=after, search=search)
     return {"kuponlar": rows[:20], "sonraki": rows[19]["kupon_id"] if len(rows) > 20 else None}
@@ -95,8 +159,9 @@ def score_batch(dsn, batch, scorer=score_sessions):
     rows = batch["satirlar"]
     if not 1 <= len(rows) <= 100 or any(not isinstance(row, dict) or "skor_bilgisi" in row or "dmbgn_esleme" in row for row in rows):
         raise ModelOfferError("Yalnız seçilen kaynak kuponlar değerlendirilebilir.")
+    requested_products = {row["urun_id"] for row in rows if isinstance(row.get("urun_id"), str)}
     with psycopg.connect(dsn, connect_timeout=4) as conn:
-        checked = validate(batch, validation_catalog(conn))
+        checked = validate(batch, validation_catalog(conn, requested_products))
     if checked["durum"] != "dogrulandi":
         raise ModelOfferError("Kupon bilgileri veya geçerlilik tarihleri geçersiz.")
     customers, products = {row["musteri_id"] for row in rows}, {row["urun_id"] for row in rows}
@@ -139,7 +204,7 @@ def score_batch(dsn, batch, scorer=score_sessions):
                 raise ValueError
             live[row["satir_anahtari"]] = dict(skor=probability, tur="sabit_dmbgn",
                 skor_hedefi="voucher_redeemed_if_collected", skor_kaynagi=SOURCE, kosu_id=RUN,
-                skor_zamani=produced, veri_kesimi=None, kaynak_toplama_sirasi=origin["toplama_sirasi"],
+                skor_zamani=produced, veri_kesimi=produced, kaynak_toplama_sirasi=origin["toplama_sirasi"],
                 kaynak_oturum_id=origin["oturum_id"])
     except (KeyError, TypeError, ValueError, OverflowError) as exc:
         raise ModelUnavailable("Modelin döndürdüğü skor veya kaynak eşleşmesi geçersiz.") from exc
@@ -147,3 +212,113 @@ def score_batch(dsn, batch, scorer=score_sessions):
     if result["durum"] != "dogrulandi" or not result.get("kaydedildi"):
         raise ModelOfferError("Teklif kaydedilemedi. Kuponları yeniden seçin.")
     return {"parti": batch, "sonuc": result, "veri_turu": "kaynak_oturumu_yeniden_puanlama"}
+
+
+def live_input_readiness(dsn, customer_id, product_id="", coupon_id=""):
+    """Müşterinin vitrin/panel kayıtlarını dmbgn-canli-girdi-v1 sözleşmesine göre özetler."""
+    if not dsn or not customer_id:
+        return None
+    customer_id = customer_id.strip()
+    product_id = (product_id or "").strip()
+    coupon_id = (coupon_id or "").strip()
+    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+        profile = conn.execute("""
+            SELECT k.musteri_id, k.kaynak, k.kaynak_kullanici_id,
+                   p.cinsiyet, p.yas_seviyesi, p.alisveris_seviyesi,
+                   p.alisveris_sikligi, p.ortalama_sepet, p.toplam_siparis,
+                   p.indirimli_siparis_sayisi, p.en_yuksek_siparis, p.en_dusuk_siparis
+            FROM demo.kullanicilar k
+            LEFT JOIN demo.musteri_profilleri p USING (musteri_id)
+            WHERE k.musteri_id = %s
+        """, (customer_id,)).fetchone()
+        behaviors = conn.execute("""
+            SELECT v.olay_zamani, v.olay_turu, u.kaynak_urun_id, u.kategori_id, u.marka_id, u.fiyat_seviyesi
+            FROM demo.vitrin_olaylari v
+            JOIN demo.urunler u USING (urun_id)
+            WHERE v.musteri_id = %s AND v.olay_turu IN ('sepete_ekle', 'siparis_ver')
+              AND u.kaynak_urun_id ~ '^[0-9]+$'
+              AND u.kategori_id ~ '^[0-9]+$'
+              AND u.marka_id ~ '^[0-9]+$'
+              AND u.fiyat_seviyesi IS NOT NULL
+            ORDER BY v.olay_zamani DESC, v.olay_id DESC
+            LIMIT 20
+        """, (customer_id,)).fetchall()
+        source_stats = conn.execute("""
+            SELECT count(*) AS toplam_oturum,
+                   count(*) FILTER (WHERE EXISTS (
+                       SELECT 1 FROM demo.dmbgn_kaynak_davranislari d
+                       WHERE d.arsiv_id = s.arsiv_id AND d.oturum_id = s.oturum_id
+                         AND d.asama = 'bef' AND d.sira <= 10 AND d.davranis_sirasi < s.toplama_sirasi
+                   )) AS uygun_oturum
+            FROM demo.dmbgn_kaynak_oturumlari s
+            WHERE s.arsiv_id = %s AND s.musteri_id = %s
+        """, (ARCHIVE_ID, customer_id)).fetchone()
+        coupon_row = None
+        if product_id and coupon_id:
+            coupon_row = conn.execute("""
+                SELECT q.kupon_id, q.kaynak_kupon_id, c.kampanya_id, c.kaynak_kampanya_id,
+                       k.minimum_sepet_tutari, k.indirim_tutari
+                FROM demo.urun_kombinasyonlari uc
+                JOIN demo.kombinasyonlar k USING (kombinasyon_id)
+                JOIN demo.kampanyalar c USING (kampanya_id)
+                JOIN demo.kuponlar q USING (kombinasyon_id)
+                WHERE uc.urun_id = %s AND q.kupon_id = %s
+            """, (product_id, coupon_id)).fetchone()
+
+    missing = []
+    if not profile or profile["cinsiyet"] is None:
+        missing.append("profil.cinsiyet")
+    if not profile or profile["yas_seviyesi"] is None:
+        missing.append("profil.yas_seviyesi")
+    if not profile or profile["alisveris_seviyesi"] is None:
+        missing.append("profil.alisveris_seviyesi")
+    if not behaviors:
+        missing.append("davranislar (vitrinde DMBGN ürününe sepet veya sipariş hareketi)")
+
+    davranis_list = [
+        {
+            "zaman": row["olay_zamani"].isoformat(),
+            "tur": "sepet" if row["olay_turu"] == "sepete_ekle" else "siparis",
+            "urun_kaynak_id": int(row["kaynak_urun_id"]),
+            "kategori_id": int(row["kategori_id"]),
+            "marka_id": int(row["marka_id"]),
+            "fiyat_seviyesi": int(row["fiyat_seviyesi"]),
+        }
+        for row in reversed(behaviors)
+    ]
+
+    snapshot = {
+        "surum": 1,
+        "musteri_id": customer_id,
+        "urun_id": product_id or None,
+        "kupon_id": coupon_row["kupon_id"] if coupon_row else (coupon_id or None),
+        "kaynak_kupon_id": coupon_row["kaynak_kupon_id"] if coupon_row else None,
+        "kampanya_id": coupon_row["kampanya_id"] if coupon_row else None,
+        "veri_kesimi": datetime.now(ISTANBUL).replace(microsecond=0).isoformat(),
+        "profil": {
+            "cinsiyet": None if not profile else profile["cinsiyet"],
+            "yas_seviyesi": None if (not profile or profile["yas_seviyesi"] is None) else f"{float(profile['yas_seviyesi']):.1f}",
+            "alisveris_seviyesi": None if (not profile or profile["alisveris_seviyesi"] is None) else f"{float(profile['alisveris_seviyesi']):.1f}",
+            "siparis_sayisi": 0 if not profile else int(profile["alisveris_sikligi"] or 0),
+            "toplam_tutar": 0.0 if not profile else float(profile["toplam_siparis"] or 0),
+            "indirimli_siparis_sayisi": 0 if not profile else int(profile["indirimli_siparis_sayisi"] or 0),
+            "en_yuksek_siparis": 0.0 if not profile else float(profile["en_yuksek_siparis"] or 0),
+            "ortalama_siparis": 0.0 if not profile else float(profile["ortalama_sepet"] or 0),
+            "en_dusuk_siparis": 0.0 if not profile else float(profile["en_dusuk_siparis"] or 0),
+        },
+        "kupon": None if not coupon_row else {
+            "minimum_sepet": float(coupon_row["minimum_sepet_tutari"]),
+            "indirim": float(coupon_row["indirim_tutari"]),
+        },
+        "davranis_tamam": bool(davranis_list),
+        "davranislar": davranis_list,
+    }
+    return {
+        "sozlesme": "dmbgn-canli-girdi-v1",
+        "canli_girdi_hazir": len(missing) == 0,
+        "eksik_alanlar": missing,
+        "kaynak_oturum_sayisi": int(source_stats["toplam_oturum"]) if source_stats else 0,
+        "uygun_kaynak_oturum_sayisi": int(source_stats["uygun_oturum"]) if source_stats else 0,
+        "vitrin_davranis_sayisi": len(davranis_list),
+        "girdi_ozeti": snapshot,
+    }
