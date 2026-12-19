@@ -79,7 +79,7 @@
     return Number(n || 0).toLocaleString('tr-TR');
   }
 
-  function createCustomerSpace({ onSelect, onSubtitle }) {
+  function createCustomerSpace({ onSelect, onDeselect, onSubtitle }) {
     const stage = document.getElementById('space-stage');
     const canvas = document.getElementById('space-canvas');
     if (!stage || !canvas) return null;
@@ -97,6 +97,9 @@
     const elCorrLabel = document.getElementById('space-corr-label');
     const elGroupBtn = document.getElementById('space-group-btn');
     const elLoadMore = document.getElementById('space-load-more');
+    const elLoadLess = document.getElementById('space-load-less');
+    const STEP = 300;
+    const label = node => node.ad || node.id;
     const elLoadSummary = document.getElementById('space-load-summary');
     const elCallout = document.getElementById('space-callout');
     const elCalloutTitle = document.getElementById('callout-title');
@@ -233,10 +236,11 @@
           mainSpan.textContent = state.loading
             ? 'Noktalar yükleniyor…'
             : state.hasMore
-              ? 'Daha fazla nokta yükle'
+              ? STEP + ' nokta ekle'
               : 'Tüm noktalar gösteriliyor';
         }
       }
+      if (elLoadLess) elLoadLess.disabled = state.loading || state.limit <= STEP;
       if (onSubtitle) {
         onSubtitle(state.totalCustomers);
       }
@@ -248,14 +252,14 @@
         return;
       }
       elCallout.hidden = false;
-      elCalloutTitle.textContent = node.id + ' · seçili';
+      elCalloutTitle.textContent = label(node) + ' · seçili';
       elCalloutSegment.textContent = 'Segment: ' + node.segment_etiketi;
       const pct = Math.round(node.uniqueness_score * 100);
       elCalloutUniqueness.textContent = 'Veri özgünlüğü: %' + pct + ' (' + uniquenessTier(node.uniqueness_score) + ')';
       elCalloutEdges.textContent = 'Bağlı müşteri: ' + formatNumber(node.bag_sayisi);
       if (node.en_guclu_bag) {
         elCalloutStrongest.textContent =
-          'En güçlü bağ: ' + node.en_guclu_bag.hedef + ' (' + node.en_guclu_bag.weight.toFixed(2) + ')';
+          'En güçlü bağ: ' + (node.en_guclu_bag.ad || node.en_guclu_bag.hedef) + ' (' + node.en_guclu_bag.weight.toFixed(2) + ')';
       } else {
         elCalloutStrongest.textContent = 'En güçlü bağ: bu eşikte yok';
       }
@@ -780,7 +784,7 @@
       elHoverTip.hidden = false;
       const pct = Math.round(hit.node.uniqueness_score * 100);
       elHoverTip.textContent =
-        hit.node.id + ' · ' + hit.node.segment + ' · Özgünlük %' + pct + ' · ' + hit.node.bag_sayisi + ' bağ';
+        label(hit.node) + ' · ' + hit.node.segment + ' · Özgünlük %' + pct + ' · ' + hit.node.bag_sayisi + ' bağ';
       const tipW = elHoverTip.offsetWidth || 220;
       const left = Math.max(12, Math.min(state.width - tipW - 12, hit.sx + 14));
       const top = Math.max(12, hit.sy - 34);
@@ -847,7 +851,14 @@
       }
       if (wasClick) {
         const hit = hitTest(event.clientX, event.clientY);
-        if (hit) {
+        if (!hit || hit.node.id === state.selectedId) {
+          // Boş alana ya da seçili müşteriye yeniden tıklamak seçimi kaldırır.
+          if (state.selectedId) {
+            state.selectedId = null;
+            elCallout.hidden = true;
+            if (onDeselect) onDeselect();
+          }
+        } else {
           state.selectedId = hit.node.id;
           elHoverTip.hidden = true;
           if (onSelect) onSelect(hit.node.id);
@@ -928,7 +939,14 @@
     if (elLoadMore) {
       elLoadMore.onclick = () => {
         if (state.loading || !state.hasMore) return;
-        state.limit = Math.min(1500, state.limit + 300);
+        state.limit = Math.min(1500, state.limit + STEP);
+        fetchSpace();
+      };
+    }
+    if (elLoadLess) {
+      elLoadLess.onclick = () => {
+        if (state.loading || state.limit <= STEP) return;
+        state.limit = Math.max(STEP, state.limit - STEP);
         fetchSpace();
       };
     }
@@ -951,7 +969,11 @@
 
     return {
       setSelected(id) {
-        if (!id) return;
+        if (!id) {
+          state.selectedId = null;
+          elCallout.hidden = true;
+          return;
+        }
         const changed = state.selectedId !== id;
         state.selectedId = id;
         if (state.nodeMap.has(id)) {
@@ -969,8 +991,8 @@
       focusSearchMatch() {
         const q = state.search.toLowerCase();
         if (!q) return;
-        const exact = state.nodes.find(n => n.id.toLowerCase() === q);
-        const partial = exact || state.nodes.find(n => n.id.toLowerCase().includes(q));
+        const exact = state.nodes.find(n => n.id.toLowerCase() === q || (n.ad || '').toLocaleLowerCase('tr') === q);
+        const partial = exact || state.nodes.find(n => n.id.toLowerCase().includes(q) || (n.ad || '').toLocaleLowerCase('tr').includes(q));
         if (partial) {
           state.selectedId = partial.id;
           focusNode(partial.id);

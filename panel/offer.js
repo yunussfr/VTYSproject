@@ -219,7 +219,17 @@ function setStoredCustomer(id) {
   }
 }
 
+// DMBGN demografi kodlarının okunur karşılıkları. Kaynak veri kodların anlamını vermez;
+// cinsiyet 0/1 ve yaş seviyesi 1–8 için aşağıdaki eşleme varsayımdır (README: Vitrin süs verisi).
 const GENDER_LABELS = { '0': 'Kadın', '1': 'Erkek', 'default': 'Belirtilmemiş' };
+const AGE_LABELS = { '0': 'Belirtilmemiş', '1': '18 yaş altı', '2': '18–24 yaş', '3': '25–29 yaş', '4': '30–34 yaş',
+  '5': '35–39 yaş', '6': '40–44 yaş', '7': '45–49 yaş', '8': '50 yaş ve üzeri' };
+function purchaseLabel(value) {
+  const level = Number(value);
+  if (value == null || value === '') return 'Belirtilmedi';
+  if (!Number.isFinite(level) || level < 1) return 'Belirsiz';
+  return (level <= 3 ? 'Düşük' : level <= 7 ? 'Orta' : 'Yüksek') + ' (' + level + '/10)';
+}
 
 function formatDemographic(labelMap, val, prefix = '') {
   if (val == null || val === '') return 'Belirtilmedi';
@@ -294,28 +304,28 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
   addInput('tercih_kategori', customerView ? 'İlgilendiğim kategori' : 'Tercih kategorisi', isNew ? '' : (profile?.tercih_kategori || ''), {
     placeholder: 'Kahve, Elektronik…',
   });
-  addInput('cinsiyet', 'Cinsiyet kodu', isNew ? '' : (profile?.cinsiyet ?? ''), {
+  addInput('cinsiyet', 'Cinsiyet', isNew ? '' : (profile?.cinsiyet ?? ''), {
     tag: 'select',
     options: [
       ['', 'Belirtilmedi'],
-      ['0', 'Kod 0'],
-      ['1', 'Kod 1'],
-      ['default', 'Varsayılan (default)'],
+      ['0', GENDER_LABELS['0']],
+      ['1', GENDER_LABELS['1']],
+      ['default', GENDER_LABELS.default],
     ],
   });
-  addInput('yas_seviyesi', 'Yaş seviyesi (0–8)', isNew ? '' : (profile?.yas_seviyesi ?? ''), {
+  addInput('yas_seviyesi', 'Yaş aralığı', isNew ? '' : (profile?.yas_seviyesi ?? ''), {
     tag: 'select',
     options: [
       ['', 'Belirtilmedi'],
-      ...Array.from({ length: 9 }, (_, i) => [String(i), 'Seviye ' + i]),
+      ...Array.from({ length: 9 }, (_, i) => [String(i), AGE_LABELS[String(i)]]),
     ],
   });
-  addInput('alisveris_seviyesi', 'Alışveriş seviyesi', isNew ? '' : (profile?.alisveris_seviyesi ?? ''), {
+  addInput('alisveris_seviyesi', 'Alışveriş düzeyi', isNew ? '' : (profile?.alisveris_seviyesi ?? ''), {
     tag: 'select',
     options: [
       ['', 'Belirtilmedi'],
-      ['-1', 'Belirsiz (-1)'],
-      ...Array.from({ length: 10 }, (_, i) => [String(i + 1), 'Seviye ' + (i + 1)]),
+      ['-1', 'Belirsiz'],
+      ...Array.from({ length: 10 }, (_, i) => [String(i + 1), purchaseLabel(i + 1)]),
     ],
   });
   if (!customerView) {

@@ -308,17 +308,20 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
                         WHEN %(search)s <> '' AND (
                             strpos(lower(u.musteri_id), lower(%(search)s)) > 0
                             OR strpos(lower(coalesce(k.kaynak_kullanici_id, '')), lower(%(search)s)) > 0
+                            OR strpos(lower(coalesce(p.ad_soyad, '')), lower(%(search)s)) > 0
                         ) THEN 2
                         WHEN ok.komsu_id IS NOT NULL THEN 3
                         ELSE 4
-                    END AS oncelik
+                    END AS oncelik,
+                    p.ad_soyad
                 FROM demo.musteri_uzay_koordinatlari u
                 JOIN demo.kullanicilar k USING (musteri_id)
+                LEFT JOIN demo.musteri_profilleri p USING (musteri_id)
                 LEFT JOIN odak_komsular ok ON ok.komsu_id = u.musteri_id
                 WHERE (%(cluster_id)s::smallint IS NULL OR u.cluster_id = %(cluster_id)s::smallint)
                    OR (%(selected)s <> '' AND u.musteri_id = %(selected)s)
             )
-            SELECT musteri_id, x, y, z, uniqueness_score, cluster_id, segment_adi, segment_etiketi
+            SELECT musteri_id, x, y, z, uniqueness_score, cluster_id, segment_adi, segment_etiketi, ad_soyad
             FROM sirali
             ORDER BY oncelik, uniqueness_score DESC, musteri_id
             LIMIT %(limit)s
@@ -336,6 +339,7 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
         node_ids = [row["musteri_id"] for row in node_rows]
         edges = []
         stats = {}
+        names = {row["musteri_id"]: row["ad_soyad"] for row in node_rows}
         if node_ids:
             edge_rows = query(
                 conn,
@@ -388,6 +392,12 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
                 {"min_weight": min_weight, "ids": node_ids},
             ).fetchall()
             stats = {row["musteri_id"]: row for row in stat_rows}
+            # En güçlü bağın karşı ucu haritada olmayabilir; adı ayrıca okunur.
+            neighbour_ids = sorted({row["komsu_id"] for row in stat_rows} - set(node_ids))
+            if neighbour_ids:
+                names.update({row["musteri_id"]: row["ad_soyad"] for row in conn.execute(
+                    "SELECT musteri_id, ad_soyad FROM demo.musteri_profilleri WHERE musteri_id = ANY(%s)",
+                    (neighbour_ids,)).fetchall()})
 
     dugumler = []
     for row in node_rows:
@@ -395,6 +405,7 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
         dugumler.append(
             {
                 "id": row["musteri_id"],
+                "ad": row["ad_soyad"],
                 "x": float(row["x"]),
                 "y": float(row["y"]),
                 "z": float(row["z"]),
@@ -404,7 +415,7 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
                 "segment_etiketi": row["segment_etiketi"],
                 "bag_sayisi": int(st["bag_sayisi"]) if st else 0,
                 "en_guclu_bag": (
-                    {"hedef": st["komsu_id"], "weight": float(st["weight"])} if st else None
+                    {"hedef": st["komsu_id"], "ad": names.get(st["komsu_id"]), "weight": float(st["weight"])} if st else None
                 ),
             }
         )

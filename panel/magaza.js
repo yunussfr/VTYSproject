@@ -123,8 +123,8 @@ function renderStoreProfile(profile) {
     ['Şehir', profile.sehir],
     ['İlgilendiğim kategori', profile.tercih_kategori],
     ['Cinsiyet', formatDemographic(GENDER_LABELS, profile.cinsiyet)],
-    ['Yaş seviyesi', formatDemographic(null, profile.yas_seviyesi, 'Seviye')],
-    ['Alışveriş seviyesi', formatDemographic({ '-1': 'Belirsiz (-1)' }, profile.alisveris_seviyesi, 'Seviye')],
+    ['Yaş aralığı', formatDemographic(AGE_LABELS, profile.yas_seviyesi)],
+    ['Alışveriş düzeyi', purchaseLabel(profile.alisveris_seviyesi)],
     ['Sipariş geçmişi', `${Number(profile.alisveris_sikligi || 0).toLocaleString('tr-TR')} sipariş (${Number(profile.indirimli_siparis_sayisi || 0).toLocaleString('tr-TR')} indirimli)`],
     ['Ortalama / Toplam sepet', `${fmtMoney(profile.ortalama_sepet)} · Toplam ${fmtMoney(profile.toplam_siparis)}`],
   ];

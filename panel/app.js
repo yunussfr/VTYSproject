@@ -337,8 +337,8 @@ function renderProfile(profile) {
       ['Kayıt kaynağı', profile.kaynak ? 'DMBGN arşivi' : profile.kayitli ? 'Panel hesabı' : 'Henüz kayıt yok']]],
     ['Demografi ve alışveriş', [
       ['Cinsiyet', formatDemographic(GENDER_LABELS, profile.cinsiyet)],
-      ['Yaş seviyesi', formatDemographic(null, profile.yas_seviyesi, 'Seviye')],
-      ['Alışveriş seviyesi', formatDemographic({'-1': 'Belirsiz (-1)'}, profile.alisveris_seviyesi, 'Seviye')],
+      ['Yaş aralığı', formatDemographic(AGE_LABELS, profile.yas_seviyesi)],
+      ['Alışveriş düzeyi', purchaseLabel(profile.alisveris_seviyesi)],
       ['Toplam sipariş', tl(profile.toplam_siparis)],
       ['En düşük / yüksek', tl(profile.en_dusuk_siparis) + ' / ' + tl(profile.en_yuksek_siparis)]]],
     ['Benzerlik haritası', space
@@ -1113,6 +1113,7 @@ $('product-only-eligible').onchange = () => {
 if (window.CustomerSpace) {
   customerSpace = window.CustomerSpace.create({
     onSelect: id => selectCustomer(id),
+    onDeselect: () => {},
     onSubtitle: count => updateSpaceSubtitle(count),
   });
 }

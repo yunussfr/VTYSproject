@@ -126,6 +126,14 @@ docker compose run --rm -T --no-deps -v "$PWD/scripts:/work/scripts:ro" app pyth
 python3 scripts/vitrin_susleme.py --gorseller panel/gorseller
 ```
 
+DMBGN demografi alanları yalnız kod içerir; ekranda okunur karşılıklar gösterilir ve bunlar varsayımdır: cinsiyet 0 = kadın, 1 = erkek; yaş seviyesi 0 = belirtilmemiş, 1–8 = yaş aralıkları (18 altı … 50 ve üzeri); alışveriş seviyesi 1–10 düşük/orta/yüksek. Veritabanındaki kodlar değişmez.
+
+Sunum öncesi panelde gerçek hareket görünmesi için vitrin akışı otomatik oynatılabilir; betik veritabanına doğrudan yazmaz, vitrinin kullandığı istekleri gönderir (ürün görüntüleme, sepet, kupon kabul/ret, sipariş):
+
+```bash
+python3 scripts/vitrin_oynat.py            # dört örnek müşteri; --musteri dmbgn-6777:kabul ... ile seçilebilir
+```
+
 Kaynaklar ve lisanslar: [scripts/vitrin_veri/KAYNAKLAR.md](scripts/vitrin_veri/KAYNAKLAR.md). `--geri` eski adlara döndürür.
 
 ## Tarayıcı testleri (Playwright)
