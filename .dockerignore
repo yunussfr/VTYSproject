@@ -3,6 +3,8 @@
 !panel/**
 !autokdd/
 !autokdd/**
+!vitrin/
+!vitrin/**
 !sql/
 !sql/**
 !contracts/

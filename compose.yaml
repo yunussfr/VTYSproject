@@ -1,4 +1,9 @@
 x-postgres: &postgres postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+# Entegrasyon sırları: üretimde .env ile değiştirin. Mağaza anahtarı iki serviste aynı olmalıdır.
+x-auth: &auth
+  VTYS_MAGAZA_ADI: vitrin
+  VTYS_MAGAZA_ANAHTARI: ${VTYS_MAGAZA_ANAHTARI:-local-demo-only-vitrin}
+
 x-client: &client
   PGHOST: db
   PGDATABASE: vtys
@@ -38,10 +43,15 @@ services:
       migrate:
         condition: service_completed_successfully
     environment:
-      <<: *client
+      <<: [*client, *auth]
       VTYS_DEMO_DSN: dbname=vtys
       VTYS_BIND: 0.0.0.0
       VTYS_DMBGN_URL: http://dmbgn-model:8040
+      VTYS_VITRIN_URL: http://127.0.0.1:${VTYS_VITRIN_PORT:-8031}
+      VTYS_PERSONEL_KULLANICI: ${VTYS_PERSONEL_KULLANICI:-yonetici@kuponatolyesi.test}
+      VTYS_PERSONEL_SIFRE: ${VTYS_PERSONEL_SIFRE:-local-demo-only}
+      VTYS_OTURUM_SIRRI: ${VTYS_OTURUM_SIRRI:-local-demo-only-oturum}
+      VTYS_DEMO_HESAPLARI: "1"
     ports:
       - "127.0.0.1:${VTYS_PORT:-8030}:8030"
     healthcheck:
@@ -49,6 +59,23 @@ services:
       interval: 3s
       timeout: 3s
       retries: 10
+
+  # Örnek mağaza: kupon modülünü kullanan ayrı uygulama. Müşteri girişini kendisi yapar,
+  # kupon modülüne yalnız iç ağdan ve mağaza anahtarıyla bağlanır.
+  vitrin:
+    build: .
+    command: ["python", "-m", "vitrin"]
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      <<: [*client, *auth]
+      VTYS_DEMO_DSN: dbname=vtys
+      VTYS_BIND: 0.0.0.0
+      VTYS_KUPON_URL: http://app:8030
+      VTYS_VITRIN_SIRRI: ${VTYS_VITRIN_SIRRI:-local-demo-only-vitrin-oturum}
+    ports:
+      - "127.0.0.1:${VTYS_VITRIN_PORT:-8031}:8031"
 
   dmbgn-model:
     build:

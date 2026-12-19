@@ -14,7 +14,7 @@ docker compose exec app python -m autokdd --dosya examples/b02/gecerli.json
 docker compose exec app python -m autokdd --parti b02-gecerli
 ```
 
-[Kupon paneli](http://127.0.0.1:8030) yalnızca yerel makineden açılır. PostgreSQL 17 hazır olunca `migrate` şemayı ve örnek kataloğu kurar. `Exited (0)` başarılı kurulum anlamına gelir. Uygulama bundan sonra başlar. İlk CLI çağrısı beş satır ekler. Tekrar denemeleri yeni koşu açar ve sıfır satır ekler.
+[Kupon paneli](http://127.0.0.1:8030) ve [mağaza vitrini](http://127.0.0.1:8031/magaza) yalnızca yerel makineden açılır; ikisi de giriş ister (bkz. **Entegrasyon ve yetkilendirme**). PostgreSQL 17 hazır olunca `migrate` şemayı ve örnek kataloğu kurar. `Exited (0)` başarılı kurulum anlamına gelir. Uygulama bundan sonra başlar. İlk CLI çağrısı beş satır ekler. Tekrar denemeleri yeni koşu açar ve sıfır satır ekler.
 
 İlk çalıştırmadan önce isterseniz `.env.example` dosyasını `.env` olarak kopyalayıp portu ve yerel parolayı değiştirin. Varsayılan parola yalnız yerel ders demosu içindir. Veritabanı portu ana makineye açılmaz. `docker compose down` servisleri durdurur ve proje verisini yerel volume içinde korur. Aynı portta ayrıca Python panelini başlatmayın.
 
@@ -108,7 +108,7 @@ docker compose run --rm -T --no-deps -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRIT
 
 ## Mağaza vitrini
 
-[Mağaza vitrini](http://127.0.0.1:8030/magaza) katalogla açılır; ürün sayfası `?urun=`, hesap sayfası `?hesap=1` adresindedir ve tarayıcının geri düğmesi çalışır. Vitrin, bir mağazanın ürün sayfasında mevcut teklif API’siyle kuponu nasıl gösterip müşteri kararını ve alışveriş davranışlarını kaydedebildiğini örnekler. Vitrin yalnız müşterinin göreceği alanları içerir: aranabilir ürün ızgarası (**Yalnız bana uygun kuponlu ürünler** süzgeciyle), ürün kartında **Sepete ekle** / **Sipariş ver** işlemleri, kupon teklifi ve **Hesabım** altında iletişim + demografi bilgileri (`cinsiyet`, `yas_seviyesi`, `alisveris_seviyesi`) ile kabul edilen kuponlar. Model skoru ve teknik kimlikler vitrinde gösterilmez. Hesap değiştirmek için sağ üstteki müşteri adına tıklayıp müşteri kodu girin. **Bilgilerimi düzenle** yalnız müşteriye açık iletişim ve demografi alanlarını değiştirir (`POST /hesabim`). Üyelik seviyesi ve mağaza notu paneldeki profil düzenleyicide kalır. Sipariş istatistikleri (`ortalama_sepet`, `alisveris_sikligi`, `toplam_siparis`, `indirimli_siparis_sayisi`, `en_yuksek_siparis`, `en_dusuk_siparis`) hiçbir formdan elle yazılmaz; DMBGN kaynak aktarımından ve vitrindeki gerçek sipariş (`siparis_ver`) hareketlerinden otomatik türetilir.
+[Mağaza vitrini](http://127.0.0.1:8031/magaza) ayrı bir uygulamadır ve katalogla açılır; katalog girişsiz gezilir, kupon, sepet ve sipariş giriş ister; ürün sayfası `?urun=`, hesap sayfası `?hesap=1` adresindedir ve tarayıcının geri düğmesi çalışır. Vitrin, bir mağazanın ürün sayfasında mevcut teklif API’siyle kuponu nasıl gösterip müşteri kararını ve alışveriş davranışlarını kaydedebildiğini örnekler. Vitrin yalnız müşterinin göreceği alanları içerir: aranabilir ürün ızgarası (**Yalnız bana uygun kuponlu ürünler** süzgeciyle), ürün kartında **Sepete ekle** / **Sipariş ver** işlemleri, kupon teklifi ve **Hesabım** altında iletişim + demografi bilgileri (`cinsiyet`, `yas_seviyesi`, `alisveris_seviyesi`) ile kabul edilen kuponlar. Model skoru ve teknik kimlikler vitrinde gösterilmez. Hesap değiştirmek için sağ üstteki menüden çıkış yapıp başka hesapla girin. **Bilgilerimi düzenle** yalnız müşteriye açık iletişim ve demografi alanlarını değiştirir (`POST /hesabim`). Üyelik seviyesi ve mağaza notu paneldeki profil düzenleyicide kalır. Sipariş istatistikleri (`ortalama_sepet`, `alisveris_sikligi`, `toplam_siparis`, `indirimli_siparis_sayisi`, `en_yuksek_siparis`, `en_dusuk_siparis`) hiçbir formdan elle yazılmaz; DMBGN kaynak aktarımından ve vitrindeki gerçek sipariş (`siparis_ver`) hareketlerinden otomatik türetilir.
 
 Vitrindeki ürün görüntüleme (`urun_goruntuleme`), sepete ekleme (`sepete_ekle`), sipariş (`siparis_ver`), kupon gösterimi, ret, başka teklif isteği ve kabul `demo.vitrin_olaylari` tablosuna gerçek zamanla yazılır (`POST /vitrin-olay`). Bu hareketler ve profil alanları `contracts/dmbgn-canli-girdi-v1.schema.json` sözleşmesiyle birebir uyumludur; müşterinin sözleşme hazır oluşu `GET /dmbgn/canli-girdi` üzerinden ve panelde görüntülenir. Panelde müşteri seçince **Genel bakış** ekranındaki **Vitrin hareketleri** bölümü son 50 hareketi gösterir (`GET /vitrin-hareketleri`).
 
@@ -131,14 +131,58 @@ DMBGN demografi alanları yalnız kod içerir; ekranda okunur karşılıklar gö
 Sunum öncesi panelde gerçek hareket görünmesi için vitrin akışı otomatik oynatılabilir; betik veritabanına doğrudan yazmaz, vitrinin kullandığı istekleri gönderir (ürün görüntüleme, sepet, kupon kabul/ret, sipariş):
 
 ```bash
-python3 scripts/vitrin_oynat.py            # dört örnek müşteri; --musteri dmbgn-6777:kabul ... ile seçilebilir
+python3 scripts/vitrin_oynat.py            # dört sunum hesabıyla vitrine girer; --musteri eposta:kabul ... ile seçilebilir
 ```
 
 Kaynaklar ve lisanslar: [scripts/vitrin_veri/KAYNAKLAR.md](scripts/vitrin_veri/KAYNAKLAR.md). `--geri` eski adlara döndürür.
 
+## Entegrasyon ve yetkilendirme
+
+Kupon modülü gerçek bir mağazaya bağlanacak bir hizmet gibi çalışır. Compose'da üç taraf vardır:
+
+```
+ Müşteri tarayıcısı ──(e-posta+şifre, vitrin_oturum çerezi)──▶ Vitrin :8031  (vitrin/__main__.py)
+                                                                   │  Authorization: Bearer vitrin.<anahtar>
+                                                                   │  X-Musteri-Kimligi: <oturumdaki müşteri>
+                                                                   ▼
+ Personel tarayıcısı ──(e-posta+şifre, kupon_oturum çerezi)──▶ Kupon modülü :8030 (panel/__main__.py) ──▶ PostgreSQL
+```
+
+| Katman | Kim | Nasıl doğrulanır | Neye erişir |
+|---|---|---|---|
+| Panel girişi | Mağaza personeli | `POST /giris`, imzalı HttpOnly çerez (8 saat) | Panelin bütün ekranları ve uçları |
+| Vitrin girişi | Müşteri | Vitrinin kendi `POST /giris` ucu, ayrı sırla imzalı çerez | Yalnız kendi profili, kuponları ve hareketleri |
+| Mağaza anahtarı | Vitrin sunucusu | `Authorization: Bearer <mağaza>.<anahtar>` | Yalnız mağaza uçları: `/urunler`, `/urun`, `/magaza-teklifleri`, `/musteri-profil` (okuma), `/musteri-atamalari`, `/vitrin-olay`, `/magaza-teklif-uret`, `/teklif`, `/hesabim` |
+
+Anahtar tarayıcıya hiç gitmez; vitrin sunucusu her isteğe oturumdaki müşteriyi kendisi yazar. Kupon modülü ayrıca istekteki her müşteri kimliğinin (sorgu parametresi, gövdedeki `musteri_id`, partinin satırları, `teklif_id`'nin sahibi) `X-Musteri-Kimligi` ile aynı olduğunu denetler; başka müşterinin teklifini kabul etmeye çalışan istek `403` alır. Personel müşteri yerine geçemez: panel teklifleri yalnız önizler (**Önerilen teklifleri göster**), kabul ve ret kararını müşteri vitrinde verir.
+
+Tek tablo yeterlidir: `demo.hesaplar (kullanici_adi, sifre_ozeti, rol, musteri_id)`. `rol` müşteri, personel veya mağazadır; müşteri hesabı `demo.kullanicilar` kaydına bağlıdır. Şifreler ve mağaza anahtarı tuzlu scrypt özetiyle saklanır (Python standart kitaplığı, ek bağımlılık yok); oturumlar sunucuda tutulmaz, HMAC ile imzalanmış çerezdir.
+
+**DMBGN'den gelen müşteriler nasıl giriş yapar?** Aktarılan 13 bin müşterinin kaydı, geçmişi ve skorları vardır ama şifresi yoktur; gerçek bir mağazanın eski sistemden taşıdığı müşteriler gibi. Vitrindeki **Hesabımı etkinleştir** sekmesi müşteri numarası, e-posta ve yeni şifreyle hesabı bir kez açar ve müşteri geçmişine göre kuponları hemen görür. Gerçek üründe bu adım müşteriye gönderilen SMS veya e-posta koduyla doğrulanır; demoda kod adımı yoktur. **Yeni üyelik** sekmesi geçmişi olmayan yeni müşteri açar (`web-…`). Sunum için dört müşterinin hesabı hazır gelir (`VTYS_DEMO_HESAPLARI=1`):
+
+| E-posta | Müşteri | Şifre |
+|---|---|---|
+| `fatma.ozturk@ornek.test` | dmbgn-6777 | `local-demo-only` |
+| `ozlem.celik@ornek.test` | dmbgn-3912 | `local-demo-only` |
+| `hulya.bulut@ornek.test` | dmbgn-11420 | `local-demo-only` |
+| `kamil.arslan@ornek.test` | dmbgn-4875 | `local-demo-only` |
+
+Panel personeli: `yonetici@kuponatolyesi.test` / `local-demo-only`. Bütün şifreler, mağaza anahtarı ve çerez sırları `.env` ile değiştirilir (`VTYS_PERSONEL_KULLANICI`, `VTYS_PERSONEL_SIFRE`, `VTYS_MAGAZA_ANAHTARI`, `VTYS_OTURUM_SIRRI`, `VTYS_VITRIN_SIRRI`); varsayılanlar yalnız yerel ders demosu içindir. Hesaplar elle de hazırlanabilir: `docker compose exec app python -m autokdd.hesap`.
+
+Mağaza anahtarıyla doğrudan deneme:
+
+```bash
+curl -H 'Authorization: Bearer vitrin.local-demo-only-vitrin' -H 'X-Musteri-Kimligi: dmbgn-6777' \
+     'http://127.0.0.1:8030/musteri-atamalari?musteri=dmbgn-6777'   # 200
+curl -H 'Authorization: Bearer vitrin.local-demo-only-vitrin' -H 'X-Musteri-Kimligi: dmbgn-6777' \
+     'http://127.0.0.1:8030/musteri-atamalari?musteri=dmbgn-3912'   # 403
+```
+
+Demo kapsamı dışında kalanlar: giriş denemesi sınırlama, oturum iptali (çerez süresi dolana kadar geçerlidir), etkinleştirmede SMS/e-posta doğrulaması ve HTTPS (`Secure` çerez bayrağı).
+
 ## Tarayıcı testleri (Playwright)
 
-`e2e/` klasöründeki testler çalışan Compose yığınına (`http://127.0.0.1:8030`) bağlanır; her test masaüstü ve mobil görünümde koşar:
+`e2e/` klasöründeki testler çalışan Compose yığınına (panel `http://127.0.0.1:8030`, vitrin `http://127.0.0.1:8031`) bağlanır; `e2e/giris.setup.ts` önce personel ve Fatma Öztürk olarak giriş yapar, her test masaüstü ve mobil görünümde koşar:
 
 ```bash
 npm install
@@ -153,8 +197,12 @@ Veritabanına teklif yazan test varsayılan olarak atlanır; `VTYS_E2E_YAZ=1 npm
 Örnek üretici testler ve prova için `POST /autokdd/uret` üzerinden çalışır. Tohum 42 ve sürüm `b04-v1` ile aynı anonim müşteri için 18 Aralık tarihli iki geçmiş aday ve 21 Aralık tarihli üç kahve seti kuponu üretilir. Skorlar temsilidir.
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8030/autokdd/uret -Method Post -ContentType 'application/json' -Body '{"tohum":42}'
+$s = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+Invoke-RestMethod http://127.0.0.1:8030/giris -Method Post -WebSession $s -ContentType 'application/json' -Body '{"kullanici_adi":"yonetici@kuponatolyesi.test","sifre":"local-demo-only"}'
+Invoke-RestMethod http://127.0.0.1:8030/autokdd/uret -Method Post -WebSession $s -ContentType 'application/json' -Body '{"tohum":42}'
 ```
+
+Panel uçları personel oturumu ister; `python -m autokdd` komut satırı doğrudan veritabanına bağlandığı için girişten etkilenmez.
 
 ### PostgreSQL bağlantısı
 

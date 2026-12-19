@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Personel girişi · Kupon Atölyesi</title>
+<link rel="stylesheet" href="/style.css">
+<body class="auth-page">
+<main class="auth-card" aria-labelledby="auth-title">
+  <p class="auth-brand">Kupon Atölyesi</p>
+  <h1 id="auth-title">Personel girişi</h1>
+  <p class="auth-lead">Kupon yönetim paneli yalnız mağaza çalışanlarına açıktır.</p>
+  <form id="auth-form" class="auth-form">
+    <label>E-posta<input name="kullanici_adi" type="email" autocomplete="username" required autofocus></label>
+    <label>Şifre<input name="sifre" type="password" autocomplete="current-password" required></label>
+    <p class="auth-error" id="auth-error" role="alert" hidden></p>
+    <button type="submit" class="primary">Giriş yap</button>
+  </form>
+  <p class="auth-note">Müşteriyseniz <a id="auth-store-link" href="/magaza">mağaza vitrinine</a> gidin.</p>
+</main>
+<script>
+const form = document.getElementById('auth-form');
+const error = document.getElementById('auth-error');
+form.onsubmit = async event => {
+  event.preventDefault();
+  const button = form.querySelector('button');
+  button.disabled = true;
+  error.hidden = true;
+  try {
+    const res = await fetch('/giris', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(Object.fromEntries(new FormData(form)))});
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.mesaj || 'Giriş yapılamadı.');
+    location.replace('/' + location.hash);
+  } catch (err) {
+    error.textContent = err.message;
+    error.hidden = false;
+    form.sifre.select();
+  } finally {
+    button.disabled = false;
+  }
+};
+</script>
+</body>
+</html>

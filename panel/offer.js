@@ -64,7 +64,7 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
     (row.tur === 'temsili' ? 'Örnek tahmin ' : 'Tahmin ') +
     Number(row.skor).toLocaleString('tr-TR', {style:'percent',maximumFractionDigits:2});
   const reason = row => row.secim_gerekcesi === 'En yüksek skor' ? 'En yüksek kullanım olasılığı' : row.secim_gerekcesi;
-  const showOffer = customerView ? 'Başka kupon göster' : 'Bu kişiye teklif göster';
+  const showOffer = customerView ? 'Başka kupon göster' : 'Önerilen teklifleri göster';
   let active;
   function button(target, text, action) {
     const btn = add(target, 'button', text);
@@ -92,6 +92,28 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
       ids.push(`${row.kupon_id} · Teklif kimliği ${row.teklif_id} · Skor koşusu ${row.model_kosu_id}${origin}`);
     }
     technicalDetails(decisions, ids);
+  }
+  // Panel: personel müşteri adına karar vermez. Modelin bu müşteri ve ürün için önerdiği teklifler
+  // skor sırasıyla listelenir; kabul ve ret kararını müşteri vitrinde verir.
+  function renderRanking(data, t) {
+    const ranked = [...(data.adaylar || [])].sort((a, b) => (b.skor ?? -1) - (a.skor ?? -1));
+    const list = add(box, 'div', null, 'analysis offer-ranking');
+    add(list, 'h4', 'Modelin önerdiği teklifler');
+    add(list, 'p', 'Müşteriye vitrinde daha önce gösterilmemiş en olası kupon önerilir; reddederse sıradakine geçilir.', 'muted');
+    const ol = add(list, 'ol');
+    for (const row of ranked) {
+      const item = add(ol, 'li', null, row.kupon_id === t?.kupon_id ? 'is-current' : '');
+      add(item, 'b', couponCode(row.kupon_id, t?.kampanya_id) + ' · ' + money(row.indirim_tutari) + ' indirim');
+      const current = row.kupon_id === t?.kupon_id;
+      const state = current ? (data.durum === 'teklif' ? 'şu an müşteriye önerilen' : 'son önerilen')
+        : row.son_karar === 'kabul' ? 'müşteri kabul etti' : row.son_karar === 'ret' ? 'müşteri reddetti'
+        : row.gosterildi ? 'daha önce gösterildi' : 'sırada';
+      add(item, 'span', money(row.minimum_sepet_tutari) + ' ve üzeri · ' + score(row) + ' · ' + state);
+      if (!current && row.gosterildi) item.classList.add('is-shown');
+    }
+    const status = {reddedildi:'Müşteri bu teklifi vitrinde reddetti.', kabul_edildi:'Müşteri bu teklifi vitrinde kabul etti.',
+      aday_yok:'Seçilen adaylar arasında gösterilebilecek kupon kalmadı.'}[data.durum];
+    add(box, 'p', status || 'Kabul ve ret kararını müşteri vitrinde kendi hesabıyla verir.', 'muted');
   }
   function render(data, action) {
     box.replaceChildren();
@@ -124,6 +146,7 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
       }
       active = t;
     }
+    if (!customerView) return renderRanking(data, t);
     const controls = add(box, 'div', null, 'decisions');
     const noCounter = customerView ? 'Şu an size sunabileceğimiz başka bir kupon yok.' : 'Şu anda sunabileceğimiz başka bir teklif bulunmuyor.';
     if (data.durum === 'teklif') {
@@ -197,7 +220,7 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
       box.querySelectorAll('button[data-action]').forEach(b => b.disabled = false);
     }
   }
-  button(box, candidateList ? showOffer : 'Kuponu göster','ilk');
+  button(box, candidateList || !customerView ? showOffer : 'Kuponu göster','ilk');
   if (startImmediately) send('ilk');
 }
 

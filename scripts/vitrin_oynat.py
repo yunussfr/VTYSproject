@@ -1,6 +1,7 @@
 """Vitrin akışını gerçek uç noktalar üzerinden otomatik oynatır (sunum öncesi ısınma).
 
-Veritabanına doğrudan yazmaz: vitrinin kullandığı istekleri aynı sırayla gönderir
+Veritabanına doğrudan yazmaz: her müşteri vitrine e-posta ve şifresiyle giriş yapar,
+ardından vitrinin kullandığı istekleri aynı sırayla gönderir
 (ürün görüntüleme, sepete ekleme, kupon gösterme, kabul/ret, sipariş). Böylece panelde
 görünen sayılar gerçek akışla oluşur. Her müşteri için bir senaryo seçilir:
 
@@ -9,9 +10,10 @@ görünen sayılar gerçek akışla oluşur. Her müşteri için bir senaryo se�
   ret     : kuponu reddeder, indirimsiz sipariş verir
   gezinti : yalnız ürünlere bakar ve sepete ekler
 
-Kullanım: python3 scripts/vitrin_oynat.py [--adres http://127.0.0.1:8030] [--musteri dmbgn-6777:kabul ...]
+Kullanım: python3 scripts/vitrin_oynat.py [--adres http://127.0.0.1:8031] [--musteri eposta:senaryo ...]
 """
 import argparse
+import http.cookiejar
 import hashlib
 import json
 import math
@@ -23,23 +25,30 @@ from pathlib import Path
 
 CATALOG = {item["ad"]: item for item in json.loads(
     (Path(__file__).with_name("vitrin_veri") / "urunler.json").read_text(encoding="utf-8"))}
-DEFAULT_PLAN = ["dmbgn-6777:kabul", "dmbgn-3912:karsi", "dmbgn-11420:ret", "dmbgn-4875:gezinti"]
+DEFAULT_PLAN = ["fatma.ozturk@ornek.test:kabul", "ozlem.celik@ornek.test:karsi",
+                "hulya.bulut@ornek.test:ret", "kamil.arslan@ornek.test:gezinti"]
 
 
 class Storefront:
+    """Bir müşterinin tarayıcısı gibi: kendi oturum çerezini taşır."""
+
     def __init__(self, base):
         self.base = base.rstrip("/")
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+    def sign_in(self, email, password):
+        return self.post("/giris", {"eposta": email, "sifre": password})["musteri_id"]
 
     def get(self, path, **params):
         url = f"{self.base}{path}?{urllib.parse.urlencode(params)}"
-        with urllib.request.urlopen(url, timeout=60) as response:
+        with self.opener.open(url, timeout=60) as response:
             return json.load(response)
 
     def post(self, path, body):
         request = urllib.request.Request(self.base + path, data=json.dumps(body).encode(),
                                          headers={"Content-Type": "application/json"}, method="POST")
         try:
-            with urllib.request.urlopen(request, timeout=120) as response:
+            with self.opener.open(request, timeout=120) as response:
                 return json.load(response)
         except urllib.error.HTTPError as error:
             message = json.loads(error.read() or b"{}").get("mesaj", error.reason)
@@ -159,15 +168,18 @@ def play(shop, customer, scenario):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--adres", default="http://127.0.0.1:8030", help="vitrinin adresi")
-    parser.add_argument("--musteri", nargs="*", default=DEFAULT_PLAN, metavar="KIMLIK:SENARYO",
+    parser.add_argument("--adres", default="http://127.0.0.1:8031", help="vitrinin adresi")
+    parser.add_argument("--sifre", default="local-demo-only", help="örnek müşteri hesaplarının şifresi")
+    parser.add_argument("--musteri", nargs="*", default=DEFAULT_PLAN, metavar="EPOSTA:SENARYO",
                         help="senaryo: kabul, karsi, ret, gezinti (varsayılan: dört örnek müşteri)")
     args = parser.parse_args()
-    shop = Storefront(args.adres)
     failed = False
     for item in args.musteri:
-        customer, _, scenario = item.partition(":")
+        email, _, scenario = item.partition(":")
+        customer = email
         try:
+            shop = Storefront(args.adres)
+            customer = shop.sign_in(email, args.sifre)
             print(play(shop, customer, scenario or "kabul"))
         except (RuntimeError, OSError, KeyError) as error:
             failed = True

@@ -32,13 +32,11 @@
     <details class="store-account-menu">
       <summary class="store-user-pill" aria-label="Hesap menüsü"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-user"/></svg><span id="store-active-pill">Hesap yükleniyor…</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-down"/></svg></summary>
       <div class="store-menu-panel">
-        <a class="store-menu-link" href="/magaza?hesap=1" data-nav="hesap">Hesabım ve kuponlarım</a>
-        <form id="store-login-form" class="store-login-row">
-          <label>Başka müşteri numarasıyla giriş
-            <input type="text" id="store-login-input" placeholder="Müşteri no, örn. 9648" inputmode="text" autocomplete="off" required>
-          </label>
-          <button type="submit" class="primary">Giriş yap</button>
-        </form>
+        <div id="store-menu-signed-in" hidden>
+          <a class="store-menu-link" href="/magaza?hesap=1" data-nav="hesap">Hesabım ve kuponlarım</a>
+          <button type="button" class="store-menu-link" id="store-logout">Çıkış yap</button>
+        </div>
+        <a class="store-menu-link" id="store-menu-signin" href="/magaza?giris=1" data-nav="giris">Giriş yap veya üye ol</a>
       </div>
     </details>
   </div>
@@ -101,6 +99,39 @@
   </div>
 
   <!-- Hesap -->
+  <section class="store-view store-signin" data-store-view="giris" aria-labelledby="signin-title" hidden>
+    <div class="auth-card">
+      <h1 id="signin-title">Hesabınıza girin</h1>
+      <p class="auth-lead">Size özel kuponları görmek ve sipariş vermek için giriş yapın.</p>
+      <div class="auth-tabs" role="tablist" aria-label="Giriş seçenekleri">
+        <button type="button" role="tab" id="tab-giris" aria-controls="form-giris" aria-selected="true">Giriş</button>
+        <button type="button" role="tab" id="tab-etkinlestir" aria-controls="form-etkinlestir" aria-selected="false">Hesabımı etkinleştir</button>
+        <button type="button" role="tab" id="tab-kayit" aria-controls="form-kayit" aria-selected="false">Yeni üyelik</button>
+      </div>
+      <form class="auth-form" id="form-giris" role="tabpanel" aria-labelledby="tab-giris" data-endpoint="/giris">
+        <label>E-posta<input name="eposta" type="email" autocomplete="username" required></label>
+        <label>Şifre<input name="sifre" type="password" autocomplete="current-password" required></label>
+        <button type="submit" class="primary">Giriş yap</button>
+      </form>
+      <form class="auth-form" id="form-etkinlestir" role="tabpanel" aria-labelledby="tab-etkinlestir" data-endpoint="/etkinlestir" hidden>
+        <p class="auth-hint">Mağazamızdan daha önce alışveriş yaptıysanız kayıtlarınız hazır. Fişinizdeki müşteri numarasıyla hesabınızı açın; geçmişinize göre kuponlar hemen gelir.</p>
+        <label>Müşteri numarası<input name="musteri_no" inputmode="numeric" autocomplete="off" placeholder="örn. 9648" required></label>
+        <label>E-posta<input name="eposta" type="email" autocomplete="email" required></label>
+        <label>Yeni şifre<input name="sifre" type="password" autocomplete="new-password" minlength="8" required></label>
+        <button type="submit" class="primary">Hesabımı aç</button>
+      </form>
+      <form class="auth-form" id="form-kayit" role="tabpanel" aria-labelledby="tab-kayit" data-endpoint="/kayit" hidden>
+        <p class="auth-hint">Yeni müşterilere kişisel kupon, ilk alışverişlerden sonra önerilir.</p>
+        <label>Ad soyad<input name="ad_soyad" autocomplete="name" required></label>
+        <label>E-posta<input name="eposta" type="email" autocomplete="email" required></label>
+        <label>Şifre<input name="sifre" type="password" autocomplete="new-password" minlength="8" required></label>
+        <button type="submit" class="primary">Üye ol</button>
+      </form>
+      <p class="auth-error" id="signin-error" role="alert" hidden></p>
+      <p class="auth-demo">Sunum hesapları (şifre <code>local-demo-only</code>): <code>fatma.ozturk@ornek.test</code>, <code>ozlem.celik@ornek.test</code>, <code>hulya.bulut@ornek.test</code>, <code>kamil.arslan@ornek.test</code></p>
+    </div>
+  </section>
+
   <div class="store-view store-account" data-store-view="hesap" hidden>
     <a class="store-back" href="/magaza" data-nav="katalog"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-back"/></svg>Alışverişe dön</a>
     <h1 id="account-title">Hesabım</h1>
@@ -120,8 +151,5 @@
     </div>
   </div>
 </main>
-<footer class="store-footer">
-  <a id="store-panel-link" href="/">Yönetim paneli</a>
-</footer>
 </body>
 </html>

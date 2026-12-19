@@ -1,12 +1,37 @@
 import { test, expect } from '@playwright/test';
+import { VITRIN } from './ortam';
 
 // Veritabanına teklif yazan adımlar yalnız VTYS_E2E_YAZ=1 ile çalışır.
 const yazabilir = process.env.VTYS_E2E_YAZ === '1';
-const MUSTERI = 'dmbgn-9648';
+
+test.describe('Vitrin girişi', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('girişsiz katalog gezilir, kupon için giriş istenir', async ({ page }) => {
+    await page.goto(`${VITRIN}/magaza`);
+    await expect(page.locator('#store-active-pill')).toHaveText('Giriş yap');
+    await expect(page.locator('#store-only-eligible')).toBeDisabled();
+    await page.locator('#store-product-grid .store-card').first().click();
+    await page.getByRole('button', { name: 'Kuponu görmek için giriş yapın' }).click();
+    await expect(page).toHaveURL(/giris=1/);
+    await expect(page.getByRole('heading', { name: 'Hesabınıza girin' })).toBeVisible();
+  });
+
+  test('yanlış şifre ve başka müşterinin kimliği reddedilir', async ({ page, request }) => {
+    await page.goto(`${VITRIN}/magaza?giris=1`);
+    const form = page.locator('#form-giris');
+    await form.getByLabel('E-posta').fill('fatma.ozturk@ornek.test');
+    await form.getByLabel('Şifre').fill('yanlis-sifre');
+    await form.getByRole('button', { name: 'Giriş yap' }).click();
+    await expect(page.locator('#signin-error')).toHaveText('E-posta veya şifre hatalı.');
+    expect((await request.get(`${VITRIN}/musteri-atamalari?musteri=dmbgn-6777`)).status()).toBe(401);
+    expect((await request.get('/musteriler')).status()).toBe(401);
+  });
+});
 
 test.describe('Mağaza vitrini', () => {
   test('katalog, ürün sayfası ve geri dönüş', async ({ page }) => {
-    await page.goto(`/magaza?musteri=${MUSTERI}`);
+    await page.goto(`${VITRIN}/magaza`);
     await expect(page.getByRole('heading', { name: 'Ürünler', level: 1 })).toBeVisible();
     const kart = page.locator('#store-product-grid .store-card').first();
     await expect(kart).toBeVisible();
@@ -21,7 +46,7 @@ test.describe('Mağaza vitrini', () => {
   });
 
   test('aynı ürün adı listede tekrar etmez', async ({ page }) => {
-    await page.goto(`/magaza?musteri=${MUSTERI}`);
+    await page.goto(`${VITRIN}/magaza`);
     await expect(page.locator('#store-product-grid .store-card').first()).toBeVisible();
     await page.locator('#store-product-more').click();
     await expect(page.locator('#store-product-grid .store-card')).toHaveCount(48);
@@ -30,7 +55,7 @@ test.describe('Mağaza vitrini', () => {
   });
 
   test('kupon etiketi yalnız müşteriye uygun ürünlerde', async ({ page }) => {
-    await page.goto(`/magaza?musteri=${MUSTERI}`);
+    await page.goto(`${VITRIN}/magaza`);
     await expect(page.locator('#store-only-eligible')).toBeChecked();
     await expect(page.locator('.store-card .coupon-tag').first()).toBeVisible();
     await page.locator('#store-only-eligible').uncheck();
@@ -40,7 +65,7 @@ test.describe('Mağaza vitrini', () => {
 
   test('görseller internet olmadan yerel kopyadan gelir', async ({ page }) => {
     await page.route(/openfoodfacts\.org/, route => route.abort());
-    await page.goto(`/magaza?musteri=${MUSTERI}`);
+    await page.goto(`${VITRIN}/magaza`);
     const gorsel = page.locator('#store-product-grid .store-card img').first();
     await expect(gorsel).not.toHaveClass(/is-loading/);
     expect(await gorsel.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
@@ -48,7 +73,7 @@ test.describe('Mağaza vitrini', () => {
   });
 
   test('ürün değişince önceki görsel gösterilmez', async ({ page }) => {
-    await page.goto(`/magaza?musteri=${MUSTERI}`);
+    await page.goto(`${VITRIN}/magaza`);
     const kartlar = page.locator('#store-product-grid .store-card');
     await kartlar.nth(0).click();
     await expect(page.locator('#store-product-img')).not.toHaveClass(/is-loading/);
@@ -65,7 +90,7 @@ test.describe('Mağaza vitrini', () => {
   });
 
   test('adet toplamı değiştirir, fiyat elle girilmez', async ({ page }) => {
-    await page.goto(`/magaza?musteri=${MUSTERI}`);
+    await page.goto(`${VITRIN}/magaza`);
     await page.locator('#store-product-grid .store-card').first().click();
     await expect(page.locator('#store-order-amount')).toHaveCount(0);
     const birim = await page.locator('#store-price').innerText();
@@ -76,14 +101,14 @@ test.describe('Mağaza vitrini', () => {
   });
 
   test('arama sonuç sayısını gösterir', async ({ page }) => {
-    await page.goto(`/magaza?musteri=${MUSTERI}`);
+    await page.goto(`${VITRIN}/magaza`);
     await page.locator('#store-only-eligible').uncheck();
     await page.locator('#store-product-search').fill('çikolata');
     await expect(page.locator('#store-catalog-status')).toContainText('bulundu');
   });
 
   test('hesap menüsünden hesap sayfası açılır', async ({ page }) => {
-    await page.goto(`/magaza?musteri=${MUSTERI}`);
+    await page.goto(`${VITRIN}/magaza`);
     await page.locator('.store-user-pill').click();
     await page.getByRole('link', { name: 'Hesabım ve kuponlarım' }).click();
     await expect(page).toHaveURL(/hesap=1/);
@@ -93,7 +118,7 @@ test.describe('Mağaza vitrini', () => {
 
   test('önerilen kupon indirimli fiyatı gösterir, ret fiyatı geri getirir', async ({ page }) => {
     test.skip(!yazabilir, 'Veritabanına teklif yazar; VTYS_E2E_YAZ=1 ile çalıştırın.');
-    await page.goto(`/magaza?musteri=${MUSTERI}`);
+    await page.goto(`${VITRIN}/magaza`);
     await page.locator('#store-product-grid .store-card').first().click();
     await page.locator('#store-start').click();
     await expect(page.locator('#store-offer .ticket')).toBeVisible({ timeout: 60_000 });
