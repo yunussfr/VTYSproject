@@ -139,9 +139,6 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
-        if url.path.startswith("/vitrin-web/"):
-            self.path = self.path[len("/vitrin-web"):]
-            url = urlsplit(self.path)
         if url.path == "/":
             self.send_response(302)
             self.send_header("Location", "/magaza")
@@ -208,8 +205,6 @@ class Handler(BaseHTTPRequestHandler):
         return self.reply(data, status=status)
 
     def do_POST(self):
-        if urlsplit(self.path).path.startswith("/vitrin-web/"):
-            self.path = self.path[len("/vitrin-web"):]
         path = urlsplit(self.path).path
         if path not in PROXY_POST | {"/giris", "/cikis", "/simulasyon", "/hareket-yukle"}:
             return self.send_error(404)

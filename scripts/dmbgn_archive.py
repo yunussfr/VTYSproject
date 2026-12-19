@@ -2,6 +2,7 @@
 import argparse
 import json
 import re
+import sys
 from decimal import Decimal
 from pathlib import Path
 
@@ -51,6 +52,11 @@ def main():
     log = load_verified_log(args.root / "kdd_data.pkl.zip")
     metrics, scores = score_data(args.root / "dmbgn_runs" / args.run)
     data = build_payload(log, metrics, scores)
+    if str(args.output) == "-":
+        json.dump(data, sys.stdout, separators=(",", ":"))
+        sys.stdout.flush()
+        print(f"{len(data['users'])} benzersiz müşteri, {len(data['scores'])} doğrulanmış oturum skoru", file=sys.stderr)
+        return
     write_output(args.output, lambda file: json.dump(data, file, separators=(",", ":")))
     print(f"{len(data['users'])} benzersiz müşteri, {len(data['scores'])} doğrulanmış oturum skoru")
 

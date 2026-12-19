@@ -7,8 +7,6 @@ from autokdd.queries import trace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
 
 import psycopg
 
@@ -46,7 +44,7 @@ DSN = os.environ.get("VTYS_DEMO_DSN")
 ROOT = Path(__file__).parent
 PAGES = {"/": "index.html", "/giris": "giris.html"}
 # Vitrin ayrı bir uygulamadır (vitrin/__main__.py); modül eski /magaza adresini oraya yönlendirir.
-VITRIN_URL = os.environ.get("VTYS_VITRIN_INTERNAL_URL", "http://127.0.0.1:8031").rstrip("/")
+VITRIN_URL = os.environ.get("VTYS_VITRIN_URL", "http://127.0.0.1:8031").rstrip("/")
 SESSION_COOKIE = "kupon_oturum"
 # Yetki: personel oturumu her şeyi kullanır. Vitrin sunucusu yalnız aşağıdaki uçlara, mağaza
 # anahtarı (Authorization: Bearer) ve adına istek yaptığı müşteriyle (X-Musteri-Kimligi) erişir.
@@ -64,33 +62,6 @@ def reject_constant(value):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def storefront_proxy(self, path, method="GET"):
-        headers = {key: self.headers[key] for key in ("Cookie", "Content-Type") if self.headers.get(key)}
-        data = None
-        if method == "POST":
-            try:
-                size = int(self.headers.get("Content-Length", "0"))
-                if not 0 < size <= 256000:
-                    raise ValueError
-                data = self.rfile.read(size)
-            except ValueError:
-                return self.reply({"mesaj": "İstek okunamadı."}, status=400)
-        try:
-            response = urlopen(Request(VITRIN_URL + path, data=data, headers=headers, method=method), timeout=150)
-        except HTTPError as error:
-            response = error
-        except (URLError, TimeoutError, OSError):
-            return self.reply({"mesaj": "Mağaza servisine ulaşılamıyor."}, status=503)
-        with response:
-            body = response.read()
-            self.send_response(response.status)
-            for name in ("Content-Type", "Set-Cookie", "Cache-Control"):
-                for value in response.headers.get_all(name, []):
-                    self.send_header(name, value)
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
     def reply(self, data, mime="application/json", status=200, headers=()):
         if not isinstance(data, bytes):
             data = json.dumps(data, allow_nan=False).encode()
@@ -162,9 +133,10 @@ class Handler(BaseHTTPRequestHandler):
             session = self.staff()
             return self.reply(session or {"mesaj": "Oturum yok."}, status=200 if session else 401)
         if url.path == "/magaza":
-            return self.storefront_proxy(self.path)
-        if url.path.startswith("/vitrin-web/"):
-            return self.storefront_proxy(self.path)
+            self.send_response(302)
+            self.send_header("Location", VITRIN_URL + "/magaza" + ("?" + url.query if url.query else ""))
+            self.send_header("Content-Length", "0")
+            return self.end_headers()
         if url.path in ASSETS or url.path.startswith("/gorseller/") or url.path == "/giris":
             return self.static(url)
         try:
@@ -282,8 +254,6 @@ class Handler(BaseHTTPRequestHandler):
 
     @trace()
     def do_POST(self):
-        if urlsplit(self.path).path.startswith("/vitrin-web/"):
-            return self.storefront_proxy(self.path, "POST")
         if self.path not in (
             "/autokdd/dogrula", "/autokdd/uret", "/dmbgn/teklif-uret",
             "/teklif", "/musteri-profil", "/hesabim", "/vitrin-olay",

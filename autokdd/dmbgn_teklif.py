@@ -2,6 +2,7 @@
 import json
 import math
 import os
+import threading
 from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -18,6 +19,7 @@ from .katalog import validation_catalog
 RUN = "bebfb57bfab2da18"
 SOURCE = "DMBGN/0ffe9f30"
 ISTANBUL = ZoneInfo("Europe/Istanbul")
+_PROBE_SLOTS = threading.BoundedSemaphore(4)
 
 
 class ModelOfferError(ValueError):
@@ -28,7 +30,44 @@ class ModelUnavailable(RuntimeError):
     pass
 
 
-def model_status(dsn):
+def _status_timeout(timeout=None):
+    if timeout is not None:
+        return max(0.05, float(timeout))
+    raw = os.environ.get("VTYS_DMBGN_STATUS_TIMEOUT", "1.0")
+    try:
+        value = float(raw)
+    except ValueError:
+        return 1.0
+    return max(0.05, value) if math.isfinite(value) else 1.0
+
+
+def _probe_model_service(url, timeout):
+    """Model durum ucunu DNS çözümlemesi dahil katı zaman aşımıyla sorgular."""
+    if not _PROBE_SLOTS.acquire(blocking=False):
+        return False, None
+    done = threading.Event()
+    result = [False, None]
+
+    def worker():
+        try:
+            with urlopen(url, timeout=timeout) as response:
+                payload = json.load(response)
+            if isinstance(payload, dict):
+                result[0] = bool(payload.get("hazir")) and payload.get("model") == RUN
+                result[1] = payload.get("model")
+        except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+            result[0] = False
+        finally:
+            done.set()
+            _PROBE_SLOTS.release()
+
+    threading.Thread(target=worker, name="dmbgn-status-probe", daemon=True).start()
+    if done.wait(timeout):
+        return result[0], result[1]
+    return False, None
+
+
+def model_status(dsn, timeout=None):
     """PostgreSQL kaynak arşivi ve sabit ağırlıklı DMBGN servisinin durumunu döndürür."""
     archive = None
     if dsn:
@@ -42,15 +81,7 @@ def model_status(dsn):
                 FROM kaynak.dmbgn_arsiv WHERE arsiv_id=%s
             """, (ARCHIVE_ID,)).fetchone()
     url = os.environ.get("VTYS_DMBGN_URL", "http://dmbgn-model:8040").rstrip("/") + "/durum"
-    service_ready = False
-    service_model = None
-    try:
-        with urlopen(url, timeout=3) as response:
-            payload = json.load(response)
-            service_ready = bool(payload.get("hazir")) and payload.get("model") == RUN
-            service_model = payload.get("model")
-    except (HTTPError, URLError, TimeoutError, OSError, ValueError):
-        service_ready = False
+    service_ready, service_model = _probe_model_service(url, _status_timeout(timeout))
     return {
         "hazir": bool(archive) and service_ready,
         "kaynak_arsiv_yuklu": bool(archive),

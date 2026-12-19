@@ -21,7 +21,7 @@ const customerNumber = id => String(id || '').startsWith('dmbgn-') ? 'No. ' + id
 function catalogEntry(name) {
   const row = typeof VITRIN_KATALOGU === 'object' && VITRIN_KATALOGU[name];
   return row ? {kategori: row[0], fiyat: row[1], miktar: row[2], gorsel: row[3], gorselBuyuk: row[4],
-    yerel: row[5] ? (location.pathname === '/magaza' ? '/vitrin-web' : '') + '/gorseller/' + row[5] + '.jpg' : null} : null;
+    yerel: row[5] ? '/gorseller/' + row[5] + '.jpg' : null} : null;
 }
 const formatTL = value => Number(value).toLocaleString('tr-TR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' TL';
 
@@ -197,13 +197,13 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
     if (candidateList && run.kaydedildi) payload.secilen_adaylar = true;
     try {
       if (action === 'sonraki') {
-        const declined = await fetch(customerView ? '/vitrin-web/teklif' : '/teklif', {method:'POST', headers:{'Content-Type':'application/json'},
+        const declined = await fetch('/teklif', {method:'POST', headers:{'Content-Type':'application/json'},
           body:JSON.stringify({islem:'ret', teklif_id:active.teklif_id, secilen_adaylar:true})});
         const result = await declined.json();
         if (!declined.ok) throw new Error(result.mesaj);
         payload.islem = 'ilk';
       }
-      const response = await fetch(customerView ? '/vitrin-web/teklif' : '/teklif', {method:'POST',
+      const response = await fetch('/teklif', {method:'POST',
         headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
       const data = await response.json();
       if (!response.ok) throw new Error(data.mesaj);
@@ -407,7 +407,7 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
       body.notlar = String(fd.get('notlar') || '').trim() || null;
     }
     try {
-      const response = await fetch(customerView ? '/vitrin-web/hesabim' : '/musteri-profil', {
+      const response = await fetch(customerView ? '/hesabim' : '/musteri-profil', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),

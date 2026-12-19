@@ -1,5 +1,3 @@
-// Mağaza uçları ortak portta panel uçlarıyla çakışmasın.
-const storeFetch = (path, options) => fetch('/vitrin-web' + path, options);
 const SIMPLE_EMAIL = /^[^\s@]+@[^\s@]+$/;
 
 const startCoupon = document.getElementById('store-start');
@@ -135,7 +133,7 @@ function updateSimBar() {
 async function logEvent(olay_turu, extra = {}) {
   if (!activeCustomer) return;
   try {
-    const res = await storeFetch('/vitrin-olay', {
+    const res = await fetch('/vitrin-olay', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ musteri_id: activeCustomer, olay_turu, ...extra }),
@@ -167,7 +165,7 @@ function logProductView() {
 
 async function fetchJson(path, params = {}) {
   const qs = new URLSearchParams(params).toString();
-  const res = await storeFetch(qs ? path + '?' + qs : path);
+  const res = await fetch(qs ? path + '?' + qs : path);
   const data = await res.json().catch(() => ({}));
   if (res.status === 401) {
     setSignedOut();
@@ -251,7 +249,7 @@ async function loadCart(customer) {
       remove.onclick = async () => {
         remove.disabled = true;
         try {
-          const response = await storeFetch('/vitrin-sepetten-cikar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          const response = await fetch('/vitrin-sepetten-cikar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ musteri_id: customer, urun_id: row.urun_id }) });
           const data = await response.json();
           if (!response.ok) throw new Error(data.mesaj);
@@ -513,7 +511,7 @@ if (loginForm) {
     button.disabled = true;
     signinError.hidden = true;
     try {
-      const res = await storeFetch('/giris', {
+      const res = await fetch('/giris', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ eposta: email, sifre: password }),
@@ -533,7 +531,7 @@ if (loginForm) {
 }
 
 document.getElementById('store-logout').onclick = async () => {
-  await storeFetch('/cikis', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  await fetch('/cikis', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
   setSignedOut();
   navigate('giris');
 };
@@ -547,7 +545,7 @@ function setSimFeedback(message = '', isError = false) {
 
 async function switchSimulation(payload, successText) {
   setSimFeedback('');
-  const res = await storeFetch('/simulasyon', {
+  const res = await fetch('/simulasyon', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -700,7 +698,7 @@ if (simUploadForm) {
     const btn = simUploadForm.querySelector('button[type=submit]');
     btn.disabled = true;
     try {
-      const res = await storeFetch('/hareket-yukle', {
+      const res = await fetch('/hareket-yukle', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ hareketler: parsed }),
@@ -938,7 +936,7 @@ addCartBtn.onclick = async () => {
   addCartBtn.disabled = true;
   actionStatus.textContent = 'Sepete ekleniyor…';
   try {
-    const res = await storeFetch('/vitrin-olay', {
+    const res = await fetch('/vitrin-olay', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ musteri_id: activeCustomer, urun_id: activeProduct.urun_id, olay_turu: 'sepete_ekle' }),
@@ -988,7 +986,7 @@ orderForm.onsubmit = async event => {
   btn.disabled = true;
   actionStatus.textContent = 'Sipariş kaydediliyor…';
   try {
-    const res = await storeFetch('/vitrin-olay', {
+    const res = await fetch('/vitrin-olay', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -1015,7 +1013,7 @@ startCoupon.onclick = async () => {
   try {
     let source = currentOfferSource;
     if (!source) {
-      const response = await storeFetch('/magaza-teklif-uret', {
+      const response = await fetch('/magaza-teklif-uret', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ musteri_id: activeCustomer, urun_id: activeProduct.urun_id }),
@@ -1092,7 +1090,7 @@ async function routeFromUrl() {
 }
 window.addEventListener('popstate', () => routeFromUrl());
 
-storeFetch('/oturum').then(res => res.ok ? res.json() : null).catch(() => null).then(async session => {
+fetch('/oturum').then(res => res.ok ? res.json() : null).catch(() => null).then(async session => {
   if (session?.musteri_id) {
     await applySession(session);
   } else {
