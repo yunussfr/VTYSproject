@@ -20,13 +20,15 @@ docker compose ps -a
 | Kupon paneli (kupon modülü) | http://127.0.0.1:8030 | Yönetici / personel |
 | Mağaza vitrini (simülasyon) | http://127.0.0.1:8030/magaza | Yönetici (müşteri canlandırma) |
 
+Mağaza vitrini ayrı bir servis olarak `8031` portunda çalışır, ancak `app` servisi `/magaza` ve `/vitrin-web/*` isteklerini iç ağdan `vitrin:8031` adresine ilettiği için hem panel hem vitrin tek porttan (`8030`) açılabilir; doğrudan `http://127.0.0.1:8031/magaza` adresi de çalışmaya devam eder.
+
 Model ağırlıkları ve DMBGN arşivi depoda yoktur. Kişiye özel kuponların, müşteri adlarının ve 3B haritanın görünmesi için yeni bir makinede bir kez **Sunum makinesini hazırlama** adımlarını uygulayın.
 
-`docker compose down` servisleri durdurur, veriler yerel volume'da kalır. PostgreSQL DataGrip vb. için yalnız yerel makinede `127.0.0.1:55432` adresindedir (veritabanı ve kullanıcı `vtys`, şifre `local-demo-only`).
+`docker compose down` servisleri durdurur, veriler yerel volume'da kalır. PostgreSQL DataGrip vb. için yalnız yerel makinede `127.0.0.1:55432` adresindedir (veritabanı ve kullanıcı `vtys`, şifre `local-demo-only`). Port çakışması olursa `.env` dosyasından `VTYS_PORT`, `VTYS_VITRIN_PORT` ve `VTYS_DB_PORT` değerleri değiştirilebilir (bkz. **Portlar ve ortak port yönlendirmesi**).
 
 ## İki tarafa giriş
 
-Panel ve vitrin ayrı uygulamalardır, ayrı oturum açılır. Panel mağazayı aynı port üzerinden sunar; doğrudan 8031 adresi de kullanılabilir. Aynı tarayıcıda ikisi aynı anda açık kalabilir.
+Panel ve vitrin ayrı uygulamalardır ve ayrı oturum çerezleri (`kupon_oturum` / `vitrin_oturum`) kullanır. Panel, vitrin isteklerini aynı port (`8030`) üzerinden iç ağdaki vitrin servisine ters vekil olarak aktardığı için tek portla iki taraf da açılabilir; istenirse doğrudan `http://127.0.0.1:8031/magaza` adresi de kullanılabilir. Aynı tarayıcıda ikisi aynı anda açık kalabilir.
 
 ### Panel: mağaza personeli
 
@@ -66,7 +68,11 @@ SQL kanıtları ve komut satırı adımları [sunum rehberindedir](docs/y07.md).
 
 Compose çalışırken, sırayla:
 
-1. **Model ve arşiv**: [Drive koşusunu](https://drive.google.com/drive/folders/1FhGqxtz6ZYVibAd4GRibHRFXvhUTycDo) `artifacts/dmbgn/` altına koyun (bkz. **DMBGN ağırlıklarından model skoru**), sonra **DMBGN arşivini PostgreSQL’e aktarma** bölümündeki iki komutu çalıştırın.
+1. **Model ve arşiv**: [Drive koşusundaki](https://drive.google.com/drive/folders/1FhGqxtz6ZYVibAd4GRibHRFXvhUTycDo) 8 koşu dosyasını `artifacts/dmbgn/dmbgn_runs/bebfb57bfab2da18/` içine kopyalayın ve proje kökünde tek komutla kurulumu çalıştırın:
+   ```sh
+   python3 scripts/dmbgn_kur.py   # Windows'ta: python scripts/dmbgn_kur.py
+   ```
+   Betik; `kdd_data.pkl.zip` ve `artifacts/dmbgn/source/0ffe9f3001240389333d729ef50cb230f72cdc50/` altındaki 3 kaynak dosyasını (`DMBGN.py`, `VoucherGraphNet.py`, `util.py`) indirip SHA-256 ile doğrular, `dmbgn_postgresql.json` dosyasını üretir, `autokdd.dmbgn` ve `autokdd.dmbgn_kaynak` aktarımlarını yapar ve `dmbgn-model` servisini başlatır (elle adım adım yapmak için bkz. **DMBGN arşivini PostgreSQL’e aktarma**).
 2. **Görünüm verisi**: **Vitrin süs verisi** bölümündeki iki komut (adlar ve internetsiz sunum için ürün görselleri), ardından `docker compose up -d --build app vitrin`.
 3. **3B harita**: `docker compose exec -T app python -m autokdd.uzay --limit 13150`.
 4. İsteğe bağlı: `python3 scripts/vitrin_oynat.py` ile örnek alışveriş hareketleri.
@@ -75,15 +81,33 @@ Compose çalışırken, sırayla:
 
 ## Mimari ve yetkilendirme
 
-Kupon modülü gerçek bir mağazaya bağlanacak bir hizmet gibi çalışır. Compose'da üç taraf vardır:
+Kupon modülü gerçek bir mağazaya bağlanacak bir hizmet gibi çalışır. Compose'da panel (`app`), vitrin (`vitrin`), model servisi (`dmbgn-model`) ve PostgreSQL (`db`) ayrı konteynerlerdedir:
 
 ```
- Müşteri tarayıcısı ──(e-posta+şifre, vitrin_oturum çerezi)──▶ Vitrin :8031  (vitrin/__main__.py)
-                                                                   │  Authorization: Bearer vitrin.<anahtar>
-                                                                   │  X-Musteri-Kimligi: <oturumdaki müşteri>
-                                                                   ▼
- Personel tarayıcısı ──(e-posta+şifre, kupon_oturum çerezi)──▶ Kupon modülü :8030 (panel/__main__.py) ──▶ PostgreSQL
+ Tarayıcı (vitrin_oturum çerezi)
+   ├─ /magaza, /vitrin-web/* ──▶ Kupon modülü :8030 (ters vekil) ──▶ Vitrin :8031 (vitrin/__main__.py)
+   └─ doğrudan :8031/magaza  ──────────────────────────────────────▶     │  Authorization: Bearer vitrin.<anahtar>
+                                                                         │  X-Musteri-Kimligi: <oturumdaki müşteri>
+                                                                         ▼
+ Personel tarayıcısı (kupon_oturum çerezi) ────────────────────────▶ Kupon modülü :8030 (panel/__main__.py) ──▶ PostgreSQL :5432
+                                                                         │
+                                                                         └─(iç ağ)──▶ dmbgn-model :8040
 ```
+
+### Portlar ve ortak port yönlendirmesi
+
+| Servis | Konteyner portu | Yerel makine portu (`.env`) | Erişim ve kullanım |
+|---|---|---|---|
+| `app` (kupon paneli) | `8030` | `127.0.0.1:${VTYS_PORT:-8030}` | Panel (`/`), API uçları ve ters vekille vitrin (`/magaza`, `/vitrin-web/*`) |
+| `vitrin` (mağaza vitrini) | `8031` | `127.0.0.1:${VTYS_VITRIN_PORT:-8031}` | Doğrudan vitrin erişimi (`/magaza`); Playwright testleri ve `vitrin_oynat.py` de bu portu kullanır |
+| `db` (PostgreSQL) | `5432` | `127.0.0.1:${VTYS_DB_PORT:-55432}` | Yalnız yerel makineden DataGrip / `psql` bağlantısı |
+| `dmbgn-model` (DMBGN) | `8040` | Dışarıya kapalı | Yalnız Docker iç ağında `http://dmbgn-model:8040` (`VTYS_DMBGN_URL`) |
+
+- **Tek portta panel + vitrin (`:8030`)**: `panel/__main__.py`, `/magaza` ve `/vitrin-web/*` isteklerini `302` ile yönlendirmek yerine Docker iç ağından `VTYS_VITRIN_INTERNAL_URL` (`http://vitrin:8031`) servisine ters vekil (`storefront_proxy`) olarak iletir. Böylece tek portla (veya tek port yönlendirmesiyle) hem panele hem vitrine erişilebilir.
+- **Yol çakışmasını önleme (`/vitrin-web/*`)**: Vitrin ön yüzü statik dosyaları ve API çağrılarını `/vitrin-web/` önekiyle gönderir; böylece ortak `8030` portunda panel uçlarıyla (`/giris`, `/teklif`, `/urunler` vb.) çakışmaz. `vitrin/__main__.py` bu öneki gelen istekte temizlediği için doğrudan `http://127.0.0.1:8031/magaza` adresi de aynı şekilde çalışır.
+- **Ayrı oturumlar ve yerel port özelleştirme**: İki uygulama aynı porttan açılsa bile farklı HttpOnly çerezler (`kupon_oturum` ve `vitrin_oturum`) kullandığından oturumlar birbirine karışmaz. Varsayılan portlar makinede doluysa `.env.example` temel alınarak `.env` dosyasında `VTYS_PORT`, `VTYS_VITRIN_PORT` veya `VTYS_DB_PORT` değiştirilebilir.
+
+### Yetkilendirme
 
 | Katman | Kim | Nasıl doğrulanır | Neye erişir |
 |---|---|---|---|
@@ -122,7 +146,7 @@ Puanlamadan sonra aday kartları kullanım olasılığını, **Önerilen teklifl
 
 ## Mağaza vitrini
 
-[Mağaza vitrini](http://127.0.0.1:8031/magaza) ayrı bir uygulamadır (`vitrin/__main__.py`) ve katalogla açılır; katalog girişsiz gezilir, kupon, sepet ve sipariş giriş ister; giriş sayfası `?giris=1`, ürün sayfası `?urun=`, hesap sayfası `?hesap=1` adresindedir ve tarayıcının geri düğmesi çalışır. Vitrin, bir mağazanın ürün sayfasında mevcut teklif API’siyle kuponu nasıl gösterip müşteri kararını ve alışveriş davranışlarını kaydedebildiğini örnekler. Vitrin yalnız müşterinin göreceği alanları içerir: aranabilir ürün ızgarası (**Yalnız bana uygun kuponlu ürünler** süzgeciyle), ürün kartında **Sepete ekle** / **Sipariş ver** işlemleri, kupon teklifi ve **Hesabım** altında iletişim + demografi bilgileri, **Kuponlarım** (kullanılabilir / kullanıldı / süresi doldu), **Sepetim** ve **Siparişlerim**. Fiyat adet × birim fiyattır; kabul edilen kupon sepet alt sınırına ulaşınca üstü çizili fiyatla uygulanır. Vitrin indirimsiz toplamı gönderir, kupon modülü kuponun bu müşteriye ve ürüne ait, geçerli ve kullanılmamış olduğunu denetleyip indirimi kendisi düşer. Kuponlar üretildikleri gün geçerlidir ve bir kez kullanılır. Model skoru ve teknik kimlikler vitrinde gösterilmez. Hesap değiştirmek için sağ üstteki menüden çıkış yapıp başka hesapla girin. **Bilgilerimi düzenle** yalnız müşteriye açık iletişim ve demografi alanlarını değiştirir (`POST /hesabim`). Üyelik seviyesi ve mağaza notu paneldeki profil düzenleyicide kalır. Sipariş istatistikleri (`ortalama_sepet`, `alisveris_sikligi`, `toplam_siparis`, `indirimli_siparis_sayisi`, `en_yuksek_siparis`, `en_dusuk_siparis`) hiçbir formdan elle yazılmaz; DMBGN kaynak aktarımından ve vitrindeki gerçek sipariş (`siparis_ver`) hareketlerinden otomatik türetilir.
+[Mağaza vitrini](http://127.0.0.1:8030/magaza) ayrı bir uygulamadır (`vitrin/__main__.py`); varsayılan olarak panelle aynı `8030` portundan ters vekille sunulur, istenirse doğrudan [http://127.0.0.1:8031/magaza](http://127.0.0.1:8031/magaza) adresinden de açılabilir. Katalogla açılır; katalog girişsiz gezilir, kupon, sepet ve sipariş giriş ister; giriş sayfası `?giris=1`, ürün sayfası `?urun=`, hesap sayfası `?hesap=1` adresindedir ve tarayıcının geri düğmesi çalışır. Vitrin, bir mağazanın ürün sayfasında mevcut teklif API’siyle kuponu nasıl gösterip müşteri kararını ve alışveriş davranışlarını kaydedebildiğini örnekler. Vitrin yalnız müşterinin göreceği alanları içerir: aranabilir ürün ızgarası (**Yalnız bana uygun kuponlu ürünler** süzgeciyle), ürün kartında **Sepete ekle** / **Sipariş ver** işlemleri, kupon teklifi ve **Hesabım** altında iletişim + demografi bilgileri, **Kuponlarım** (kullanılabilir / kullanıldı / süresi doldu), **Sepetim** ve **Siparişlerim**. Fiyat adet × birim fiyattır; kabul edilen kupon sepet alt sınırına ulaşınca üstü çizili fiyatla uygulanır. Vitrin indirimsiz toplamı gönderir, kupon modülü kuponun bu müşteriye ve ürüne ait, geçerli ve kullanılmamış olduğunu denetleyip indirimi kendisi düşer. Kuponlar üretildikleri gün geçerlidir ve bir kez kullanılır. Model skoru ve teknik kimlikler vitrinde gösterilmez. Hesap değiştirmek için sağ üstteki menüden çıkış yapıp başka hesapla girin. **Bilgilerimi düzenle** yalnız müşteriye açık iletişim ve demografi alanlarını değiştirir (`POST /hesabim`). Üyelik seviyesi ve mağaza notu paneldeki profil düzenleyicide kalır. Sipariş istatistikleri (`ortalama_sepet`, `alisveris_sikligi`, `toplam_siparis`, `indirimli_siparis_sayisi`, `en_yuksek_siparis`, `en_dusuk_siparis`) hiçbir formdan elle yazılmaz; DMBGN kaynak aktarımından ve vitrindeki gerçek sipariş (`siparis_ver`) hareketlerinden otomatik türetilir.
 
 Vitrindeki ürün görüntüleme (`urun_goruntuleme`), sepete ekleme (`sepete_ekle`), sipariş (`siparis_ver`), kupon gösterimi, ret, başka teklif isteği ve kabul `vtysp.vitrin_olaylari` tablosuna gerçek zamanla yazılır (`POST /vitrin-olay`). Bu hareketler ve profil alanları `contracts/dmbgn-canli-girdi-v1.schema.json` sözleşmesiyle birebir uyumludur; müşterinin sözleşme hazır oluşu `GET /dmbgn/canli-girdi` üzerinden ve panelde görüntülenir. Panelde müşteri seçince **Genel bakış** ekranındaki **Vitrin hareketleri** bölümü son 50 hareketi gösterir (`GET /vitrin-hareketleri`).
 
@@ -165,26 +189,50 @@ uv run --python 3.13 --with pandas --with numpy python -I scripts/dmbgn_urunler.
 
 ## DMBGN arşivini PostgreSQL’e aktarma
 
-Compose kurulumu B01 kataloğundaki 87 kombinasyonu `demo-urun-001` ürününe `dmbgn_demo` olarak bağlar. Her kombinasyondaki en sık görülen kupon, eşitlikte kupon kimliğiyle seçilir. Ürün bağı demo kataloğuna aittir. Arşiv müşterileri ve mevcut model koşusunun skorları için Compose çalışırken proje kökünde PowerShell ile çalıştırın.
+Compose kurulumu B01 kataloğundaki 87 kombinasyonu `demo-urun-001` ürününe `dmbgn_demo` olarak bağlar. Her kombinasyondaki en sık görülen kupon, eşitlikte kupon kimliğiyle seçilir. Ürün bağı demo kataloğuna aittir.
 
-```powershell
-$arsiv = 'artifacts/dmbgn/dmbgn_runs/bebfb57bfab2da18/dmbgn_postgresql.json'
-uv --no-cache run --offline --python 3.14 python -B scripts/dmbgn_archive.py --run bebfb57bfab2da18 --output $arsiv
-if ($LASTEXITCODE -eq 0) {
-    Get-Content -Raw -Encoding utf8 -LiteralPath $arsiv |
-        docker compose exec -T app python -m autokdd.dmbgn --dosya /dev/stdin
-}
+Drive klasöründe yalnızca 8 koşu dosyası (`dmbgn_best.pt`, `dmbgn_latest.pt`, `uvg.pt`, `uvg_latest.pt`, `uvg_history_embeddings.pt`, `metrikler.json`, `on_isleme.json`, `test_skorlari.csv`) bulunur; `dmbgn_postgresql.json` yerelde üretilir ve `dmbgn-model` servisi için `kdd_data.pkl.zip` ile 3 DMBGN kaynak dosyası (`DMBGN.py`, `VoucherGraphNet.py`, `util.py`) gerekir.
+
+### Tek komutla kurulum (önerilen)
+
+Drive'daki 8 koşu dosyasını `artifacts/dmbgn/dmbgn_runs/bebfb57bfab2da18/` dizinine koyduktan sonra, Compose çalışırken proje kökünde çalıştırın (ek Python paketi veya `uv` gerekmez):
+
+```sh
+python3 scripts/dmbgn_kur.py   # Windows'ta: python scripts/dmbgn_kur.py
 ```
+
+### Adım adım kurulum
+
+1. **Koşu dosyaları**: Drive klasöründeki 8 dosyayı `artifacts/dmbgn/dmbgn_runs/bebfb57bfab2da18/` dizinine yerleştirin.
+2. **Kaynak dosyaları ve veri arşivi**: `artifacts/dmbgn/kdd_data.pkl.zip` ile `artifacts/dmbgn/source/0ffe9f3001240389333d729ef50cb230f72cdc50/` altındaki `DMBGN.py`, `VoucherGraphNet.py` ve `util.py` dosyalarını indirip SHA-256 ile doğrulayın:
+   ```sh
+   python3 scripts/dmbgn_kur.py --sadece-dosyalar
+   ```
+3. **Arşiv JSON üretimi (`dmbgn_postgresql.json`)**:
+   ```sh
+   docker compose run --rm -T --no-deps \
+     -v "$PWD/artifacts/dmbgn:/model-data:ro" -v "$PWD/scripts:/work/scripts:ro" \
+     app python -B /work/scripts/dmbgn_archive.py --root /model-data --run bebfb57bfab2da18 --output - \
+     > artifacts/dmbgn/dmbgn_runs/bebfb57bfab2da18/dmbgn_postgresql.json
+   ```
+4. **Arşiv müşterileri ve doğrulanmış skorlar (`autokdd.dmbgn`)**:
+   ```sh
+   docker compose run --rm -T --no-deps -v "$PWD/artifacts/dmbgn:/model-data:ro" \
+     app python -m autokdd.dmbgn --dosya /model-data/dmbgn_runs/bebfb57bfab2da18/dmbgn_postgresql.json
+   ```
+5. **Ham kaynak tabloları ve müşteri profilleri (`autokdd.dmbgn_kaynak`)**: 62.068 kupon oturumu, 1.118.593 davranış ve 286.735 ürün özelliğini `kaynak` şemasına (`sql/016_kaynak_dmbgn_ham.sql`) aktarır ve `vtysp.musteri_profilleri` ile `vtysp.urunler.magaza_id` alanlarını eşitler:
+   ```sh
+   docker compose run --rm -T --no-deps -v "$PWD/artifacts/dmbgn:/model-data:ro" \
+     app python -m autokdd.dmbgn_kaynak --dosya /model-data/kdd_data.pkl.zip
+   ```
+6. **Model servisini başlatma**:
+   ```sh
+   docker compose up -d --force-recreate dmbgn-model
+   ```
 
 İçe aktarma kaynak müşteri kimliği eşlemesini ve önceden verilmiş uygulama kimliklerini korur. Skor, kaynak kuponu ve koşulları katalogla birebir eşleşirse eklenir. Kaynak oturum ve anonim arşiv kesimi her skorla saklanır. Panelde **Müşteriler** ekranından müşteri seçin; tahminler **Model tahminleri** ekranında görünür. Bir kuponun birden fazla skoru varsa teklif sıralaması en son uygun kaynak kesimindeki skoru kullanır.
 
-Kaynak DMBGN arşivindeki 62.068 kupon oturumu, 1.118.593 davranış ve 286.735 ürün özelliğini PostgreSQL’e (`sql/011_dmbgn_kaynak_verileri.sql`) aktarmak ve müşteri profil alanlarını (`cinsiyet`, `yas_seviyesi`, `alisveris_seviyesi` ve sipariş istatistikleri) `vtysp.musteri_profilleri` ile eşitlemek için:
-
-```powershell
-docker compose run --rm -T --no-deps -v "${PWD}\artifacts\dmbgn:/model-data:ro" app python -m autokdd.dmbgn_kaynak --dosya /model-data/kdd_data.pkl.zip
-```
-
-Compose içindeki `dmbgn-model` servisi sabit ağırlıkları (`bebfb57bfab2da18`) CPU üzerinde doğrulanmış SHA-256 özetleriyle yükler. Panel (`POST /dmbgn/teklif-uret`, `GET /dmbgn/uygun-kuponlar`) ve vitrin (`POST /magaza-teklif-uret`, `GET /magaza-teklifleri`) seçili müşterinin yalnız teklif öncesi davranışı bulunan uygun kaynak oturumlarını canlı olarak yeniden puanlar (`tur='sabit_dmbgn'`). Servis ve arşiv durumu `GET /dmbgn/durum` adresinden izlenir.
+Compose içindeki `dmbgn-model` servisi sabit ağırlıkları (`bebfb57bfab2da18`) CPU üzerinde doğrulanmış SHA-256 özetleriyle yükler. Panel (`POST /dmbgn/teklif-uret`, `GET /dmbgn/uygun-kuponlar`) ve vitrin (`POST /magaza-teklif-uret`, `GET /magaza-teklifleri`) seçili müşterinin yalnız teklif öncesi davranışı bulunan uygun kaynak oturumlarını canlı olarak yeniden puanlar (`tur='sabit_dmbgn'`). Servis ve arşiv durumu `GET /dmbgn/durum` adresinden izlenir (varsayılan bağlantı zaman aşımı 1 sn, `VTYS_DMBGN_STATUS_TIMEOUT` ile değiştirilebilir).
 
 ## DMBGN ağırlıklarından model skoru
 

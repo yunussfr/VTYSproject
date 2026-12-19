@@ -11,8 +11,15 @@ from types import SimpleNamespace
 
 
 RUN = "bebfb57bfab2da18"
+SOURCE_REV = "0ffe9f3001240389333d729ef50cb230f72cdc50"
 ROOT = Path(os.environ.get("VTYS_DMBGN_ROOT", "/model-data"))
 NOTEBOOK = Path(__file__).resolve().parents[1] / "notebooks/kupon_kullanim_skoru.ipynb"
+DATA_HASH = "664496193144557f9260bf68caf3ebf8fe712c4c1800addfc2d1542cb600ba82"
+SOURCE_HASHES = {
+    "DMBGN.py": "0f59985302e74ec4b3a1bd3c571cdcd5c64ffb024342e43cc2d6faeb3c16bbb5",
+    "VoucherGraphNet.py": "c025f1b15df627be91e5be5c23d1f965f73601e5c50d5b39103bdde9a29d4b33",
+    "util.py": "080326352e53d0e81983d98722f67e4efd97844a6c986da29095b50f58eba56a",
+}
 HASHES = {
     "dmbgn_best.pt": "b3b5aa99eacff7552f20c98f88c200c6808075c70ca309eb447915067fbcaed7",
     "uvg.pt": "692ff7fa19900c5e4fb3cc26cdd94a03bd9ccc7632186a28f5ced7f8be8a6ea5",
@@ -20,16 +27,35 @@ HASHES = {
     "uvg_history_embeddings.pt": "f0735764f732ae5dee02749f57b61639b6e76298dea447cce42a4098e1e6c2ed",
     "metrikler.json": "0a9b867f04dc6293fca9030134c4210facec22ffbca39151e4c10b180e1c7399",
     "on_isleme.json": "425073ded24f638b43e8436566cfe03730c66dd9016f07bc37ed9b7c7ae80044",
+    "test_skorlari.csv": "13e3f27c50230632fc1020f8be003698ea7b56f26ed8667ad10c2b90cc0a255d",
 }
+
+
+def verify_artifacts(root=ROOT):
+    """Salt okunur model dizinindeki veri, kaynak ve ağırlık dosyalarını doğrular."""
+    root = Path(root)
+    expected_files = [
+        ("kdd_data.pkl.zip", DATA_HASH),
+        *[(f"source/{SOURCE_REV}/{name}", digest) for name, digest in SOURCE_HASHES.items()],
+        *[(f"dmbgn_runs/{RUN}/{name}", digest) for name, digest in HASHES.items()],
+    ]
+    missing = [rel for rel, _ in expected_files if not (root / rel).is_file()]
+    if missing:
+        raise FileNotFoundError(
+            "Eksik DMBGN dosyaları: "
+            + ", ".join(missing)
+            + ". Kurulum için proje kökünde 'python scripts/dmbgn_kur.py' çalıştırın."
+        )
+    for rel, expected in expected_files:
+        with (root / rel).open("rb") as source:
+            if hashlib.file_digest(source, "sha256").hexdigest() != expected:
+                raise ValueError("Model dosyası özeti uyuşmuyor: " + rel)
 
 
 class ReplayModel:
     def __init__(self):
+        verify_artifacts(ROOT)
         run_dir = ROOT / "dmbgn_runs" / RUN
-        for name, expected in HASHES.items():
-            with (run_dir / name).open("rb") as source:
-                if hashlib.file_digest(source, "sha256").hexdigest() != expected:
-                    raise ValueError("Model dosyası özeti uyuşmuyor: " + name)
         os.environ["VTYS_SCORE_DIR"] = str(ROOT)
         os.environ["VTYS_DMBGN_REPLAY_RUN"] = RUN
         os.environ.pop("VTYS_DMBGN_SMOKE", None)
