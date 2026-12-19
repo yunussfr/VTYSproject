@@ -146,5 +146,13 @@ BEGIN
     END IF;
 END $$;
 
+-- 7. 3NF: vitrin_oturumlari.giris_profili tekrarını kaldır (tek gerçek kaynak: oturum_profil_degisiklikleri).
+DO $$
+BEGIN
+    IF to_regclass('vtysp.vitrin_oturumlari') IS NOT NULL THEN
+        ALTER TABLE vtysp.vitrin_oturumlari DROP COLUMN IF EXISTS giris_profili;
+    END IF;
+END $$;
+
 ANALYZE vtysp.urunler;
 COMMIT;

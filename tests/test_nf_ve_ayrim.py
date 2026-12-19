@@ -61,6 +61,14 @@ class SchemaSeparationAndNFTests(unittest.TestCase):
             self.assertNotIn("minimum_sepet_tutari", kume_cols)
             self.assertNotIn("para_birimi", kume_cols)
 
+            oturum_cols = {
+                row[0] for row in conn.execute("""
+                    SELECT column_name FROM information_schema.columns
+                    WHERE table_schema = 'vtysp' AND table_name = 'vitrin_oturumlari'
+                """).fetchall()
+            }
+            self.assertNotIn("giris_profili", oturum_cols)
+
             clusters = conn.execute(
                 "SELECT cluster_id, segment_adi FROM vtysp.musteri_kumeleri ORDER BY cluster_id"
             ).fetchall()

@@ -8,7 +8,6 @@ CREATE TABLE IF NOT EXISTS vtysp.vitrin_oturumlari (
     baslangic timestamptz NOT NULL DEFAULT now(),
     bitis timestamptz,
     son_gecerlilik timestamptz NOT NULL,
-    giris_profili jsonb NOT NULL,
     UNIQUE (oturum_id, musteri_id),
     CHECK (bitis >= baslangic AND son_gecerlilik >= baslangic)
 );

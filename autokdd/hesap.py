@@ -101,12 +101,9 @@ def read_session(token, scope="panel"):
 
 def open_visit(conn, customer, admin):
     oturum_id = conn.execute("""
-        INSERT INTO vtysp.vitrin_oturumlari (musteri_id, yonetici, kaynak, son_gecerlilik, giris_profili)
-        SELECT k.musteri_id, %s, 'vitrin', now() + %s * interval '1 second',
-               jsonb_build_object('profil_kaynagi',p.profil_kaynagi,'cinsiyet',p.cinsiyet,
-                 'yas_seviyesi',p.yas_seviyesi,'alisveris_seviyesi',p.alisveris_seviyesi,
-                 'siparis_sayisi',p.alisveris_sikligi,'toplam_tutar',p.toplam_siparis)
-        FROM vtysp.kullanicilar k LEFT JOIN vtysp.musteri_profilleri p USING (musteri_id)
+        INSERT INTO vtysp.vitrin_oturumlari (musteri_id, yonetici, kaynak, son_gecerlilik)
+        SELECT k.musteri_id, %s, 'vitrin', now() + %s * interval '1 second'
+        FROM vtysp.kullanicilar k
         WHERE k.musteri_id=%s RETURNING oturum_id::text
     """, (admin, SESSION_SECONDS, customer)).fetchone()["oturum_id"]
     conn.execute("""
