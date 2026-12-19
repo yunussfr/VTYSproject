@@ -23,7 +23,7 @@ const addCartBtn = document.getElementById('store-add-cart');
 const orderForm = document.getElementById('store-order-form');
 const qtyInput = document.getElementById('store-qty');
 const priceNote = document.getElementById('store-price-note');
-const DEFAULT_CUSTOMER = 'dmbgn-9648';
+const DEFAULT_CUSTOMER = 'dmbgn-6777';
 // Ekrandaki kupon: önerilen (kabul: false) ya da kabul edilmiş (kabul: true). Reddedilince silinir.
 let activeCoupon = null;
 const shownNames = new Set();

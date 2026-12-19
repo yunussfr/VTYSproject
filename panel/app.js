@@ -1119,7 +1119,7 @@ if (window.CustomerSpace) {
 for (const tab of document.querySelectorAll('.view-switch [data-view]')) {
   tab.onclick = () => setCustomerView(tab.dataset.view);
 }
-const DEFAULT_CUSTOMER = 'dmbgn-9648';
+const DEFAULT_CUSTOMER = 'dmbgn-6777';
 const customerSearchInput = $('customer-search');
 if (customerSpace) {
   let spaceSearchTimer;
