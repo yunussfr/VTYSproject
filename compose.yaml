@@ -13,6 +13,8 @@ x-client: &client
 services:
   db:
     image: *postgres
+    ports:
+      - "127.0.0.1:${VTYS_DB_PORT:-55432}:5432"
     environment:
       POSTGRES_USER: vtys
       POSTGRES_DB: vtys

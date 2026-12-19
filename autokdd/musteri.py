@@ -434,6 +434,8 @@ def save_customer_profile(dsn, raw_payload, kapsam="magaza"):
             (payload["musteri_id"],),
         )
         is_new = inserted.rowcount == 1
+        if raw_payload.get("yeni_hesap") is True and not is_new:
+            raise ProfileValidationError("Bu müşteri kodu zaten kullanılıyor; başka bir kod seçin.")
         stored = query(
             conn,
             f"musteri_profil_kaydet_{kapsam}",

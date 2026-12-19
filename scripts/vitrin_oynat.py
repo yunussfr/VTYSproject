@@ -130,10 +130,10 @@ def order(shop, customer, row, coupon=None):
     total = round(price * quantity, 2)
     fields = {"urun_id": row["urun_id"], "siparis_tutari": total}
     if coupon and total >= float(coupon["minimum_sepet_tutari"]):
-        fields.update(siparis_tutari=round(total - float(coupon["indirim_tutari"]), 2),
-                      indirimli=True, teklif_id=coupon["teklif_id"])
-    shop.event(customer, "siparis_ver", **fields)
-    return quantity, fields["siparis_tutari"], bool(fields.get("indirimli"))
+        # İndirimsiz toplam gönderilir; kupon modülü kuponu doğrulayıp indirimi kendisi düşer.
+        fields.update(indirimli=True, teklif_id=coupon["teklif_id"])
+    paid = shop.event(customer, "siparis_ver", **fields).get("siparis_tutari", total)
+    return quantity, float(paid), bool(fields.get("indirimli"))
 
 
 def play(shop, customer, scenario):

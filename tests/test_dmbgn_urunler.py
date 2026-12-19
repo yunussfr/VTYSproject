@@ -23,7 +23,11 @@ class DmbgnProductTests(unittest.TestCase):
         self.assertGreaterEqual(first["toplam"], 164917)
         self.assertEqual(len(first["urunler"]), 24)
         following = products(DSN, after=first["sonraki"])
-        self.assertGreater(following["urunler"][0]["urun_id"], first["urunler"][-1]["urun_id"])
+        combined = first["urunler"] + following["urunler"]
+        self.assertEqual(len({row["urun_id"] for row in combined}), len(combined))
+        self.assertEqual([(row["kupon_sayisi"], row["urun_id"]) for row in combined],
+                         sorted(((row["kupon_sayisi"], row["urun_id"]) for row in combined),
+                                key=lambda row: (-row[0], row[1])))
         found = products(DSN, search="dmbgn-urun-0")["urunler"]
         self.assertIn("dmbgn-urun-0", [row["urun_id"] for row in found])
         detail = product_detail(DSN, "dmbgn-urun-0")
@@ -89,6 +93,17 @@ class DmbgnProductTests(unittest.TestCase):
                     toplama_sirasi, kaynak_urun_id, davranis, asama, sira, davranis_sirasi, kullanildi
                 ) VALUES (%s, %s, %s, %s, %s, %s, 100, '0', 'cart', 'bef', 1, 90, false)
             """, (ARCHIVE_ID, next_ev, session_id, src_coupon, min_spend, discount))
+
+        first_page = products(DSN, search="dmbgn-urun-", limit=3, eligible_customer=customer_id)
+        self.assertTrue(first_page["urunler"])
+        if first_page["sonraki"]:
+            second_page = products(DSN, search="dmbgn-urun-", after=first_page["sonraki"], limit=3,
+                                   eligible_customer=customer_id)
+            ranked = first_page["urunler"] + second_page["urunler"]
+            self.assertEqual(len({item["urun_id"] for item in ranked}), len(ranked))
+            self.assertEqual([(item["kupon_sayisi"], item["urun_id"]) for item in ranked],
+                             sorted(((item["kupon_sayisi"], item["urun_id"]) for item in ranked),
+                                    key=lambda item: (-item[0], item[1])))
 
         def fake_scorer(sessions):
             self.assertEqual(sessions, [session_id])

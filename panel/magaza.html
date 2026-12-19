@@ -128,7 +128,6 @@
         <button type="submit" class="primary">Üye ol</button>
       </form>
       <p class="auth-error" id="signin-error" role="alert" hidden></p>
-      <p class="auth-demo">Sunum hesapları (şifre <code>local-demo-only</code>): <code>fatma.ozturk@ornek.test</code>, <code>ozlem.celik@ornek.test</code>, <code>hulya.bulut@ornek.test</code>, <code>kamil.arslan@ornek.test</code></p>
     </div>
   </section>
 
@@ -147,6 +146,15 @@
       <section class="card" aria-labelledby="coupons-title">
         <div class="card-head"><div><h2 id="coupons-title">Kuponlarım</h2><p>Kabul ettiğiniz kuponlar</p></div></div>
         <div id="store-accepted-list" aria-live="polite">Yükleniyor…</div>
+      </section>
+      <section class="card" id="store-cart" aria-labelledby="cart-title">
+        <div class="card-head"><div><h2 id="cart-title">Sepetim</h2><p>Sipariş verdiğiniz ürünün bir adedi sepetten düşer</p></div></div>
+        <div id="store-cart-list" class="card-body" aria-live="polite">Yükleniyor…</div>
+      </section>
+      <section class="card" id="store-orders" aria-labelledby="orders-title">
+        <div class="card-head"><div><h2 id="orders-title">Siparişlerim</h2><p>Ödenen tutar, kupon indirimi düşülmüş hâlidir</p></div></div>
+        <div id="store-order-list" class="card-body" aria-live="polite">Yükleniyor…</div>
+        <div class="card-body"><button type="button" class="btn-sm" id="store-order-more" hidden>Daha fazla sipariş</button></div>
       </section>
     </div>
   </div>

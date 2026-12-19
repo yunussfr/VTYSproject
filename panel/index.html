@@ -199,6 +199,7 @@
               <label>Teklif günü<input id="day" type="date" required></label>
             </div>
             <label class="inline-check" id="only-eligible-label"><input id="product-only-eligible" type="checkbox" checked> Yalnız seçili müşteriye uygun kuponu olan ürünler</label>
+            <p class="muted step-note">Ürünler kupon sayısına göre sıralanır. Süzgeç kapalıyken sayılar veri kümesindeki bütün kuponlara dayanır; seçili müşteriye uygun olanlar daha az olabilir.</p>
           </li>
           <li id="coupon-picker">
             <div class="step-head"><span class="step-num">2</span><h2>Uygun kuponları seçin</h2></div>
@@ -231,6 +232,11 @@
         <div class="offer-result-head"><h2 id="offer-result-title">Teklif</h2><span class="badge" id="offer-result-badge"></span></div>
         <div id="offer-scores"></div>
         <div id="offer-box"></div>
+      </section>
+      <section class="card" id="accepted-cluster-section" aria-labelledby="accepted-cluster-title" style="margin-top:var(--space-6)">
+        <div class="card-head"><div><h2 id="accepted-cluster-title">Kabul edilen küme teklifleri</h2>
+          <p>Son 100 küme kararı. Bu kararlar kişilere otomatik kupon atamaz.</p></div></div>
+        <div id="accepted-cluster-offers" aria-live="polite"><p class="card-body muted">Teklifler yükleniyor…</p></div>
       </section>
     </section>
 
@@ -277,6 +283,7 @@
       <a class="btn primary" href="#/musteriler">Müşterilere git</a>
     </div>
   </main>
+  <div id="accept-notification" class="accept-notification" role="status" aria-live="polite" hidden></div>
 </div>
 
 <dialog id="profile-dialog" aria-labelledby="profile-dialog-title">

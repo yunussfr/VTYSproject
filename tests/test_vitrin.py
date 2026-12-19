@@ -4,7 +4,7 @@ import unittest
 from autokdd.demo import process
 from autokdd.teklif import handle
 from autokdd.uretici import generate
-from autokdd.vitrin import StorefrontEventError, customer_events, record_event
+from autokdd.vitrin import StorefrontEventError, customer_cart, customer_events, customer_orders, record_event, remove_cart_item
 
 
 DSN = os.environ.get("VTYS_TEST_DSN")
@@ -12,6 +12,25 @@ DSN = os.environ.get("VTYS_TEST_DSN")
 
 @unittest.skipUnless(DSN, "VTYS_TEST_DSN gerekli")
 class StorefrontEventTests(unittest.TestCase):
+    def test_persistent_cart_is_customer_specific_and_order_consumes_one(self):
+        from uuid import uuid4
+
+        customer = "sepet-" + uuid4().hex[:10]
+        other = "sepet-" + uuid4().hex[:10]
+        product = "b02-urun"
+        for who in (customer, customer, other):
+            record_event(DSN, dict(musteri_id=who, urun_id=product, olay_turu="sepete_ekle"))
+        self.assertEqual(customer_cart(DSN, customer)[0]["adet"], 2)
+        record_event(DSN, dict(musteri_id=customer, urun_id=product, olay_turu="siparis_ver", siparis_tutari=100))
+        self.assertEqual(customer_cart(DSN, customer)[0]["adet"], 1)
+        self.assertEqual(customer_cart(DSN, other)[0]["adet"], 1)
+        orders = customer_orders(DSN, customer)
+        self.assertEqual([(o["urun_id"], o["siparis_tutari"]) for o in orders["siparisler"]], [(product, "100.00")])
+        self.assertEqual(customer_orders(DSN, other)["siparisler"], [])
+        self.assertTrue(remove_cart_item(DSN, customer, product)["silindi"])
+        self.assertEqual(customer_cart(DSN, customer), [])
+        self.assertEqual(customer_cart(DSN, other)[0]["adet"], 1)
+
     def test_events_follow_the_offer_and_stay_with_its_customer(self):
         batches = generate(1)
         process(batches, DSN)

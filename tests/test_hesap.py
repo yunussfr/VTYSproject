@@ -81,6 +81,11 @@ class AccessTests(unittest.TestCase):
         self.assertEqual(self.call("/musteri-profil?musteri=test-a", **own)[0], 200)
         self.assertEqual(self.call("/musteri-profil?musteri=test-b", **own)[0], 403)
         self.assertEqual(self.call("/musteriler", **own)[0], 403, "panel uçları mağazaya kapalı")
+        self.assertEqual(self.call("/kabul-edilen-kume-teklifleri", **own)[0], 403)
+        self.assertEqual(self.call("/vitrin-sepet?musteri=test-a", **own)[0], 200)
+        self.assertEqual(self.call("/vitrin-sepet?musteri=test-b", **own)[0], 403)
+        self.assertEqual(self.call("/vitrin-siparisleri?musteri=test-b", **own)[0], 403)
+        self.assertEqual(self.call("/vitrin-sepetten-cikar", {"musteri_id": "test-b", "urun_id": "b02-urun"}, **own)[0], 403)
         self.assertEqual(self.call("/musteri-profil?musteri=test-a", Authorization="Bearer vitrin-test.yanlis",
                                    **{"X-Musteri-Kimligi": "test-a"})[0], 401)
         event = {"musteri_id": "test-b", "olay_turu": "urun_goruntuleme", "urun_id": "b02-urun"}

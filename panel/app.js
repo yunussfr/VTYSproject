@@ -377,15 +377,16 @@ function setAccepted(customer) {
         'Müşteri bir kuponu kabul ettiğinde burada görünür.')));
       return;
     }
-    target.replaceChildren(table(['Kupon', 'Koşul', 'Tahmin', {label:'Puan', num:true}], rows.map(row => {
+    const state = row => row.kullanildi ? 'Kullanıldı'
+      : row.gecerlilik_bitisi && new Date(row.gecerlilik_bitisi) <= new Date() ? 'Süresi doldu' : 'Kullanılabilir';
+    target.replaceChildren(table(['Kupon', 'Koşul', 'Durum'], rows.map(row => {
       const coupon = el('div', {}, el('b', {text:row.urun_adi}),
         el('small', {text:new Date(row.atama_zamani).toLocaleDateString('tr-TR', {timeZone:'Europe/Istanbul'})}));
       technicalDetails(coupon, [`Kupon ${row.kupon_id}`, `Teklif ${row.teklif_id}`, `Parti ${row.parti_id}`,
         `Aktarım koşusu ${row.kosu_id}`, `Skor koşusu ${row.model_kosu_id}`]);
       return [coupon,
-        money(row.minimum_sepet_tutari, row.para_birimi) + ' sepete ' + money(row.indirim_tutari, row.para_birimi),
-        (row.tur === 'temsili' ? 'Örnek ' : 'Model ') + percent(row.skor),
-        row.puan ? '+' + number(row.puan) : '—'];
+        couponCode(row.kupon_id) + ' · ' + money(row.minimum_sepet_tutari, row.para_birimi) + ' sepete ' + money(row.indirim_tutari, row.para_birimi),
+        state(row)];
     })));
   }).catch(() => {
     if (rev === historyRevision) target.replaceChildren(el('p', {class:'card-body bad', text:'Kabul geçmişi alınamadı.'}));
@@ -938,6 +939,43 @@ async function evaluateCluster(current, excluded = []) {
   $('offer-result').scrollIntoView({behavior:'smooth', block:'start'});
 }
 
+// Kabul edilen küme kararları (Yunus, d3bee16): son 100 karar, kupon girişi ekranının altında.
+const CLUSTER_LABELS = ['Premium · Sadık', 'Yeni', 'Standart'];
+let clusterHistoryRevision = 0, notificationTimer;
+async function loadAcceptedClusterOffers() {
+  const current = ++clusterHistoryRevision;
+  const target = $('accepted-cluster-offers');
+  try {
+    const rows = await get('/kabul-edilen-kume-teklifleri');
+    if (current !== clusterHistoryRevision) return;
+    if (!rows.length) {
+      target.replaceChildren(el('div', {class:'card-body'}, emptyState('Henüz kabul edilmiş küme teklifi yok',
+        'Bir küme teklifini kabul ettiğinizde burada listelenir.')));
+      return;
+    }
+    const date = value => new Date(value).toLocaleDateString('tr-TR', {timeZone:'Europe/Istanbul'});
+    target.replaceChildren(table(['Küme', 'Ürün', 'Kupon', 'Ortalama skor', 'Geçerlilik sonu', 'Kabul zamanı'], rows.map(row => [
+      CLUSTER_LABELS[row.cluster_id] || String(row.cluster_id),
+      row.urun_adi,
+      couponCode(row.kupon_id) + ' · ' + money(row.minimum_sepet_tutari, row.para_birimi) + ' sepete ' + money(row.indirim_tutari, row.para_birimi),
+      percent(row.ortalama_skor) + ' · ' + number(row.skorlanan_kisi_sayisi) + ' kişi',
+      date(new Date(row.gecerlilik_bitisi).getTime() - 1),
+      new Date(row.karar_zamani).toLocaleString('tr-TR', {timeZone:'Europe/Istanbul'}),
+    ])));
+  } catch {
+    if (current === clusterHistoryRevision)
+      target.replaceChildren(el('p', {class:'card-body bad', text:'Kabul edilen küme teklifleri yüklenemedi.'}));
+  }
+}
+
+function notify(text) {
+  const box = $('accept-notification');
+  box.textContent = '✓ ' + text;
+  box.hidden = false;
+  clearTimeout(notificationTimer);
+  notificationTimer = setTimeout(() => { box.hidden = true; }, 5000);
+}
+
 function renderClusterOffer(host, offer, hasNext, nextOffer) {
   const date = value => new Date(value).toLocaleDateString('tr-TR', {timeZone:'Europe/Istanbul'});
   const message = el('p', {text:'Küme kararı kaydedilir; kişilere otomatik kupon atanmaz.'});
@@ -972,6 +1010,10 @@ function renderClusterOffer(host, offer, hasNext, nextOffer) {
         const data = await response.json();
         if (!response.ok) throw new Error(data.mesaj);
         if (action === 'sonraki') { host.replaceChildren(); await nextOffer(); return; }
+        if (action === 'kabul') {
+          notify('Küme teklifi kabul edildi ve kaydedildi.');
+          loadAcceptedClusterOffers();
+        }
         controls.replaceChildren(el('b', {text:action === 'kabul' ? 'Küme teklifi kabul edildi ve kaydedildi.' : 'Küme teklifi reddedildi ve kaydedildi.'}),
           nextButton());
         if (!hasNext) message.textContent = 'Şu anda sunulabilecek başka teklif yok. Bu karar kişilere otomatik kupon atamaz.';
@@ -1069,14 +1111,18 @@ function ensureProductOption(id, name) {
   if (![...select.options].some(option => option.value === id)) select.add(new Option(name || id, id), 0);
 }
 
+let productOptionsRevision = 0;
 async function loadProductOptions(search) {
   const select = $('product');
   const current = select.selectedOptions[0];
+  const rev = ++productOptionsRevision;
   const params = {ara: search, limit: 50};
   const onlyEligible = $('product-only-eligible').checked && personMode() && selectedCustomer;
   if (onlyEligible) Object.assign(params, {musteri: selectedCustomer, yalniz_uygun: '1'});
   const data = await get('/urunler', params);
-  select.replaceChildren(...data.urunler.map(row => new Option(row.urun_adi, row.urun_id)));
+  if (rev !== productOptionsRevision) return data;
+  select.replaceChildren(...data.urunler.map(row => new Option(
+    row.urun_adi + ' · ' + number(row.kupon_sayisi || 0) + ' kupon', row.urun_id)));
   if (current && !onlyEligible) {
     ensureProductOption(current.value, current.textContent);
     select.value = current.value;
@@ -1135,6 +1181,7 @@ reset();
 const requestedCustomer = new URLSearchParams(location.search).get('musteri') || getStoredCustomer();
 if (requestedCustomer) selectCustomer(requestedCustomer);
 render(false);
+loadAcceptedClusterOffers();
 customerPicker.restart().then(rows => {
   if (!selectedCustomer && rows.length) selectCustomer(rows.some(id => id.startsWith('dmbgn-')) ? DEFAULT_CUSTOMER : rows[0]);
 });

@@ -35,8 +35,9 @@ STATIC = {"/magaza": ("magaza.html", "text/html"), "/style.css": ("style.css", "
           "/magaza.css": ("magaza.css", "text/css"), "/offer.js": ("offer.js", "text/javascript"),
           "/magaza.js": ("magaza.js", "text/javascript"), "/katalog.js": ("katalog.js", "text/javascript")}
 # Kupon modülünde mağazaya açık uçlar; katalog oturumsuz da gezilebilir.
-PROXY_GET = {"/urunler", "/urun", "/magaza-teklifleri", "/musteri-profil", "/musteri-atamalari"}
-PROXY_POST = {"/vitrin-olay", "/magaza-teklif-uret", "/teklif", "/hesabim"}
+PROXY_GET = {"/urunler", "/urun", "/magaza-teklifleri", "/musteri-profil", "/musteri-atamalari",
+             "/vitrin-sepet", "/vitrin-siparisleri"}
+PROXY_POST = {"/vitrin-olay", "/magaza-teklif-uret", "/teklif", "/hesabim", "/vitrin-sepetten-cikar"}
 ANONYMOUS_GET = {"/urunler", "/urun"}
 
 

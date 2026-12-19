@@ -30,14 +30,14 @@ from autokdd.musteri import (
     storefront_offer_source,
 )
 from autokdd.uretici import generate
-from autokdd.vitrin import StorefrontEventError, customer_events, record_event
+from autokdd.vitrin import StorefrontEventError, customer_events, record_event, customer_cart, customer_orders, remove_cart_item
 from autokdd.teklif import OfferError, accepted_offers, archive_options, customer_page, handle
 from autokdd.uzay import customer_space
 from autokdd.hesap import (
     AccountError, authenticate, batch_owners, check_store_key, cookie_value, ensure_service_accounts,
     issue_session, offer_owner, read_session, seed_demo_customers, session_cookie,
 )
-from autokdd.kume_teklif import cluster_offer
+from autokdd.kume_teklif import accepted_cluster_offers, cluster_offer
 
 DSN = os.environ.get("VTYS_DEMO_DSN")
 
@@ -49,8 +49,9 @@ SESSION_COOKIE = "kupon_oturum"
 # Yetki: personel oturumu her şeyi kullanır. Vitrin sunucusu yalnız aşağıdaki uçlara, mağaza
 # anahtarı (Authorization: Bearer) ve adına istek yaptığı müşteriyle (X-Musteri-Kimligi) erişir.
 PUBLIC_GET = {"/durum", "/giris", "/oturum", "/magaza"}
-STORE_GET = {"/urunler", "/urun", "/magaza-teklifleri", "/musteri-profil", "/musteri-atamalari"}
-STORE_POST = {"/vitrin-olay", "/magaza-teklif-uret", "/teklif", "/hesabim"}
+STORE_GET = {"/urunler", "/urun", "/magaza-teklifleri", "/musteri-profil", "/musteri-atamalari",
+             "/vitrin-sepet", "/vitrin-siparisleri"}
+STORE_POST = {"/vitrin-olay", "/magaza-teklif-uret", "/teklif", "/hesabim", "/vitrin-sepetten-cikar"}
 ASSETS = {"/style.css": "text/css", "/magaza.css": "text/css", "/app.js": "text/javascript",
           "/offer.js": "text/javascript", "/magaza.js": "text/javascript", "/uzay.js": "text/javascript",
           "/katalog.js": "text/javascript"}
@@ -163,7 +164,9 @@ class Handler(BaseHTTPRequestHandler):
             "/musteri-tahminleri",
             "/magaza-teklifleri",
             "/musteri-atamalari",
+            "/kabul-edilen-kume-teklifleri",
             "/vitrin-hareketleri",
+            "/vitrin-sepet", "/vitrin-siparisleri",
             "/urunler",
             "/urun",
             "/kuponlar",
@@ -200,8 +203,14 @@ class Handler(BaseHTTPRequestHandler):
                         return self.reply(storefront_offer_source(DSN, customer, params.get("urun", [""])[0]))
                     if url.path == "/musteri-atamalari":
                         return self.reply(accepted_offers(DSN, customer))
+                    if url.path == "/kabul-edilen-kume-teklifleri":
+                        return self.reply(accepted_cluster_offers(DSN))
                     if url.path == "/vitrin-hareketleri":
                         return self.reply(customer_events(DSN, customer))
+                    if url.path == "/vitrin-sepet":
+                        return self.reply(customer_cart(DSN, customer))
+                    if url.path == "/vitrin-siparisleri":
+                        return self.reply(customer_orders(DSN, customer, int(after) if after else None))
                     if url.path == "/urunler":
                         only_eligible = params.get("yalniz_uygun", [""])[0] in ("1", "true", "evet")
                         eligible_customer = params.get("musteri", [""])[0] if only_eligible else ""
@@ -212,7 +221,7 @@ class Handler(BaseHTTPRequestHandler):
                     if url.path == "/kuponlar":
                         return self.reply(coupon_page(DSN, params.get("urun", [""])[0], after, search))
                     return self.reply(archive_options(DSN, customer))
-            except ProfileValidationError as exc:
+            except (ProfileValidationError, StorefrontEventError) as exc:
                 return self.reply({"mesaj": str(exc)}, status=400)
             except ValueError:
                 return self.reply({"mesaj": "Müşteri sorgusu geçersiz."}, status=400)
@@ -248,7 +257,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path not in (
             "/autokdd/dogrula", "/autokdd/uret", "/dmbgn/teklif-uret",
             "/teklif", "/musteri-profil", "/hesabim", "/vitrin-olay",
-            "/magaza-teklif-uret", "/kume-teklif", "/giris", "/cikis",
+            "/magaza-teklif-uret", "/kume-teklif", "/vitrin-sepetten-cikar", "/giris", "/cikis",
         ):
             return self.send_error(404)
         try:
@@ -280,6 +289,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(save_customer_profile(DSN, batch))
             if self.path == "/vitrin-olay":
                 return self.reply(record_event(DSN, batch))
+            if self.path == "/vitrin-sepetten-cikar":
+                return self.reply(remove_cart_item(DSN, str(batch.get("musteri_id") or "").strip(),
+                                                   str(batch.get("urun_id") or "").strip()))
             if self.path == "/hesabim":
                 return self.reply(save_customer_profile(DSN, batch, kapsam="musteri"))
             if self.path == "/magaza-teklif-uret":

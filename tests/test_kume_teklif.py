@@ -4,7 +4,7 @@ import unittest
 import psycopg
 
 from autokdd.dmbgn import import_archive
-from autokdd.kume_teklif import cluster_offer
+from autokdd.kume_teklif import accepted_cluster_offers, cluster_offer
 
 DSN = os.environ.get("VTYS_TEST_DSN")
 
@@ -38,6 +38,9 @@ class ClusterOfferTests(unittest.TestCase):
         decision = dict(islem="kabul", teklif_id=offer_id)
         self.assertTrue(cluster_offer(DSN, decision)["kaydedildi"])
         self.assertEqual(cluster_offer(DSN, decision)["karar"], "kabul")
+        accepted = next(row for row in accepted_cluster_offers(DSN) if row["teklif_id"] == offer_id)
+        self.assertEqual(accepted["kupon_id"], "demo-kupon-344")
+        self.assertEqual(accepted["skorlanan_kisi_sayisi"], 2)
         with self.assertRaises(ValueError):
             cluster_offer(DSN, dict(decision, islem="ret"))
         with psycopg.connect(DSN) as conn:

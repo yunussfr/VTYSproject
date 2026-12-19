@@ -2,6 +2,7 @@
 import csv
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 from urllib.request import Request, urlopen
@@ -22,11 +23,21 @@ def compose(*args, stdin=None):
     return result.stdout.strip()
 
 
+_COOKIE = []
+
+
 def post(path, data):
     address = compose("port", "app", "8030")
     check(address.startswith("127.0.0.1:"), "Yerel panel portu bulunamadı")
+    if not _COOKIE:
+        # Panel uçları personel oturumu ister (README: Panele giriş).
+        login = Request("http://" + address + "/giris", headers={"Content-Type": "application/json"},
+                        data=json.dumps({"kullanici_adi": os.environ.get("VTYS_PERSONEL_KULLANICI", "yonetici@kuponatolyesi.test"),
+                                         "sifre": os.environ.get("VTYS_PERSONEL_SIFRE", "local-demo-only")}).encode())
+        with urlopen(login, timeout=15) as response:
+            _COOKIE.append(response.headers["Set-Cookie"].split(";")[0])
     request = Request("http://" + address + path, data=json.dumps(data).encode(),
-                      headers={"Content-Type": "application/json"})
+                      headers={"Content-Type": "application/json", "Cookie": _COOKIE[0]})
     with urlopen(request, timeout=15) as response:
         return json.load(response)
 

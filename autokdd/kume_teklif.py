@@ -12,6 +12,21 @@ SCHEMA = json.loads((Path(__file__).resolve().parents[1] / "contracts/kume-tekli
 VALIDATOR = Draft202012Validator(SCHEMA, format_checker=FormatChecker())
 
 
+def accepted_cluster_offers(dsn):
+    if not dsn:
+        raise ValueError("Küme teklifleri için PostgreSQL bağlantısı gerekli.")
+    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+        return conn.execute("""
+            SELECT t.teklif_id::text, t.cluster_id, t.kupon_id, u.ad AS urun_adi,
+                   t.indirim_tutari::text, t.minimum_sepet_tutari::text, t.para_birimi,
+                   t.ortalama_skor::float, t.skorlanan_kisi_sayisi,
+                   t.gecerlilik_bitisi::text, t.karar_zamani::text
+            FROM demo.kume_teklifleri t JOIN demo.urunler u USING (urun_id)
+            WHERE t.karar = 'kabul'
+            ORDER BY t.karar_zamani DESC, t.teklif_id DESC LIMIT 100
+        """).fetchall()
+
+
 def cluster_offer(dsn, payload):
     if not VALIDATOR.is_valid(payload):
         raise ValueError("Küme teklif isteği sözleşmeye uymuyor.")
