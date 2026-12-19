@@ -32,8 +32,8 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(result.get("aktarilan"), 2, result)
         with psycopg.connect(DSN) as conn:
             self.assertEqual(conn.execute("""
-                SELECT kaynak_oturum_id, skor, kaynak_toplama_sirasi FROM demo.parti_satirlari
-                JOIN demo.skorlar USING (parti_id,satir_anahtari)
+                SELECT kaynak_oturum_id, skor, kaynak_toplama_sirasi FROM vtysp.parti_satirlari
+                JOIN vtysp.skorlar USING (parti_id,satir_anahtari)
                 WHERE parti_id='test-y03' AND satir_anahtari='c1-344'
             """).fetchone(), ("9990_344", 0.25, 123))
         options = archive_options(DSN)
@@ -52,8 +52,8 @@ class ImportTests(unittest.TestCase):
         with psycopg.connect(DSN) as conn:
             self.assertEqual(conn.execute("""
                 SELECT k.durum,k.aktarilan,h.satir_anahtari,h.kod,
-                       (SELECT count(*) FROM demo.parti_satirlari r WHERE r.parti_id=k.parti_id)
-                FROM demo.autokdd_kosulari k JOIN demo.hatalar h USING(kosu_id)
+                       (SELECT count(*) FROM vtysp.parti_satirlari r WHERE r.parti_id=k.parti_id)
+                FROM vtysp.autokdd_kosulari k JOIN vtysp.hatalar h USING(kosu_id)
                 WHERE k.kosu_id=%s
             """, (result["kosu_id"],)).fetchone(), ("hatali",0,"b","urun_kombinasyon_eslesmiyor",0))
 
@@ -63,14 +63,14 @@ class ImportTests(unittest.TestCase):
         for row in batch["satirlar"]:
             row["musteri_id"] = "y03-rollback"
         with psycopg.connect(DSN, autocommit=True) as conn:
-            conn.execute("UPDATE demo.kuponlar SET atanabilir=false WHERE kupon_id='kupon-b02-b'")
+            conn.execute("UPDATE vtysp.kuponlar SET atanabilir=false WHERE kupon_id='kupon-b02-b'")
             try:
                 result = process([batch], DSN)[0]
                 self.assertEqual(result["hatalar"][0]["satir_anahtari"], "b")
                 for table in ("parti_satirlari", "skorlar"):
                     self.assertEqual(conn.execute(
-                        f"SELECT count(*) FROM demo.{table} WHERE parti_id='y03-rollback'").fetchone()[0], 0)
+                        f"SELECT count(*) FROM vtysp.{table} WHERE parti_id='y03-rollback'").fetchone()[0], 0)
                 self.assertIsNone(conn.execute(
-                    "SELECT 1 FROM demo.kullanicilar WHERE musteri_id='y03-rollback'").fetchone())
+                    "SELECT 1 FROM vtysp.kullanicilar WHERE musteri_id='y03-rollback'").fetchone())
             finally:
-                conn.execute("UPDATE demo.kuponlar SET atanabilir=true WHERE kupon_id='kupon-b02-b'")
+                conn.execute("UPDATE vtysp.kuponlar SET atanabilir=true WHERE kupon_id='kupon-b02-b'")

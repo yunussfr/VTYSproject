@@ -66,40 +66,40 @@ def record_event(dsn, raw):
         if kind in ("urun_goruntuleme", "sepete_ekle"):
             product = str(raw.get("urun_id") or "").strip()
             query(conn, "vitrin_musteri_ekle",
-                  "INSERT INTO demo.kullanicilar (musteri_id) VALUES (%s) ON CONFLICT DO NOTHING",
+                  "INSERT INTO vtysp.kullanicilar (musteri_id) VALUES (%s) ON CONFLICT DO NOTHING",
                   (customer,))
             row = query(conn, "vitrin_urun_olayi", """
-                INSERT INTO demo.vitrin_olaylari (musteri_id, urun_id, olay_turu)
-                SELECT %s, urun_id, %s FROM demo.urunler WHERE urun_id=%s
+                INSERT INTO vtysp.vitrin_olaylari (musteri_id, urun_id, olay_turu)
+                SELECT %s, urun_id, %s FROM vtysp.urunler WHERE urun_id=%s
                 RETURNING olay_id
             """, (customer, kind, product)).fetchone()
             if row is None:
                 raise StorefrontEventError("Ürün bulunamadı.")
             if kind == "sepete_ekle":
                 query(conn, "vitrin_sepet_ekle", """
-                    INSERT INTO demo.vitrin_sepeti (musteri_id, urun_id, adet)
+                    INSERT INTO vtysp.vitrin_sepeti (musteri_id, urun_id, adet)
                     VALUES (%s, %s, 1)
                     ON CONFLICT (musteri_id, urun_id) DO UPDATE
-                    SET adet=demo.vitrin_sepeti.adet+1, guncelleme_zamani=now()
+                    SET adet=vtysp.vitrin_sepeti.adet+1, guncelleme_zamani=now()
                 """, (customer, product))
         elif kind == "siparis_ver":
             product = str(raw.get("urun_id") or "").strip()
             query(conn, "vitrin_musteri_ekle",
-                  "INSERT INTO demo.kullanicilar (musteri_id) VALUES (%s) ON CONFLICT DO NOTHING",
+                  "INSERT INTO vtysp.kullanicilar (musteri_id) VALUES (%s) ON CONFLICT DO NOTHING",
                   (customer,))
             if offer is not None:
                 coupon = query(conn, "vitrin_siparis_kupon_kontrol", """
                     SELECT k.indirim_tutari, k.minimum_sepet_tutari,
                            r.gecerlilik_baslangici <= now() AND now() < r.gecerlilik_bitisi AS gecerli
-                    FROM demo.atamalar a JOIN demo.teklifler t USING (teklif_id)
-                    JOIN demo.skorlar s USING (skor_id)
-                    JOIN demo.parti_satirlari r USING (parti_id, satir_anahtari)
-                    JOIN demo.kombinasyonlar k USING (kombinasyon_id)
+                    FROM vtysp.atamalar a JOIN vtysp.teklifler t USING (teklif_id)
+                    JOIN vtysp.skorlar s USING (skor_id)
+                    JOIN vtysp.parti_satirlari r USING (parti_id, satir_anahtari)
+                    JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
                     WHERE t.teklif_id=%s AND t.karar='kabul' AND r.musteri_id=%s AND r.urun_id=%s
                     FOR UPDATE OF a
                 """, (str(offer), customer, product)).fetchone()
                 used = query(conn, "vitrin_siparis_kupon_kullanildi", """
-                    SELECT 1 FROM demo.vitrin_olaylari
+                    SELECT 1 FROM vtysp.vitrin_olaylari
                     WHERE teklif_id=%s AND olay_turu='siparis_ver' LIMIT 1
                 """, (str(offer),)).fetchone() if coupon else None
                 if not coupon or not coupon['gecerli'] or used:
@@ -110,13 +110,13 @@ def record_event(dsn, raw):
                 if amount <= 0:
                     raise StorefrontEventError("İndirim sonrası sipariş tutarı sıfırdan büyük olmalıdır.")
                 row = query(conn, "vitrin_indirimli_siparis", """
-                    INSERT INTO demo.vitrin_olaylari
+                    INSERT INTO vtysp.vitrin_olaylari
                         (musteri_id, urun_id, olay_turu, teklif_id, siparis_tutari, indirimli)
                     SELECT r.musteri_id, r.urun_id, 'siparis_ver', t.teklif_id, %s, true
-                    FROM demo.atamalar a
-                    JOIN demo.teklifler t USING (teklif_id)
-                    JOIN demo.skorlar s USING (skor_id)
-                    JOIN demo.parti_satirlari r USING (parti_id, satir_anahtari)
+                    FROM vtysp.atamalar a
+                    JOIN vtysp.teklifler t USING (teklif_id)
+                    JOIN vtysp.skorlar s USING (skor_id)
+                    JOIN vtysp.parti_satirlari r USING (parti_id, satir_anahtari)
                     WHERE t.teklif_id=%s AND r.musteri_id=%s AND (%s = '' OR r.urun_id=%s)
                     RETURNING olay_id
                 """, (amount, str(offer), customer, product, product)).fetchone()
@@ -125,47 +125,47 @@ def record_event(dsn, raw):
                 if discounted:
                     raise StorefrontEventError("İndirimli sipariş için kabul edilmiş kupon gereklidir.")
                 row = query(conn, "vitrin_siparis", """
-                    INSERT INTO demo.vitrin_olaylari
+                    INSERT INTO vtysp.vitrin_olaylari
                         (musteri_id, urun_id, olay_turu, siparis_tutari, indirimli)
-                    SELECT %s, urun_id, 'siparis_ver', %s, %s FROM demo.urunler WHERE urun_id=%s
+                    SELECT %s, urun_id, 'siparis_ver', %s, %s FROM vtysp.urunler WHERE urun_id=%s
                     RETURNING olay_id
                 """, (customer, amount, discounted, product)).fetchone()
             if row is not None:
                 # Tek ürünlük siparişte sepetten en fazla bir adet düşülür.
                 cart_row = query(conn, "vitrin_sepet_siparis_kilitle", """
-                    SELECT adet FROM demo.vitrin_sepeti
+                    SELECT adet FROM vtysp.vitrin_sepeti
                     WHERE musteri_id=%s AND urun_id=%s FOR UPDATE
                 """, (customer, product)).fetchone()
                 if cart_row and cart_row["adet"] > 1:
                     query(conn, "vitrin_sepet_siparis_azalt", """
-                        UPDATE demo.vitrin_sepeti SET adet=adet-1, guncelleme_zamani=now()
+                        UPDATE vtysp.vitrin_sepeti SET adet=adet-1, guncelleme_zamani=now()
                         WHERE musteri_id=%s AND urun_id=%s
                     """, (customer, product))
                 elif cart_row:
                     query(conn, "vitrin_sepet_siparis_sil", """
-                        DELETE FROM demo.vitrin_sepeti WHERE musteri_id=%s AND urun_id=%s
+                        DELETE FROM vtysp.vitrin_sepeti WHERE musteri_id=%s AND urun_id=%s
                     """, (customer, product))
                 # DMBGN profilindeki sipariş istatistiklerini gerçek vitrin siparişinden türet.
                 query(conn, "vitrin_profil_siparis_guncelle", """
-                    INSERT INTO demo.musteri_profilleri (
+                    INSERT INTO vtysp.musteri_profilleri (
                         musteri_id, ad_soyad, alisveris_sikligi, ortalama_sepet,
                         toplam_siparis, indirimli_siparis_sayisi, en_yuksek_siparis,
                         en_dusuk_siparis, profil_kaynagi, guncelleme_zamani
                     )
                     VALUES (%(cid)s, %(name)s, 1, %(amt)s, %(amt)s, %(disc)s, %(amt)s, %(amt)s, 'vitrin', now())
                     ON CONFLICT (musteri_id) DO UPDATE SET
-                        alisveris_sikligi = demo.musteri_profilleri.alisveris_sikligi + 1,
-                        toplam_siparis = demo.musteri_profilleri.toplam_siparis + %(amt)s,
-                        indirimli_siparis_sayisi = demo.musteri_profilleri.indirimli_siparis_sayisi + %(disc)s,
-                        en_yuksek_siparis = greatest(demo.musteri_profilleri.en_yuksek_siparis, %(amt)s),
+                        alisveris_sikligi = vtysp.musteri_profilleri.alisveris_sikligi + 1,
+                        toplam_siparis = vtysp.musteri_profilleri.toplam_siparis + %(amt)s,
+                        indirimli_siparis_sayisi = vtysp.musteri_profilleri.indirimli_siparis_sayisi + %(disc)s,
+                        en_yuksek_siparis = greatest(vtysp.musteri_profilleri.en_yuksek_siparis, %(amt)s),
                         en_dusuk_siparis = CASE
-                            WHEN demo.musteri_profilleri.alisveris_sikligi = 0
-                                 OR demo.musteri_profilleri.en_dusuk_siparis = 0 THEN %(amt)s
-                            ELSE least(demo.musteri_profilleri.en_dusuk_siparis, %(amt)s)
+                            WHEN vtysp.musteri_profilleri.alisveris_sikligi = 0
+                                 OR vtysp.musteri_profilleri.en_dusuk_siparis = 0 THEN %(amt)s
+                            ELSE least(vtysp.musteri_profilleri.en_dusuk_siparis, %(amt)s)
                         END,
                         ortalama_sepet = round(
-                            (demo.musteri_profilleri.toplam_siparis + %(amt)s) /
-                            (demo.musteri_profilleri.alisveris_sikligi + 1), 2
+                            (vtysp.musteri_profilleri.toplam_siparis + %(amt)s) /
+                            (vtysp.musteri_profilleri.alisveris_sikligi + 1), 2
                         ),
                         guncelleme_zamani = now()
                 """, {"cid": customer, "name": _default_name(customer),
@@ -173,11 +173,11 @@ def record_event(dsn, raw):
         else:
             # Ürün ve müşteri istemciden değil, teklifin kendi satırından alınır.
             row = query(conn, "vitrin_kupon_olayi", """
-                INSERT INTO demo.vitrin_olaylari (musteri_id, urun_id, olay_turu, teklif_id)
+                INSERT INTO vtysp.vitrin_olaylari (musteri_id, urun_id, olay_turu, teklif_id)
                 SELECT r.musteri_id, r.urun_id, %s, t.teklif_id
-                FROM demo.teklifler t
-                JOIN demo.skorlar s USING (skor_id)
-                JOIN demo.parti_satirlari r USING (parti_id, satir_anahtari)
+                FROM vtysp.teklifler t
+                JOIN vtysp.skorlar s USING (skor_id)
+                JOIN vtysp.parti_satirlari r USING (parti_id, satir_anahtari)
                 WHERE t.teklif_id=%s AND r.musteri_id=%s
                 RETURNING olay_id
             """, (kind, str(offer), customer)).fetchone()
@@ -196,7 +196,7 @@ def customer_cart(dsn, customer):
         rows = query(conn, "vitrin_sepet_oku", """
             SELECT s.urun_id, u.ad AS urun_adi, u.kategori_id, u.marka_id,
                    u.fiyat_seviyesi, s.adet
-            FROM demo.vitrin_sepeti s JOIN demo.urunler u USING (urun_id)
+            FROM vtysp.vitrin_sepeti s JOIN vtysp.urunler u USING (urun_id)
             WHERE s.musteri_id=%s ORDER BY s.guncelleme_zamani DESC, s.urun_id
         """, (customer,)).fetchall()
     return list(rows)
@@ -207,7 +207,7 @@ def remove_cart_item(dsn, customer, product):
         raise StorefrontEventError("Sepet için müşteri ve ürün gereklidir.")
     with psycopg.connect(dsn, connect_timeout=4) as conn:
         result = query(conn, "vitrin_sepetten_cikar", """
-            DELETE FROM demo.vitrin_sepeti WHERE musteri_id=%s AND urun_id=%s
+            DELETE FROM vtysp.vitrin_sepeti WHERE musteri_id=%s AND urun_id=%s
         """, (customer, product))
         return {"silindi": result.rowcount > 0}
 
@@ -221,12 +221,12 @@ def customer_orders(dsn, customer, before=None, limit=20):
         rows = query(conn, "vitrin_siparis_gecmisi", """
             SELECT v.olay_id, v.olay_zamani, v.urun_id, u.ad AS urun_adi,
                    v.siparis_tutari, v.indirimli, r.kupon_id, k.indirim_tutari, c.para_birimi
-            FROM demo.vitrin_olaylari v JOIN demo.urunler u USING (urun_id)
-            LEFT JOIN demo.teklifler t USING (teklif_id)
-            LEFT JOIN demo.skorlar s USING (skor_id)
-            LEFT JOIN demo.parti_satirlari r ON (r.parti_id, r.satir_anahtari)=(s.parti_id, s.satir_anahtari)
-            LEFT JOIN demo.kombinasyonlar k USING (kombinasyon_id)
-            LEFT JOIN demo.kampanyalar c ON c.kampanya_id=k.kampanya_id
+            FROM vtysp.vitrin_olaylari v JOIN vtysp.urunler u USING (urun_id)
+            LEFT JOIN vtysp.teklifler t USING (teklif_id)
+            LEFT JOIN vtysp.skorlar s USING (skor_id)
+            LEFT JOIN vtysp.parti_satirlari r ON (r.parti_id, r.satir_anahtari)=(s.parti_id, s.satir_anahtari)
+            LEFT JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
+            LEFT JOIN vtysp.kampanyalar c ON c.kampanya_id=k.kampanya_id
             WHERE v.musteri_id=%s AND v.olay_turu='siparis_ver' AND (%s::bigint IS NULL OR v.olay_id < %s)
             ORDER BY v.olay_id DESC LIMIT %s
         """, (customer, before, before, limit + 1)).fetchall()
@@ -246,13 +246,13 @@ def customer_events(dsn, customer, limit=50):
                    u.kaynak_urun_id, u.kategori_id, u.marka_id, u.fiyat_seviyesi,
                    v.siparis_tutari, v.indirimli,
                    v.teklif_id, r.kupon_id, k.indirim_tutari, k.minimum_sepet_tutari, c.para_birimi
-            FROM demo.vitrin_olaylari v
-            JOIN demo.urunler u USING (urun_id)
-            LEFT JOIN demo.teklifler t USING (teklif_id)
-            LEFT JOIN demo.skorlar s USING (skor_id)
-            LEFT JOIN demo.parti_satirlari r ON (r.parti_id, r.satir_anahtari) = (s.parti_id, s.satir_anahtari)
-            LEFT JOIN demo.kombinasyonlar k ON k.kombinasyon_id = r.kombinasyon_id
-            LEFT JOIN demo.kampanyalar c ON c.kampanya_id = k.kampanya_id
+            FROM vtysp.vitrin_olaylari v
+            JOIN vtysp.urunler u USING (urun_id)
+            LEFT JOIN vtysp.teklifler t USING (teklif_id)
+            LEFT JOIN vtysp.skorlar s USING (skor_id)
+            LEFT JOIN vtysp.parti_satirlari r ON (r.parti_id, r.satir_anahtari) = (s.parti_id, s.satir_anahtari)
+            LEFT JOIN vtysp.kombinasyonlar k ON k.kombinasyon_id = r.kombinasyon_id
+            LEFT JOIN vtysp.kampanyalar c ON c.kampanya_id = k.kampanya_id
             WHERE v.musteri_id=%s
             ORDER BY v.olay_zamani DESC, v.olay_id DESC
             LIMIT %s

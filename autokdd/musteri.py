@@ -125,7 +125,7 @@ def _ensure_space_coordinates(conn, customer_id, tier, basket, frequency):
     exists = query(
         conn,
         "uzay_musteri_var_mi",
-        "SELECT 1 FROM demo.musteri_uzay_koordinatlari WHERE musteri_id=%s",
+        "SELECT 1 FROM vtysp.musteri_uzay_koordinatlari WHERE musteri_id=%s",
         (customer_id,),
     ).fetchone()
     if exists:
@@ -135,7 +135,7 @@ def _ensure_space_coordinates(conn, customer_id, tier, basket, frequency):
             conn,
             "uzay_segment_guncelle",
             """
-            UPDATE demo.musteri_uzay_koordinatlari
+            UPDATE vtysp.musteri_uzay_koordinatlari
             SET cluster_id=%s, segment_adi=%s, segment_etiketi=%s, guncelleme_zamani=now()
             WHERE musteri_id=%s
             """,
@@ -156,7 +156,7 @@ def _ensure_space_coordinates(conn, customer_id, tier, basket, frequency):
         conn,
         "uzay_yeni_musteri_ekle",
         """
-        INSERT INTO demo.musteri_uzay_koordinatlari
+        INSERT INTO vtysp.musteri_uzay_koordinatlari
             (musteri_id, x, y, z, uniqueness_score, cluster_id, segment_adi, segment_etiketi)
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (musteri_id) DO NOTHING
@@ -169,7 +169,7 @@ def _ensure_space_coordinates(conn, customer_id, tier, basket, frequency):
         "uzay_yeni_komsular",
         """
         SELECT musteri_id, x, y, z
-        FROM demo.musteri_uzay_koordinatlari
+        FROM vtysp.musteri_uzay_koordinatlari
         WHERE cluster_id=%s AND musteri_id <> %s
         ORDER BY power(x - %s, 2) + power(y - %s, 2) + power(z - %s, 2)
         LIMIT 4
@@ -184,7 +184,7 @@ def _ensure_space_coordinates(conn, customer_id, tier, basket, frequency):
             conn,
             "uzay_yeni_bag_ekle",
             """
-            INSERT INTO demo.musteri_korelasyon_baglari (kaynak_musteri_id, hedef_musteri_id, weight)
+            INSERT INTO vtysp.musteri_korelasyon_baglari (kaynak_musteri_id, hedef_musteri_id, weight)
             VALUES (%s, %s, %s)
             ON CONFLICT (kaynak_musteri_id, hedef_musteri_id) DO NOTHING
             """,
@@ -268,9 +268,9 @@ def customer_profile(dsn, customer_id):
                 u.cluster_id,
                 u.segment_adi,
                 u.segment_etiketi
-            FROM demo.kullanicilar k
-            LEFT JOIN demo.musteri_profilleri p USING (musteri_id)
-            LEFT JOIN demo.musteri_uzay_koordinatlari u USING (musteri_id)
+            FROM vtysp.kullanicilar k
+            LEFT JOIN vtysp.musteri_profilleri p USING (musteri_id)
+            LEFT JOIN vtysp.musteri_uzay_koordinatlari u USING (musteri_id)
             WHERE k.musteri_id = %s
             """,
             (customer_id,),
@@ -281,36 +281,36 @@ def customer_profile(dsn, customer_id):
             "musteri_profil_istatistik",
             """
             SELECT
-                (SELECT count(*) FROM demo.parti_satirlari r
-                 JOIN demo.skorlar s USING (parti_id, satir_anahtari)
+                (SELECT count(*) FROM vtysp.parti_satirlari r
+                 JOIN vtysp.skorlar s USING (parti_id, satir_anahtari)
                  WHERE r.musteri_id=%(cid)s AND s.tur IN ('hazir_dmbgn', 'sabit_dmbgn')) AS model_tahmin_sayisi,
-                (SELECT count(*) FROM demo.dmbgn_kaynak_oturumlari s
+                (SELECT count(*) FROM vtysp.dmbgn_kaynak_oturumlari s
                  WHERE s.arsiv_id=%(archive)s AND s.musteri_id=%(cid)s) AS kaynak_oturum_sayisi,
-                (SELECT count(*) FROM demo.dmbgn_kaynak_oturumlari s
+                (SELECT count(*) FROM vtysp.dmbgn_kaynak_oturumlari s
                  WHERE s.arsiv_id=%(archive)s AND s.musteri_id=%(cid)s
-                   AND EXISTS (SELECT 1 FROM demo.dmbgn_kaynak_davranislari d
+                   AND EXISTS (SELECT 1 FROM vtysp.dmbgn_kaynak_davranislari d
                                WHERE d.arsiv_id=s.arsiv_id AND d.oturum_id=s.oturum_id
                                  AND d.asama='bef' AND d.sira <= 10 AND d.davranis_sirasi < s.toplama_sirasi)) AS uygun_kaynak_oturum_sayisi,
-                (SELECT count(*) FROM demo.vitrin_olaylari v
+                (SELECT count(*) FROM vtysp.vitrin_olaylari v
                  WHERE v.musteri_id=%(cid)s AND v.olay_turu IN ('sepete_ekle', 'siparis_ver')) AS vitrin_davranis_sayisi,
-                (SELECT count(*) FROM demo.parti_satirlari r
-                 JOIN demo.veri_partileri vp USING (parti_id)
+                (SELECT count(*) FROM vtysp.parti_satirlari r
+                 JOIN vtysp.veri_partileri vp USING (parti_id)
                  WHERE r.musteri_id=%(cid)s AND vp.kaynak='elle') AS elle_aday_sayisi,
-                (SELECT count(DISTINCT r.parti_id) FROM demo.parti_satirlari r
-                 JOIN demo.veri_partileri vp USING (parti_id)
+                (SELECT count(DISTINCT r.parti_id) FROM vtysp.parti_satirlari r
+                 JOIN vtysp.veri_partileri vp USING (parti_id)
                  WHERE r.musteri_id=%(cid)s AND vp.kaynak='elle') AS elle_parti_sayisi,
-                (SELECT count(*) FROM demo.atamalar a
-                 JOIN demo.teklifler t USING (teklif_id)
-                 JOIN demo.skorlar s USING (skor_id)
-                 JOIN demo.parti_satirlari r USING (parti_id, satir_anahtari)
+                (SELECT count(*) FROM vtysp.atamalar a
+                 JOIN vtysp.teklifler t USING (teklif_id)
+                 JOIN vtysp.skorlar s USING (skor_id)
+                 JOIN vtysp.parti_satirlari r USING (parti_id, satir_anahtari)
                  WHERE r.musteri_id=%(cid)s) AS kabul_edilen_teklif,
-                (SELECT coalesce(sum(o.puan), 0) FROM demo.oduller o
-                 JOIN demo.atamalar a USING (teklif_id)
-                 JOIN demo.teklifler t USING (teklif_id)
-                 JOIN demo.skorlar s USING (skor_id)
-                 JOIN demo.parti_satirlari r USING (parti_id, satir_anahtari)
+                (SELECT coalesce(sum(o.puan), 0) FROM vtysp.oduller o
+                 JOIN vtysp.atamalar a USING (teklif_id)
+                 JOIN vtysp.teklifler t USING (teklif_id)
+                 JOIN vtysp.skorlar s USING (skor_id)
+                 JOIN vtysp.parti_satirlari r USING (parti_id, satir_anahtari)
                  WHERE r.musteri_id=%(cid)s) AS toplam_puan,
-                (SELECT count(*) FROM demo.musteri_korelasyon_baglari
+                (SELECT count(*) FROM vtysp.musteri_korelasyon_baglari
                  WHERE kaynak_musteri_id=%(cid)s OR hedef_musteri_id=%(cid)s) AS uzay_bag_sayisi
             """,
             {"cid": customer_id, "archive": ARCHIVE_ID},
@@ -430,7 +430,7 @@ def save_customer_profile(dsn, raw_payload, kapsam="magaza"):
         inserted = query(
             conn,
             "musteri_hesap_ekle",
-            "INSERT INTO demo.kullanicilar (musteri_id) VALUES (%s) ON CONFLICT (musteri_id) DO NOTHING",
+            "INSERT INTO vtysp.kullanicilar (musteri_id) VALUES (%s) ON CONFLICT (musteri_id) DO NOTHING",
             (payload["musteri_id"],),
         )
         is_new = inserted.rowcount == 1
@@ -440,7 +440,7 @@ def save_customer_profile(dsn, raw_payload, kapsam="magaza"):
             conn,
             f"musteri_profil_kaydet_{kapsam}",
             f"""
-            INSERT INTO demo.musteri_profilleri (musteri_id, {columns}, profil_kaynagi, guncelleme_zamani)
+            INSERT INTO vtysp.musteri_profilleri (musteri_id, {columns}, profil_kaynagi, guncelleme_zamani)
             VALUES (%(musteri_id)s, {values}, %(profil_kaynagi)s, now())
             ON CONFLICT (musteri_id) DO UPDATE SET {updates}, guncelleme_zamani = now()
             RETURNING uyelik_seviyesi, ortalama_sepet, alisveris_sikligi
@@ -489,13 +489,13 @@ def customer_manual_batches(dsn, customer_id, limit=25):
                 s.tur,
                 s.skor_kaynagi,
                 s.model_kosu_id,
-                (SELECT t.karar FROM demo.teklifler t WHERE t.skor_id = s.skor_id ORDER BY t.sira DESC LIMIT 1) AS son_karar
-            FROM demo.veri_partileri p
-            JOIN demo.parti_satirlari r USING (parti_id)
-            JOIN demo.urunler u USING (urun_id)
-            JOIN demo.kombinasyonlar k USING (kombinasyon_id)
-            JOIN demo.kampanyalar c USING (kampanya_id)
-            LEFT JOIN demo.skorlar s USING (parti_id, satir_anahtari)
+                (SELECT t.karar FROM vtysp.teklifler t WHERE t.skor_id = s.skor_id ORDER BY t.sira DESC LIMIT 1) AS son_karar
+            FROM vtysp.veri_partileri p
+            JOIN vtysp.parti_satirlari r USING (parti_id)
+            JOIN vtysp.urunler u USING (urun_id)
+            JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
+            JOIN vtysp.kampanyalar c USING (kampanya_id)
+            LEFT JOIN vtysp.skorlar s USING (parti_id, satir_anahtari)
             WHERE p.kaynak = 'elle' AND r.musteri_id = %s
             ORDER BY p.olusturma_zamani DESC, p.parti_id DESC, r.satir_anahtari
             LIMIT %s
@@ -557,7 +557,7 @@ def customer_predictions(dsn, customer_id):
                 combo_rows = query(
                     conn,
                     "dmbgn_kampanya_map",
-                    "SELECT kombinasyon_id, kampanya_id FROM demo.kombinasyonlar WHERE kombinasyon_id = ANY(%s)",
+                    "SELECT kombinasyon_id, kampanya_id FROM vtysp.kombinasyonlar WHERE kombinasyon_id = ANY(%s)",
                     (combo_ids,),
                 ).fetchall()
                 combo_map = {r["kombinasyon_id"]: r["kampanya_id"] for r in combo_rows}
@@ -580,8 +580,8 @@ def customer_predictions(dsn, customer_id):
             "ornek_dmbgn_musteriler",
             """
             SELECT r.musteri_id, count(*) AS tahmin_sayisi, max(s.skor)::float8 AS en_yuksek_skor
-            FROM demo.parti_satirlari r
-            JOIN demo.skorlar s USING (parti_id, satir_anahtari)
+            FROM vtysp.parti_satirlari r
+            JOIN vtysp.skorlar s USING (parti_id, satir_anahtari)
             WHERE s.tur = 'hazir_dmbgn'
             GROUP BY r.musteri_id
             ORDER BY (r.musteri_id = 'demo-musteri-001') DESC, count(*) DESC, r.musteri_id
@@ -741,7 +741,7 @@ def generate_storefront_offer(dsn, customer_id, product_id="b02-urun", scorer=No
     batch = {
         "sozlesme_surumu": 1,
         "parti_id": batch_id,
-        "veri_alani": "demo",
+        "veri_alani": "vtysp",
         "kaynak": "elle",
         "olusturma_zamani": now_iso,
         "teklif_kesimi": now_iso,

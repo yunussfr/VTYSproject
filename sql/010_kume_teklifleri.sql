@@ -1,13 +1,13 @@
 \set ON_ERROR_STOP on
 BEGIN;
-CREATE TABLE IF NOT EXISTS demo.kume_teklifleri (
+CREATE TABLE IF NOT EXISTS vtysp.kume_teklifleri (
     teklif_id uuid PRIMARY KEY,
     cluster_id smallint NOT NULL CHECK (cluster_id IN (0, 1, 2)),
-    urun_id demo.kimlik NOT NULL,
-    kombinasyon_id demo.kimlik NOT NULL,
-    kupon_id demo.kimlik NOT NULL,
-    indirim_tutari demo.tutar NOT NULL,
-    minimum_sepet_tutari demo.tutar NOT NULL,
+    urun_id vtysp.kimlik NOT NULL,
+    kombinasyon_id vtysp.kimlik NOT NULL,
+    kupon_id vtysp.kimlik NOT NULL,
+    indirim_tutari vtysp.tutar NOT NULL,
+    minimum_sepet_tutari vtysp.tutar NOT NULL,
     para_birimi text NOT NULL,
     teklif_kesimi timestamptz NOT NULL,
     gecerlilik_baslangici timestamptz NOT NULL,
@@ -19,11 +19,11 @@ CREATE TABLE IF NOT EXISTS demo.kume_teklifleri (
     olusturma_zamani timestamptz NOT NULL DEFAULT now(),
     karar text CHECK (karar IN ('kabul', 'ret')),
     karar_zamani timestamptz,
-    FOREIGN KEY (urun_id, kombinasyon_id) REFERENCES demo.urun_kombinasyonlari,
-    FOREIGN KEY (kupon_id, kombinasyon_id) REFERENCES demo.kuponlar (kupon_id, kombinasyon_id),
+    FOREIGN KEY (urun_id, kombinasyon_id) REFERENCES vtysp.urun_kombinasyonlari,
+    FOREIGN KEY (kupon_id, kombinasyon_id) REFERENCES vtysp.kuponlar (kupon_id, kombinasyon_id),
     CHECK (gecerlilik_baslangici <= teklif_kesimi AND teklif_kesimi < gecerlilik_bitisi),
     CHECK ((karar IS NULL) = (karar_zamani IS NULL))
 );
 CREATE INDEX IF NOT EXISTS kume_teklifleri_kume_zaman_idx
-    ON demo.kume_teklifleri (cluster_id, olusturma_zamani DESC);
+    ON vtysp.kume_teklifleri (cluster_id, olusturma_zamani DESC);
 COMMIT;

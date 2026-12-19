@@ -30,7 +30,7 @@ class CLITests(unittest.TestCase):
         with psycopg.connect(DSN) as conn:
             self.assertEqual(conn.execute("""
                 SELECT count(*), sum(aktarilan), bool_and(bitis >= baslangic)
-                FROM demo.autokdd_kosulari WHERE parti_id=%s
+                FROM vtysp.autokdd_kosulari WHERE parti_id=%s
             """, (batch["parti_id"],)).fetchone(), (2, 3, True))
 
     def test_file(self):

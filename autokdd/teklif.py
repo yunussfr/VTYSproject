@@ -13,10 +13,10 @@ from .elle import ROOT, validate
 
 POOL = (ROOT / "sql/b05_adaylar.sql").read_text(encoding="utf-8")
 SQL = f"SELECT * FROM ({POOL}) AS aday WHERE parti_id=%s AND musteri_id=%s AND urun_id=%s"
-UNSHOWN = SQL + " AND NOT EXISTS (SELECT 1 FROM demo.teklifler t WHERE t.skor_id=aday.skor_id)"
+UNSHOWN = SQL + " AND NOT EXISTS (SELECT 1 FROM vtysp.teklifler t WHERE t.skor_id=aday.skor_id)"
 PENDING = f"""
     SELECT a.*, t.teklif_id, t.sira, t.secim_gerekcesi
-    FROM ({SQL}) a JOIN demo.teklifler t USING (skor_id)
+    FROM ({SQL}) a JOIN vtysp.teklifler t USING (skor_id)
     WHERE t.karar IS NULL ORDER BY t.sira DESC, t.teklif_id LIMIT 1
 """
 HISTORY = (ROOT / "sql/b06_gecmis.sql").read_text(encoding="utf-8")
@@ -118,13 +118,13 @@ def accept(conn, previous):
     if previous["karar"] is not None:
         raise OfferError("Reddedilen teklif kabul edilemez.")
     # Serialize competing assignments for this customer, then recheck eligibility.
-    query(conn, "musteri_kilitle", "SELECT 1 FROM demo.kullanicilar WHERE musteri_id=%s FOR UPDATE",
+    query(conn, "musteri_kilitle", "SELECT 1 FROM vtysp.kullanicilar WHERE musteri_id=%s FOR UPDATE",
                  (previous["musteri_id"],))
     campaign = query(conn, "kampanya_kilitle", """
         SELECT c.odul_puani
-        FROM demo.kampanyalar c
-        JOIN demo.kombinasyonlar k USING (kampanya_id)
-        JOIN demo.kuponlar q USING (kombinasyon_id)
+        FROM vtysp.kampanyalar c
+        JOIN vtysp.kombinasyonlar k USING (kampanya_id)
+        JOIN vtysp.kuponlar q USING (kombinasyon_id)
         WHERE c.kampanya_id=%s AND q.kupon_id=%s
         FOR SHARE OF c, k, q
     """, (previous["kampanya_id"], previous["kupon_id"])).fetchone()
@@ -147,11 +147,11 @@ def stored(conn, action, request):
             SELECT t.*, r.parti_id, r.musteri_id, r.urun_id, r.kupon_id,
                    k.kombinasyon_id, k.kampanya_id,
                    k.indirim_tutari, k.minimum_sepet_tutari, c.para_birimi
-            FROM demo.teklifler t
-            JOIN demo.skorlar s USING (skor_id)
-            JOIN demo.parti_satirlari r USING (parti_id, satir_anahtari)
-            JOIN demo.kombinasyonlar k USING (kombinasyon_id)
-            JOIN demo.kampanyalar c USING (kampanya_id)
+            FROM vtysp.teklifler t
+            JOIN vtysp.skorlar s USING (skor_id)
+            JOIN vtysp.parti_satirlari r USING (parti_id, satir_anahtari)
+            JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
+            JOIN vtysp.kampanyalar c USING (kampanya_id)
             WHERE t.teklif_id=%s FOR UPDATE OF t
         """, (request["teklif_id"],)).fetchone()
         if action == "kabul" and previous:
@@ -161,7 +161,7 @@ def stored(conn, action, request):
         if action == "yeni" and previous["sira"] != 1:
             raise OfferError("İkinci bir karşı teklif istenemez.")
         query(conn, "ret", """
-            UPDATE demo.teklifler SET karar='ret', karar_zamani=coalesce(karar_zamani, teklif_zamani),
+            UPDATE vtysp.teklifler SET karar='ret', karar_zamani=coalesce(karar_zamani, teklif_zamani),
                 yeni_teklif_istek_zamani=CASE WHEN %s THEN coalesce(karar_zamani, teklif_zamani) END
             WHERE teklif_id=%s
         """, (action == "yeni", previous["teklif_id"]))
@@ -169,7 +169,7 @@ def stored(conn, action, request):
             return None
         scope = (previous["parti_id"], previous["musteri_id"], previous["urun_id"])
     if selected_list:
-        query(conn, "teklif_partisi_kilitle", "SELECT 1 FROM demo.veri_partileri WHERE parti_id=%s FOR UPDATE", (scope[0],))
+        query(conn, "teklif_partisi_kilitle", "SELECT 1 FROM vtysp.veri_partileri WHERE parti_id=%s FOR UPDATE", (scope[0],))
         if action == "ilk":
             pending = query(conn, "acik_teklif", PENDING, scope).fetchone()
             if pending:
@@ -177,7 +177,7 @@ def stored(conn, action, request):
     offer = choose(query(conn, "aday_sec", UNSHOWN if selected_list else SQL, scope).fetchall(), previous)
     if offer:
         query(conn, "teklif_ekle", """
-            INSERT INTO demo.teklifler
+            INSERT INTO vtysp.teklifler
                 (teklif_id, skor_id, onceki_teklif_id, sira, teklif_zamani, secim_gerekcesi)
             VALUES (%s,%s,%s,%s,%s,%s)
         """, (offer["teklif_id"], offer["skor_id"], previous and previous["teklif_id"],
@@ -196,10 +196,10 @@ def archive_options(dsn, customer="demo-musteri-001"):
     with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
         archive = query(conn, "dmbgn_partisi", """
             SELECT p.parti_id, a.kosu_id, r.urun_id
-            FROM demo.veri_partileri p
-            JOIN demo.autokdd_kosulari a USING (parti_id)
-            JOIN demo.parti_satirlari r USING (parti_id, kosu_id)
-            JOIN demo.skorlar s USING (parti_id, satir_anahtari)
+            FROM vtysp.veri_partileri p
+            JOIN vtysp.autokdd_kosulari a USING (parti_id)
+            JOIN vtysp.parti_satirlari r USING (parti_id, kosu_id)
+            JOIN vtysp.skorlar s USING (parti_id, satir_anahtari)
             WHERE p.kaynak='dmbgn' AND r.musteri_id=%s AND r.urun_id='demo-urun-001'
               AND a.durum='basarili' AND s.tur='hazir_dmbgn'
             ORDER BY s.skor_zamani DESC, (p.parti_id LIKE 'dmbgn-arsiv-%%') DESC,
@@ -224,7 +224,7 @@ def customer_page(dsn, after, search=""):
             OR strpos(lower(k.kaynak_kullanici_id), lower(%(search)s)) > 0
             OR strpos(lower(p.ad_soyad), lower(%(search)s)) > 0
         """
-        source = "demo.kullanicilar k LEFT JOIN demo.musteri_profilleri p USING (musteri_id)"
+        source = "vtysp.kullanicilar k LEFT JOIN vtysp.musteri_profilleri p USING (musteri_id)"
         params = dict(search=search, after=after)
         total = query(conn, "musteri_sayisi", f"SELECT count(*) AS n FROM {source} WHERE {filter_sql}",
                       params).fetchone()["n"]
@@ -247,16 +247,16 @@ def accepted_offers(dsn, customer):
         rows = query(conn, "musteri_kabul_gecmisi", """
             SELECT r.kupon_id, r.urun_id, u.ad AS urun_adi, k.indirim_tutari, k.minimum_sepet_tutari,
                    r.gecerlilik_baslangici, r.gecerlilik_bitisi,
-                   EXISTS (SELECT 1 FROM demo.vitrin_olaylari v WHERE v.teklif_id=t.teklif_id AND v.olay_turu='siparis_ver') AS kullanildi,
+                   EXISTS (SELECT 1 FROM vtysp.vitrin_olaylari v WHERE v.teklif_id=t.teklif_id AND v.olay_turu='siparis_ver') AS kullanildi,
                    c.para_birimi, s.skor, s.tur, a.atama_zamani, o.puan,
                    t.teklif_id, r.parti_id, r.kosu_id, s.model_kosu_id
-            FROM demo.atamalar a JOIN demo.teklifler t USING (teklif_id)
-            JOIN demo.skorlar s USING (skor_id)
-            JOIN demo.parti_satirlari r USING (parti_id, satir_anahtari)
-            JOIN demo.urunler u USING (urun_id)
-            JOIN demo.kombinasyonlar k USING (kombinasyon_id)
-            JOIN demo.kampanyalar c USING (kampanya_id)
-            LEFT JOIN demo.oduller o USING (teklif_id)
+            FROM vtysp.atamalar a JOIN vtysp.teklifler t USING (teklif_id)
+            JOIN vtysp.skorlar s USING (skor_id)
+            JOIN vtysp.parti_satirlari r USING (parti_id, satir_anahtari)
+            JOIN vtysp.urunler u USING (urun_id)
+            JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
+            JOIN vtysp.kampanyalar c USING (kampanya_id)
+            LEFT JOIN vtysp.oduller o USING (teklif_id)
             WHERE t.karar='kabul' AND r.musteri_id=%s
             ORDER BY a.atama_zamani DESC, t.teklif_id
         """, (customer,)).fetchall()
@@ -270,12 +270,12 @@ def analysis(conn, key, selected_list=False):
         SELECT DISTINCT ON (r.kupon_id) r.kupon_id, k.indirim_tutari, k.minimum_sepet_tutari,
                s.skor, s.tur, s.skor_kaynagi, s.model_kosu_id, r.kosu_id,
                r.kaynak_oturum_id, s.kaynak_toplama_sirasi,
-               EXISTS (SELECT 1 FROM demo.teklifler t WHERE t.skor_id = s.skor_id) AS gosterildi,
-               (SELECT t.karar FROM demo.teklifler t WHERE t.skor_id = s.skor_id
+               EXISTS (SELECT 1 FROM vtysp.teklifler t WHERE t.skor_id = s.skor_id) AS gosterildi,
+               (SELECT t.karar FROM vtysp.teklifler t WHERE t.skor_id = s.skor_id
                 ORDER BY t.teklif_zamani DESC LIMIT 1) AS son_karar
-        FROM demo.parti_satirlari r
-        JOIN demo.kombinasyonlar k USING (kombinasyon_id)
-        LEFT JOIN demo.skorlar s USING (parti_id, satir_anahtari)
+        FROM vtysp.parti_satirlari r
+        JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
+        LEFT JOIN vtysp.skorlar s USING (parti_id, satir_anahtari)
         WHERE r.parti_id=%s AND r.musteri_id=%s AND r.urun_id=%s
         ORDER BY r.kupon_id, s.kaynak_toplama_sirasi DESC NULLS LAST, s.skor_zamani DESC, r.satir_anahtari
     """, (first["parti_id"], first["musteri_id"], first["urun_id"])).fetchall()

@@ -1,6 +1,6 @@
 \set ON_ERROR_STOP on
 BEGIN;
-SET LOCAL search_path = demo;
+SET LOCAL search_path = vtysp;
 
 DO $$
 BEGIN

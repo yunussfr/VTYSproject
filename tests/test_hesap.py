@@ -42,9 +42,9 @@ class AccessTests(unittest.TestCase):
     def setUp(self):
         hesap._key_cache.clear()
         with psycopg.connect(DSN) as conn:
-            conn.execute("DELETE FROM demo.hesaplar")
+            conn.execute("DELETE FROM vtysp.hesaplar")
             for customer in ("test-a", "test-b"):
-                conn.execute("INSERT INTO demo.kullanicilar (musteri_id) VALUES (%s) ON CONFLICT DO NOTHING", (customer,))
+                conn.execute("INSERT INTO vtysp.kullanicilar (musteri_id) VALUES (%s) ON CONFLICT DO NOTHING", (customer,))
             hesap.upsert_account(conn, "vitrin-test", "anahtar-123456", "magaza")
             hesap.upsert_account(conn, "personel@test.local", "personel-sifre", "personel")
         self.enterContext(patch("panel.__main__.DSN", DSN))

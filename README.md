@@ -104,7 +104,7 @@ Kupon modülü gerçek bir mağazaya bağlanacak bir hizmet gibi çalışır. Co
 
 Anahtar tarayıcıya hiç gitmez; vitrin sunucusu her isteğe oturumdaki müşteriyi kendisi yazar. Kupon modülü ayrıca istekteki her müşteri kimliğinin (sorgu parametresi, gövdedeki `musteri_id`, partinin satırları, `teklif_id`'nin sahibi) `X-Musteri-Kimligi` ile aynı olduğunu denetler; başka müşterinin teklifini kabul etmeye çalışan istek `403` alır. Personel müşteri yerine geçemez: panel teklifleri yalnız önizler (**Önerilen teklifleri göster**), kabul ve ret kararını müşteri vitrinde verir.
 
-Tek tablo yeterlidir: `demo.hesaplar (kullanici_adi, sifre_ozeti, rol, musteri_id)`. `rol` müşteri, personel veya mağazadır; müşteri hesabı `demo.kullanicilar` kaydına bağlıdır. Şifreler ve mağaza anahtarı tuzlu scrypt özetiyle saklanır (Python standart kitaplığı, ek bağımlılık yok); oturumlar sunucuda tutulmaz, HMAC ile imzalanmış çerezdir.
+Tek tablo yeterlidir: `vtysp.hesaplar (kullanici_adi, sifre_ozeti, rol, musteri_id)`. `rol` müşteri, personel veya mağazadır; müşteri hesabı `vtysp.kullanicilar` kaydına bağlıdır. Şifreler ve mağaza anahtarı tuzlu scrypt özetiyle saklanır (Python standart kitaplığı, ek bağımlılık yok); oturumlar sunucuda tutulmaz, HMAC ile imzalanmış çerezdir.
 
 DMBGN'den aktarılan 13 bin müşterinin kaydı, geçmişi ve skorları vardır ama şifresi yoktur; gerçek bir mağazanın eski sistemden taşıdığı müşteriler gibi. Bu yüzden vitrinde **Hesabımı etkinleştir** adımı vardır (bkz. **İki tarafa giriş**).
 
@@ -129,13 +129,13 @@ Panel Compose ile açılır (http://127.0.0.1:8030). Compose dışında çalış
 
 **Kupon girişi** ekranında önce teklif türünü seçin. **Seçili müşteriye** teklifte kupon listesi yalnız müşterinin DMBGN kaynak oturumu ve teklif öncesi davranış verisi bulunan kuponları gösterir (`GET /dmbgn/uygun-kuponlar`); **Yalnız seçili müşteriye uygun kuponu olan ürünler** ürün listesini buna göre süzer. Kuponları **Adaya ekle** ile seçip **Modelle puanla ve teklif al** düğmesine basın: adaylar sabit DMBGN ağırlıklarıyla yeniden puanlanır, kaydedilir (`POST /dmbgn/teklif-uret`) ve en yüksek puanlı kupon teklif edilir. **Bir müşteri kümesine** teklifte ürünün atanabilir kuponları listelenir; teklif, kümedeki kişilerin kayıtlı tahminlerinin ortalamasıyla seçilir ve küme kararı kişilere kupon atamaz (`POST /kume-teklif`); kabul edilen son 100 küme kararı aynı ekranın altında listelenir. Teklif saati Türkiye saatiyle 10.00 olarak alınır. Formda seçilen son geçerli günün ertesi 00.00 değeri sözleşmedeki hariç bitiş zamanıdır. Ekranın üstündeki durum satırı kaynak arşivinin ve model servisinin hazır olup olmadığını gösterir (`GET /dmbgn/durum`).
 
-Puanlamadan sonra aday kartları kullanım olasılığını, **Önerilen teklifleri göster** ise modelin tekliflerini skor sırasıyla ve her birinin durumunu (şu an müşteriye önerilen, sırada, gösterildi, müşteri kabul/ret etti) listeler; personel bu ekranda karar vermez. Kaydedilen partiler **Kayıtlı adaylar** ekranında kalır. Aday kartındaki sayı, aynı kombinasyonun `demo.atamalar` tablosunda kupon atanmış benzersiz müşteri sayısıdır. **Teknik ayrıntılar** altında SQL kanıtı için kimlikler ve **JSON indir** bulunur.
+Puanlamadan sonra aday kartları kullanım olasılığını, **Önerilen teklifleri göster** ise modelin tekliflerini skor sırasıyla ve her birinin durumunu (şu an müşteriye önerilen, sırada, gösterildi, müşteri kabul/ret etti) listeler; personel bu ekranda karar vermez. Kaydedilen partiler **Kayıtlı adaylar** ekranında kalır. Aday kartındaki sayı, aynı kombinasyonun `vtysp.atamalar` tablosunda kupon atanmış benzersiz müşteri sayısıdır. **Teknik ayrıntılar** altında SQL kanıtı için kimlikler ve **JSON indir** bulunur.
 
 ## Mağaza vitrini
 
 [Mağaza vitrini](http://127.0.0.1:8031/magaza) ayrı bir uygulamadır (`vitrin/__main__.py`) ve katalogla açılır; katalog girişsiz gezilir, kupon, sepet ve sipariş giriş ister; giriş sayfası `?giris=1`, ürün sayfası `?urun=`, hesap sayfası `?hesap=1` adresindedir ve tarayıcının geri düğmesi çalışır. Vitrin, bir mağazanın ürün sayfasında mevcut teklif API’siyle kuponu nasıl gösterip müşteri kararını ve alışveriş davranışlarını kaydedebildiğini örnekler. Vitrin yalnız müşterinin göreceği alanları içerir: aranabilir ürün ızgarası (**Yalnız bana uygun kuponlu ürünler** süzgeciyle), ürün kartında **Sepete ekle** / **Sipariş ver** işlemleri, kupon teklifi ve **Hesabım** altında iletişim + demografi bilgileri, **Kuponlarım** (kullanılabilir / kullanıldı / süresi doldu), **Sepetim** ve **Siparişlerim**. Fiyat adet × birim fiyattır; kabul edilen kupon sepet alt sınırına ulaşınca üstü çizili fiyatla uygulanır. Vitrin indirimsiz toplamı gönderir, kupon modülü kuponun bu müşteriye ve ürüne ait, geçerli ve kullanılmamış olduğunu denetleyip indirimi kendisi düşer. Kuponlar üretildikleri gün geçerlidir ve bir kez kullanılır. Model skoru ve teknik kimlikler vitrinde gösterilmez. Hesap değiştirmek için sağ üstteki menüden çıkış yapıp başka hesapla girin. **Bilgilerimi düzenle** yalnız müşteriye açık iletişim ve demografi alanlarını değiştirir (`POST /hesabim`). Üyelik seviyesi ve mağaza notu paneldeki profil düzenleyicide kalır. Sipariş istatistikleri (`ortalama_sepet`, `alisveris_sikligi`, `toplam_siparis`, `indirimli_siparis_sayisi`, `en_yuksek_siparis`, `en_dusuk_siparis`) hiçbir formdan elle yazılmaz; DMBGN kaynak aktarımından ve vitrindeki gerçek sipariş (`siparis_ver`) hareketlerinden otomatik türetilir.
 
-Vitrindeki ürün görüntüleme (`urun_goruntuleme`), sepete ekleme (`sepete_ekle`), sipariş (`siparis_ver`), kupon gösterimi, ret, başka teklif isteği ve kabul `demo.vitrin_olaylari` tablosuna gerçek zamanla yazılır (`POST /vitrin-olay`). Bu hareketler ve profil alanları `contracts/dmbgn-canli-girdi-v1.schema.json` sözleşmesiyle birebir uyumludur; müşterinin sözleşme hazır oluşu `GET /dmbgn/canli-girdi` üzerinden ve panelde görüntülenir. Panelde müşteri seçince **Genel bakış** ekranındaki **Vitrin hareketleri** bölümü son 50 hareketi gösterir (`GET /vitrin-hareketleri`).
+Vitrindeki ürün görüntüleme (`urun_goruntuleme`), sepete ekleme (`sepete_ekle`), sipariş (`siparis_ver`), kupon gösterimi, ret, başka teklif isteği ve kabul `vtysp.vitrin_olaylari` tablosuna gerçek zamanla yazılır (`POST /vitrin-olay`). Bu hareketler ve profil alanları `contracts/dmbgn-canli-girdi-v1.schema.json` sözleşmesiyle birebir uyumludur; müşterinin sözleşme hazır oluşu `GET /dmbgn/canli-girdi` üzerinden ve panelde görüntülenir. Panelde müşteri seçince **Genel bakış** ekranındaki **Vitrin hareketleri** bölümü son 50 hareketi gösterir (`GET /vitrin-hareketleri`).
 
 ## Vitrin süs verisi
 
@@ -163,7 +163,7 @@ Kaynaklar ve lisanslar: [scripts/vitrin_veri/KAYNAKLAR.md](scripts/vitrin_veri/K
 
 ## DMBGN ürünleri
 
-Compose ilk kurulumda [DMBGN](https://github.com/fengtong-xiao/DMBGN/tree/master/data) `item_df` tablosundaki 164.917 tekil ürünü `demo.urunler` tablosuna yükler (`sql/009_dmbgn_urunler.sql`). Ürün kimliği `dmbgn-urun-<item_id>`, adı `Ürün <item_id>` olur. Kategori, marka ve fiyat seviyesi (1–7) kaynaktan gelir. Ürün, kupon oturumunda sepete eklendiği veya sipariş edildiği kaynak kuponun B01 kombinasyonuna bağlanır. 164.499 ürün en az bir kombinasyona bağlıdır, toplam 655.598 bağ vardır. Vitrin ve panel, yalnız seçili müşteri için kaynak oturumu ve teklif öncesi davranış verisi bulunan kuponları sabit DMBGN ağırlıklarıyla yeniden puanlayarak teklif eder (`tur='sabit_dmbgn'`); uygun kaynak verisi olmayan ürünler için rastgele örnek skor üretilmez. Yükleme bir kez yapılır, sonraki `docker compose up` çalıştırmaları atlar.
+Compose ilk kurulumda [DMBGN](https://github.com/fengtong-xiao/DMBGN/tree/master/data) `item_df` tablosundaki 164.917 tekil ürünü `vtysp.urunler` tablosuna yükler (`sql/009_dmbgn_urunler.sql`). Ürün kimliği `dmbgn-urun-<item_id>`, adı `Ürün <item_id>` olur. Kategori, marka ve fiyat seviyesi (1–7) kaynaktan gelir. Ürün, kupon oturumunda sepete eklendiği veya sipariş edildiği kaynak kuponun B01 kombinasyonuna bağlanır. 164.499 ürün en az bir kombinasyona bağlıdır, toplam 655.598 bağ vardır. Vitrin ve panel, yalnız seçili müşteri için kaynak oturumu ve teklif öncesi davranış verisi bulunan kuponları sabit DMBGN ağırlıklarıyla yeniden puanlayarak teklif eder (`tur='sabit_dmbgn'`); uygun kaynak verisi olmayan ürünler için rastgele örnek skor üretilmez. Yükleme bir kez yapılır, sonraki `docker compose up` çalıştırmaları atlar.
 
 Vitrin ürünleri aranabilir ve sayfalı bir ızgarada gösterir (`GET /urunler?ara=&sonra=`; müşteriye uygun kuponlu ürünler için `&musteri=<id>&yalniz_uygun=1`). Ürünler kupon sayısına göre (çoktan aza) sıralanır; sayfa imleci `kupon_sayisi|urun_id` biçimindedir. Görüntü adı, görseli ve fiyatı **Vitrin süs verisi** bölümündeki katalogdan gelir. Paneldeki ürün seçimi aramaya göre en fazla 50 ürün listeler.
 
@@ -189,7 +189,7 @@ if ($LASTEXITCODE -eq 0) {
 
 İçe aktarma kaynak müşteri kimliği eşlemesini ve önceden verilmiş uygulama kimliklerini korur. Skor, kaynak kuponu ve koşulları katalogla birebir eşleşirse eklenir. Kaynak oturum ve anonim arşiv kesimi her skorla saklanır. Panelde **Müşteriler** ekranından müşteri seçin; tahminler **Model tahminleri** ekranında görünür. Bir kuponun birden fazla skoru varsa teklif sıralaması en son uygun kaynak kesimindeki skoru kullanır.
 
-Kaynak DMBGN arşivindeki 62.068 kupon oturumu, 1.118.593 davranış ve 286.735 ürün özelliğini PostgreSQL’e (`sql/011_dmbgn_kaynak_verileri.sql`) aktarmak ve müşteri profil alanlarını (`cinsiyet`, `yas_seviyesi`, `alisveris_seviyesi` ve sipariş istatistikleri) `demo.musteri_profilleri` ile eşitlemek için:
+Kaynak DMBGN arşivindeki 62.068 kupon oturumu, 1.118.593 davranış ve 286.735 ürün özelliğini PostgreSQL’e (`sql/011_dmbgn_kaynak_verileri.sql`) aktarmak ve müşteri profil alanlarını (`cinsiyet`, `yas_seviyesi`, `alisveris_seviyesi` ve sipariş istatistikleri) `vtysp.musteri_profilleri` ile eşitlemek için:
 
 ```powershell
 docker compose run --rm -T --no-deps -v "${PWD}\artifacts\dmbgn:/model-data:ro" app python -m autokdd.dmbgn_kaynak --dosya /model-data/kdd_data.pkl.zip
@@ -270,7 +270,7 @@ VTYS_DEMO_DSN='dbname=vtys' python -m panel
 Bu modda elle giriş ve üretici geçerli partileri otomatik kaydeder. Üretici geçmiş ve güncel partiyi tek işlemde yazar. Aynı içerik ve kimlikle yeniden deneme yeni koşu açar, satırları çoğaltmaz. Değişen içerik aynı kimlikle kabul edilmez. Elle giriş formu her gönderimde yeni bir parti kimliği üretir.
 
 ```sh
-psql -X -d vtys -v veri_alani=demo -v parti_id=b04-v1-42-21 -f sql/b04_ozet.sql
+psql -X -d vtys -v veri_alani=vtysp -v parti_id=b04-v1-42-21 -f sql/b04_ozet.sql
 ```
 
 Test için yalnız 001, 002 ve 003 SQL dosyalarının uygulandığı **ayrı, temiz bir test veritabanı** kullanın. `VTYS_TEST_DSN='dbname=vtys_test' python -m unittest discover -s tests` test partileri ekler. Bu değişken verilmezse PostgreSQL testi atlanır.
@@ -326,7 +326,7 @@ Linux ve yerel Docker ile proje kökünde `sh scripts/test_o04.sh` çalıştır�
 
 ## Y03 parti aktarımı
 
-Mevcut O02 ve B02 kurulumuna bir kez `psql -X -d vtys -f sql/004_autokdd.sql` uygulayın. AutoKDD demo alanında elle giriş, üretici ve DMBGN v1 partilerini işler. Girdi, aktarım koşusu ve satır hataları saklanır. Geçersiz başlıklar `demo.gecersiz_girdiler` tablosuna gider. Geçersiz satır içeren bir grup hiçbir aday, skor veya yeni müşteri bırakmaz.
+Mevcut O02 ve B02 kurulumuna bir kez `psql -X -d vtys -f sql/004_autokdd.sql` uygulayın. AutoKDD demo alanında elle giriş, üretici ve DMBGN v1 partilerini işler. Girdi, aktarım koşusu ve satır hataları saklanır. Geçersiz başlıklar `vtysp.gecersiz_girdiler` tablosuna gider. Geçersiz satır içeren bir grup hiçbir aday, skor veya yeni müşteri bırakmaz.
 
 [Arşiv örneği](examples/dmbgn_demo_parti.json) yalnız eşleşme içerir. Gerçek skorlu girdi için [Y01–Y02 dışa aktarımını](docs/y01-y02.md) kullanın. İşleyici arşiv eşleşmesini denetler, modeli yeniden çalıştırmaz. Skorsuz parti ve skorlu sürümü için farklı parti kimlikleri kullanın.
 
@@ -346,8 +346,8 @@ Başarıda çıkış kodu 0, reddedilen partide 1, dosya veya bağlantı hatası
 Proje kökünde çalışan Compose servisleriyle aşağıdaki komutları kullanın.
 
 ```sh
-docker compose exec -T db psql -X -U vtys -v veri_alani=demo -v parti_id=b02-gecerli < sql/koşu_ozeti.sql
-docker compose exec -T db psql -X -U vtys -v veri_alani=demo -v parti_id=b02-gecerli -v urun_id=b02-urun < sql/teklif_gecmisi.sql
+docker compose exec -T db psql -X -U vtys -v veri_alani=vtysp -v parti_id=b02-gecerli < sql/koşu_ozeti.sql
+docker compose exec -T db psql -X -U vtys -v veri_alani=vtysp -v parti_id=b02-gecerli -v urun_id=b02-urun < sql/teklif_gecmisi.sql
 docker compose logs --tail 20 app
 ```
 

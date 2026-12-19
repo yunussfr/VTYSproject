@@ -16,7 +16,7 @@ def batch(name, day, rows):
         row.update(gecerlilik_baslangici=f"{date}T00:00:00+03:00",
                    gecerlilik_bitisi=f"2026-12-{day+1}T00:00:00+03:00")
         row["skor_bilgisi"]["skor_zamani"] = f"{date}T09:50:00+03:00"
-    return dict(sozlesme_surumu=1, parti_id=f"b02-{name}", veri_alani="demo",
+    return dict(sozlesme_surumu=1, parti_id=f"b02-{name}", veri_alani="vtysp",
                 kaynak="elle", olusturma_zamani=f"{date}T09:55:00+03:00",
                 teklif_kesimi=f"{date}T10:00:00+03:00", satirlar=rows)
 

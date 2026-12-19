@@ -1,6 +1,6 @@
 \set ON_ERROR_STOP on
 BEGIN;
-SET LOCAL search_path = demo;
+SET LOCAL search_path = vtysp;
 INSERT INTO kullanicilar (musteri_id) VALUES ('b02-musteri');
 INSERT INTO urunler (urun_id, ad) VALUES ('b02-urun','Örnek kahve seti');
 INSERT INTO kampanyalar (kampanya_id, para_birimi, aktif, butce, odul_puani)

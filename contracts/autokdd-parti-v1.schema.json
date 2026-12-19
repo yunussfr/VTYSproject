@@ -7,7 +7,7 @@
   "properties": {
     "sozlesme_surumu": {"const": 1},
     "parti_id": {"$ref": "#/$defs/kimlik"},
-    "veri_alani": {"enum": ["demo", "kaynak"]},
+    "veri_alani": {"enum": ["vtysp", "kaynak"]},
     "kaynak": {"enum": ["elle", "uretici", "dmbgn"]},
     "olusturma_zamani": {"type": "string", "format": "date-time"},
     "teklif_kesimi": {"type": "string", "format": "date-time"},
@@ -28,7 +28,7 @@
       "then": {
         "required": ["teklif_kesimi"],
         "properties": {
-          "veri_alani": {"const": "demo"},
+          "veri_alani": {"const": "vtysp"},
           "satirlar": {
             "items": {
               "required": ["dmbgn_esleme"],
@@ -46,7 +46,7 @@
     },
     {
       "if": {"properties": {"kaynak": {"const": "uretici"}}},
-      "then": {"required": ["uretici"], "properties": {"veri_alani": {"const": "demo"}}}
+      "then": {"required": ["uretici"], "properties": {"veri_alani": {"const": "vtysp"}}}
     },
     {
       "if": {"properties": {"veri_alani": {"const": "kaynak"}}},

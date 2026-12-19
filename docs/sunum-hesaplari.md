@@ -37,7 +37,7 @@ Vitrinde **Giriş yap → Hesabımı etkinleştir**: müşteri numarası, herhan
 Hesap bir kez açılır; prova sonrası yeniden denemek için hesabı silin:
 
 ```sh
-docker compose exec -T db psql -U vtys -d vtys -c "DELETE FROM demo.hesaplar WHERE musteri_id = 'dmbgn-9648'"
+docker compose exec -T db psql -U vtys -d vtys -c "DELETE FROM vtysp.hesaplar WHERE musteri_id = 'dmbgn-9648'"
 ```
 
 ## Mağaza anahtarı (sunucudan sunucuya)

@@ -14,7 +14,7 @@ from .demo import BatchConflict, process
 
 def replay(dsn, pid):
     with psycopg.connect(dsn, connect_timeout=4) as conn:
-        row = query(conn, "girdi_oku", "SELECT girdi FROM demo.veri_partileri WHERE parti_id=%s", (pid,)).fetchone()
+        row = query(conn, "girdi_oku", "SELECT girdi FROM vtysp.veri_partileri WHERE parti_id=%s", (pid,)).fetchone()
     if not row or row[0] is None:
         raise ValueError("Girdi bulunamadı. Önce --dosya ile özgün JSON partisini kaydedin.")
     return row[0]

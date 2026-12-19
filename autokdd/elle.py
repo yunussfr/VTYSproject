@@ -42,7 +42,7 @@ def validate(batch, catalog=PREVIEW_CATALOG):
         if issue.validator == "required":
             field = issue.message.split("'")[1]
         error(row, field, "sozlesme", "Alan v1 sözleşmesine uymuyor.")
-    if batch.get("veri_alani") != "demo" or batch.get("kaynak") not in ("elle", "uretici", "dmbgn"):
+    if batch.get("veri_alani") != "vtysp" or batch.get("kaynak") not in ("elle", "uretici", "dmbgn"):
         error(None, "kaynak", "gecersiz_kaynak", "Yalnız v1 demo partileri kabul edilir.")
     if errors:
         return result

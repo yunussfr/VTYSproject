@@ -2,7 +2,7 @@
 BEGIN;
 
 -- Kaynak zamanları anonim sıralardır; gerçek tarih olarak yorumlanmaz.
-CREATE TABLE IF NOT EXISTS demo.dmbgn_kaynak_arsivleri (
+CREATE TABLE IF NOT EXISTS vtysp.dmbgn_kaynak_arsivleri (
     arsiv_id text PRIMARY KEY,
     sha256 text NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
     oturum_sayisi integer NOT NULL CHECK (oturum_sayisi >= 0),
@@ -11,11 +11,11 @@ CREATE TABLE IF NOT EXISTS demo.dmbgn_kaynak_arsivleri (
     aktarim_zamani timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE IF NOT EXISTS demo.dmbgn_kaynak_oturumlari (
-    arsiv_id text NOT NULL REFERENCES demo.dmbgn_kaynak_arsivleri,
+CREATE TABLE IF NOT EXISTS vtysp.dmbgn_kaynak_oturumlari (
+    arsiv_id text NOT NULL REFERENCES vtysp.dmbgn_kaynak_arsivleri,
     satir_no bigint NOT NULL,
     oturum_id text NOT NULL,
-    musteri_id demo.kimlik NOT NULL REFERENCES demo.kullanicilar,
+    musteri_id vtysp.kimlik NOT NULL REFERENCES vtysp.kullanicilar,
     kaynak_musteri_id text NOT NULL,
     kaynak_kupon_id text NOT NULL,
     kampanya text NOT NULL,
@@ -38,9 +38,9 @@ CREATE TABLE IF NOT EXISTS demo.dmbgn_kaynak_oturumlari (
     UNIQUE (arsiv_id, satir_no)
 );
 CREATE INDEX IF NOT EXISTS dmbgn_kaynak_oturum_musteri_idx
-    ON demo.dmbgn_kaynak_oturumlari (musteri_id, toplama_sirasi, oturum_id);
+    ON vtysp.dmbgn_kaynak_oturumlari (musteri_id, toplama_sirasi, oturum_id);
 
-CREATE TABLE IF NOT EXISTS demo.dmbgn_kaynak_davranislari (
+CREATE TABLE IF NOT EXISTS vtysp.dmbgn_kaynak_davranislari (
     arsiv_id text NOT NULL,
     satir_no bigint NOT NULL,
     oturum_id text NOT NULL,
@@ -58,13 +58,13 @@ CREATE TABLE IF NOT EXISTS demo.dmbgn_kaynak_davranislari (
     fiyat_seviyesi double precision,
     kullanildi boolean NOT NULL,
     PRIMARY KEY (arsiv_id, satir_no),
-    FOREIGN KEY (arsiv_id, oturum_id) REFERENCES demo.dmbgn_kaynak_oturumlari
+    FOREIGN KEY (arsiv_id, oturum_id) REFERENCES vtysp.dmbgn_kaynak_oturumlari
 );
 CREATE INDEX IF NOT EXISTS dmbgn_kaynak_davranis_oturum_idx
-    ON demo.dmbgn_kaynak_davranislari (arsiv_id, oturum_id, asama, davranis, sira);
+    ON vtysp.dmbgn_kaynak_davranislari (arsiv_id, oturum_id, asama, davranis, sira);
 
-CREATE TABLE IF NOT EXISTS demo.dmbgn_kaynak_urunleri (
-    arsiv_id text NOT NULL REFERENCES demo.dmbgn_kaynak_arsivleri,
+CREATE TABLE IF NOT EXISTS vtysp.dmbgn_kaynak_urunleri (
+    arsiv_id text NOT NULL REFERENCES vtysp.dmbgn_kaynak_arsivleri,
     satir_no bigint NOT NULL,
     kaynak_urun_id text NOT NULL,
     sepet_gommesi text,
@@ -75,5 +75,5 @@ CREATE TABLE IF NOT EXISTS demo.dmbgn_kaynak_urunleri (
     PRIMARY KEY (arsiv_id, satir_no)
 );
 CREATE INDEX IF NOT EXISTS dmbgn_kaynak_urun_kaynak_idx
-    ON demo.dmbgn_kaynak_urunleri (arsiv_id, kaynak_urun_id, satir_no);
+    ON vtysp.dmbgn_kaynak_urunleri (arsiv_id, kaynak_urun_id, satir_no);
 COMMIT;

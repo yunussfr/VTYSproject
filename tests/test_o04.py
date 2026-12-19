@@ -48,7 +48,7 @@ class OfferIntegrationTests(unittest.TestCase):
         with psycopg.connect(DSN) as conn:
             self.assertEqual(conn.execute("""
                 SELECT count(s.skor_id), count(t.teklif_id)
-                FROM demo.skorlar s LEFT JOIN demo.teklifler t USING (skor_id)
+                FROM vtysp.skorlar s LEFT JOIN vtysp.teklifler t USING (skor_id)
                 WHERE s.parti_id=%s
             """, (request["parti_id"],)).fetchone(), (2, 0))
 

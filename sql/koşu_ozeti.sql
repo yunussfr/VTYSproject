@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP on
-SELECT :'veri_alani' IN ('demo','kaynak') AS gecerli \gset
+SELECT :'veri_alani' IN ('vtysp','kaynak') AS gecerli \gset
 \if :gecerli
 SELECT :'veri_alani' AS veri_alani, p.parti_id, p.kaynak, k.kosu_id, k.baslangic, k.bitis,
        k.durum, k.satir_sayisi, k.aktarilan, k.hata_ozeti,

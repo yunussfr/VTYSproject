@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 BEGIN;
-CREATE SCHEMA demo;
-SET LOCAL search_path = demo;
+CREATE SCHEMA vtysp;
+SET LOCAL search_path = vtysp;
 \ir tables.sql
 
 CREATE SCHEMA kaynak;

@@ -74,14 +74,14 @@ class OfferDatabaseTests(unittest.TestCase):
     def test_filters(self):
         with psycopg.connect(DSN, row_factory=dict_row) as conn:
             for change in (
-                "UPDATE demo.kampanyalar SET aktif=false WHERE kampanya_id='b02-standart'",
-                "UPDATE demo.kampanyalar SET butce=29 WHERE kampanya_id='b02-standart'",
-                "UPDATE demo.kuponlar SET atanabilir=false WHERE kupon_id='kupon-b02-a'",
-                "UPDATE demo.parti_satirlari SET gecerlilik_bitisi='2026-12-21 10:00+03' "
+                "UPDATE vtysp.kampanyalar SET aktif=false WHERE kampanya_id='b02-standart'",
+                "UPDATE vtysp.kampanyalar SET butce=29 WHERE kampanya_id='b02-standart'",
+                "UPDATE vtysp.kuponlar SET atanabilir=false WHERE kupon_id='kupon-b02-a'",
+                "UPDATE vtysp.parti_satirlari SET gecerlilik_bitisi='2026-12-21 10:00+03' "
                 "WHERE parti_id='test-b05' AND satir_anahtari='a'",
-                "UPDATE demo.skorlar SET veri_kesimi='2026-12-22 00:00+03' "
+                "UPDATE vtysp.skorlar SET veri_kesimi='2026-12-22 00:00+03' "
                 "WHERE parti_id='test-b05' AND satir_anahtari='a'",
-                "UPDATE demo.skorlar SET skor_zamani='2026-12-22 00:00+03' "
+                "UPDATE vtysp.skorlar SET skor_zamani='2026-12-22 00:00+03' "
                 "WHERE parti_id='test-b05' AND satir_anahtari='a'",
             ):
                 with self.subTest(change=change), conn.transaction(force_rollback=True):
@@ -89,9 +89,9 @@ class OfferDatabaseTests(unittest.TestCase):
                     self.assertEqual(stored(conn, "ilk", self.request)["kupon_id"], "kupon-b02-b")
             with conn.transaction(force_rollback=True):
                 first = stored(conn, "ilk", self.request)
-                conn.execute("UPDATE demo.teklifler SET karar='kabul', karar_zamani=teklif_zamani "
+                conn.execute("UPDATE vtysp.teklifler SET karar='kabul', karar_zamani=teklif_zamani "
                              "WHERE teklif_id=%s", (first["teklif_id"],))
-                conn.execute("INSERT INTO demo.atamalar VALUES (%s,%s)", (first["teklif_id"], first["teklif_kesimi"]))
+                conn.execute("INSERT INTO vtysp.atamalar VALUES (%s,%s)", (first["teklif_id"], first["teklif_kesimi"]))
                 self.assertEqual(stored(conn, "ilk", self.request)["kupon_id"], "kupon-b02-b")
                 with self.assertRaises(OfferError):
                     stored(conn, "yeni", first)
@@ -105,7 +105,7 @@ class OfferDatabaseTests(unittest.TestCase):
         with psycopg.connect(DSN) as conn:
             self.assertEqual(conn.execute("""
                 SELECT karar, yeni_teklif_istek_zamani IS NOT NULL
-                FROM demo.teklifler WHERE teklif_id=%s
+                FROM vtysp.teklifler WHERE teklif_id=%s
             """, (first["teklif_id"],)).fetchone(), ("ret", True))
 
     def test_concurrent_counter(self):
@@ -124,6 +124,6 @@ class OfferDatabaseTests(unittest.TestCase):
         with psycopg.connect(DSN) as conn:
             self.assertEqual(conn.execute("""
                 SELECT t.karar, t.yeni_teklif_istek_zamani IS NOT NULL, n.sira
-                FROM demo.teklifler t JOIN demo.teklifler n ON n.onceki_teklif_id=t.teklif_id
+                FROM vtysp.teklifler t JOIN vtysp.teklifler n ON n.onceki_teklif_id=t.teklif_id
                 WHERE t.teklif_id=%s
             """, (first["teklif_id"],)).fetchall(), [("ret", True, 2)])

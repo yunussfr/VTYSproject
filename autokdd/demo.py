@@ -25,9 +25,9 @@ def model_score(conn, row, cutoff):
         return query(cursor, "aday_model_skoru", """
             SELECT s.skor, s.tur, s.skor_hedefi, s.skor_kaynagi, s.model_kosu_id AS kosu_id,
                    s.skor_zamani, s.veri_kesimi, s.kaynak_toplama_sirasi, r.kaynak_oturum_id
-            FROM demo.parti_satirlari r JOIN demo.skorlar s USING (parti_id, satir_anahtari)
-            JOIN demo.veri_partileri p USING (parti_id)
-            JOIN demo.autokdd_kosulari a USING (parti_id, kosu_id)
+            FROM vtysp.parti_satirlari r JOIN vtysp.skorlar s USING (parti_id, satir_anahtari)
+            JOIN vtysp.veri_partileri p USING (parti_id)
+            JOIN vtysp.autokdd_kosulari a USING (parti_id, kosu_id)
             WHERE p.kaynak='dmbgn' AND a.durum='basarili' AND s.tur IN ('hazir_dmbgn','sabit_dmbgn')
               AND r.musteri_id=%(musteri_id)s AND r.urun_id=%(urun_id)s
               AND r.kupon_id=%(kupon_id)s AND r.kombinasyon_id=%(kombinasyon_id)s
@@ -47,23 +47,23 @@ def register(conn, batch, result):
     digest = sha256(json.dumps(batch, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     meta = batch.get("uretici", {})
     query(conn, "parti_ekle", """
-        INSERT INTO demo.veri_partileri
+        INSERT INTO vtysp.veri_partileri
             (parti_id, sozlesme_surumu, kaynak, icerik_sha256, olusturma_zamani,
              teklif_kesimi, tohum, uretici_surumu, girdi)
         VALUES (%s,1,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (parti_id) DO NOTHING
     """, (pid, batch["kaynak"], digest, batch["olusturma_zamani"],
           batch.get("teklif_kesimi", batch["olusturma_zamani"]), meta.get("tohum"), meta.get("surum"), Jsonb(batch)))
     stored = query(conn, "parti_kilitle", """
-        SELECT icerik_sha256 FROM demo.veri_partileri WHERE parti_id=%s FOR UPDATE
+        SELECT icerik_sha256 FROM vtysp.veri_partileri WHERE parti_id=%s FOR UPDATE
     """, (pid,)).fetchone()
     if stored[0] != digest:
         fail(result, {}, "parti_id", "parti_icerigi_degisti", "Parti kimliği farklı içerikle kayıtlı.")
         result.update(aktarilan=0, kaydedildi=False)
         raise BatchConflict(result)
-    query(conn, "girdi_sakla", "UPDATE demo.veri_partileri SET girdi=%s WHERE parti_id=%s AND girdi IS NULL",
+    query(conn, "girdi_sakla", "UPDATE vtysp.veri_partileri SET girdi=%s WHERE parti_id=%s AND girdi IS NULL",
                  (Jsonb(batch), pid))
     query(conn, "kosu_ac", """
-        INSERT INTO demo.autokdd_kosulari (kosu_id, parti_id, durum, satir_sayisi)
+        INSERT INTO vtysp.autokdd_kosulari (kosu_id, parti_id, durum, satir_sayisi)
         VALUES (%s,%s,'suruyor',%s)
     """, (run, pid, result["satir_sayisi"]))
 
@@ -73,18 +73,18 @@ def save(conn, batch, result, live_scores=None):
     for row in batch["satirlar"]:
         source = row.get("dmbgn_esleme", {})
         customer = row["musteri_id"]
-        if not query(conn, "musteri_bul", "SELECT 1 FROM demo.kullanicilar WHERE musteri_id=%s", (customer,)).fetchone():
+        if not query(conn, "musteri_bul", "SELECT 1 FROM vtysp.kullanicilar WHERE musteri_id=%s", (customer,)).fetchone():
             if batch["kaynak"] == "dmbgn" or not re.fullmatch(r"[a-zA-Z0-9_-]+", customer):
                 fail(result, row, "musteri_id", "bilinmeyen_musteri", "Müşteri tanımlı değil.")
                 continue
-            query(conn, "musteri_ekle", "INSERT INTO demo.kullanicilar (musteri_id) VALUES (%s) ON CONFLICT DO NOTHING",
+            query(conn, "musteri_ekle", "INSERT INTO vtysp.kullanicilar (musteri_id) VALUES (%s) ON CONFLICT DO NOTHING",
                          (customer,))
         match = query(conn, "katalog_dogrula", """
-            SELECT 1 FROM demo.urun_kombinasyonlari u
-            JOIN demo.kombinasyonlar k USING (kombinasyon_id)
-            JOIN demo.kampanyalar c USING (kampanya_id)
-            JOIN demo.kuponlar q USING (kombinasyon_id)
-            JOIN demo.kullanicilar m ON m.musteri_id=%(musteri_id)s
+            SELECT 1 FROM vtysp.urun_kombinasyonlari u
+            JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
+            JOIN vtysp.kampanyalar c USING (kampanya_id)
+            JOIN vtysp.kuponlar q USING (kombinasyon_id)
+            JOIN vtysp.kullanicilar m ON m.musteri_id=%(musteri_id)s
             WHERE u.urun_id=%(urun_id)s AND k.kombinasyon_id=%(kombinasyon_id)s
               AND q.kupon_id=%(kupon_id)s AND q.atanabilir AND c.kampanya_id=%(kampanya_id)s
               AND k.indirim_tutari=%(indirim_tutari)s::numeric
@@ -112,7 +112,7 @@ def save(conn, batch, result, live_scores=None):
                 score = archived
                 source_session = archived["kaynak_oturum_id"]
         added = query(conn, "satir_aktar", """
-            INSERT INTO demo.parti_satirlari
+            INSERT INTO vtysp.parti_satirlari
                 (parti_id, satir_anahtari, kosu_id, musteri_id, urun_id, kombinasyon_id,
                  kupon_id, gecerlilik_baslangici, gecerlilik_bitisi, kaynak_oturum_id)
             VALUES (%(pid)s,%(satir_anahtari)s,%(run)s,%(musteri_id)s,%(urun_id)s,
@@ -121,7 +121,7 @@ def save(conn, batch, result, live_scores=None):
         """, dict(row, pid=pid, run=run, session=source_session))
         if added.rowcount and score:
             query(conn, "skor_aktar", """
-                INSERT INTO demo.skorlar
+                INSERT INTO vtysp.skorlar
                     (skor_id, parti_id, satir_anahtari, skor, tur, skor_hedefi,
                      skor_kaynagi, model_kosu_id, skor_zamani, veri_kesimi, kaynak_toplama_sirasi)
                 VALUES (%(id)s,%(pid)s,%(key)s,%(skor)s,%(tur)s,%(skor_hedefi)s,
@@ -129,10 +129,10 @@ def save(conn, batch, result, live_scores=None):
             """, dict(score, id=uuid4().hex, pid=pid, key=row["satir_anahtari"],
                      cut=score.get("veri_kesimi"), seq=score.get("kaynak_toplama_sirasi")))
     count = query(conn, "aktarilan_say", """
-        SELECT count(*) FROM demo.parti_satirlari WHERE parti_id=%s AND kosu_id=%s
+        SELECT count(*) FROM vtysp.parti_satirlari WHERE parti_id=%s AND kosu_id=%s
     """, (pid, run)).fetchone()[0]
     query(conn, "kosu_bitir", """
-        UPDATE demo.autokdd_kosulari SET durum='basarili', bitis=clock_timestamp(), aktarilan=%s
+        UPDATE vtysp.autokdd_kosulari SET durum='basarili', bitis=clock_timestamp(), aktarilan=%s
         WHERE kosu_id=%s
     """, (count, run))
     result.update(aktarilan=count, kaydedildi=True)
@@ -140,7 +140,7 @@ def save(conn, batch, result, live_scores=None):
         with conn.cursor(row_factory=dict_row) as cursor:
             result["aday_skorlari"] = query(cursor, "kaydedilen_aday_skorlari", """
                 SELECT r.satir_anahtari, s.skor::float8, s.tur
-                FROM demo.parti_satirlari r LEFT JOIN demo.skorlar s USING (parti_id, satir_anahtari)
+                FROM vtysp.parti_satirlari r LEFT JOIN vtysp.skorlar s USING (parti_id, satir_anahtari)
                 WHERE r.parti_id=%s ORDER BY r.satir_anahtari
             """, (pid,)).fetchall()
 
@@ -171,13 +171,13 @@ def process(batches, dsn=None, live_scores=None):
         result = exc.result
         with psycopg.connect(dsn, connect_timeout=4) as conn:
             query(conn, "cakisma_kosusu", """
-                INSERT INTO demo.autokdd_kosulari
+                INSERT INTO vtysp.autokdd_kosulari
                   (kosu_id,parti_id,durum,bitis,satir_sayisi,hata_ozeti)
                 VALUES (%(kosu_id)s,%(parti_id)s,'hatali',clock_timestamp(),
                         %(satir_sayisi)s,'parti_icerigi_degisti')
             """, result)
             query(conn, "cakisma_hatasi", """
-                INSERT INTO demo.hatalar (kosu_id,alan,kod,mesaj)
+                INSERT INTO vtysp.hatalar (kosu_id,alan,kod,mesaj)
                 VALUES (%s,'parti_id','parti_icerigi_degisti',%s)
             """, (result["kosu_id"], str(exc)))
         raise
@@ -189,7 +189,7 @@ def persist(conn, batches, results, live_scores=None):
     for batch, result in zip(batches, results):
         try:
             with conn.transaction():
-                if (batch.get("veri_alani") != "demo" or not isinstance(batch.get("parti_id"), str)
+                if (batch.get("veri_alani") != "vtysp" or not isinstance(batch.get("parti_id"), str)
                         or not isinstance(batch.get("uretici", {}), dict)):
                     raise ValueError
                 datetime.fromisoformat(batch["olusturma_zamani"])
@@ -201,7 +201,7 @@ def persist(conn, batches, results, live_scores=None):
         except (KeyError, ValueError, TypeError, psycopg.DataError, psycopg.IntegrityError):
             if not result["hatalar"]:
                 fail(result, {}, "parti", "gecersiz_baslik", "Parti başlığı geçersiz.")
-            query(conn, "baslik_hatasi", "INSERT INTO demo.gecersiz_girdiler (kosu_id,girdi,hatalar) VALUES (%s,%s,%s)",
+            query(conn, "baslik_hatasi", "INSERT INTO vtysp.gecersiz_girdiler (kosu_id,girdi,hatalar) VALUES (%s,%s,%s)",
                          (result["kosu_id"], json.dumps(batch), Jsonb(result["hatalar"])))
     try:
         with conn.transaction():
@@ -222,10 +222,10 @@ def persist(conn, batches, results, live_scores=None):
             result.pop("aday_skorlari", None)
             for error in result["hatalar"]:
                 query(conn, "satir_hatasi", """
-                    INSERT INTO demo.hatalar (kosu_id,satir_anahtari,alan,kod,mesaj)
+                    INSERT INTO vtysp.hatalar (kosu_id,satir_anahtari,alan,kod,mesaj)
                     VALUES (%(kosu_id)s,%(satir_anahtari)s,%(alan)s,%(kod)s,%(mesaj)s)
                 """, dict(error, kosu_id=result["kosu_id"]))
             query(conn, "kosu_reddet", """
-                UPDATE demo.autokdd_kosulari SET durum='hatali', bitis=clock_timestamp(), hata_ozeti=%s
+                UPDATE vtysp.autokdd_kosulari SET durum='hatali', bitis=clock_timestamp(), hata_ozeti=%s
                 WHERE kosu_id=%s
             """, (result["hatalar"][0]["kod"], result["kosu_id"]))

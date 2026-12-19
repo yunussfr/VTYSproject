@@ -59,7 +59,7 @@ def _pick_customers(conn, limit):
     rows = conn.execute(
         """
         SELECT musteri_id
-        FROM demo.kullanicilar
+        FROM vtysp.kullanicilar
         ORDER BY
             CASE
                 WHEN musteri_id = 'demo-musteri-001' THEN 0
@@ -194,10 +194,10 @@ def seed_customer_space(dsn, limit=900, seed=42):
             return {"musteri_sayisi": 0, "bag_sayisi": 0}
         nodes, edge_rows = generate_synthetic_space(customer_ids, seed=seed)
         with conn.cursor() as cur:
-            cur.execute("TRUNCATE demo.musteri_korelasyon_baglari, demo.musteri_uzay_koordinatlari")
+            cur.execute("TRUNCATE vtysp.musteri_korelasyon_baglari, vtysp.musteri_uzay_koordinatlari")
             cur.executemany(
                 """
-                INSERT INTO demo.musteri_uzay_koordinatlari
+                INSERT INTO vtysp.musteri_uzay_koordinatlari
                     (musteri_id, x, y, z, uniqueness_score, cluster_id, segment_adi, segment_etiketi)
                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                 """,
@@ -217,7 +217,7 @@ def seed_customer_space(dsn, limit=900, seed=42):
             )
             cur.executemany(
                 """
-                INSERT INTO demo.musteri_korelasyon_baglari
+                INSERT INTO vtysp.musteri_korelasyon_baglari
                     (kaynak_musteri_id, hedef_musteri_id, weight)
                 VALUES (%s, %s, %s)
                 """,
@@ -259,7 +259,7 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
 
     with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
         total_customers = query(
-            conn, "uzay_toplam_musteri", "SELECT count(*) AS n FROM demo.kullanicilar", ()
+            conn, "uzay_toplam_musteri", "SELECT count(*) AS n FROM vtysp.kullanicilar", ()
         ).fetchone()["n"]
 
         cluster_rows = query(
@@ -267,7 +267,7 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
             "uzay_kume_dagilimi",
             """
             SELECT cluster_id, count(*) AS n
-            FROM demo.musteri_uzay_koordinatlari
+            FROM vtysp.musteri_uzay_koordinatlari
             GROUP BY cluster_id
             """,
             (),
@@ -285,11 +285,11 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
             """
             WITH odak_komsular AS (
                 SELECT hedef_musteri_id AS komsu_id
-                FROM demo.musteri_korelasyon_baglari
+                FROM vtysp.musteri_korelasyon_baglari
                 WHERE %(odak)s <> '' AND kaynak_musteri_id = %(odak)s AND weight >= %(min_weight)s
                 UNION
                 SELECT kaynak_musteri_id AS komsu_id
-                FROM demo.musteri_korelasyon_baglari
+                FROM vtysp.musteri_korelasyon_baglari
                 WHERE %(odak)s <> '' AND hedef_musteri_id = %(odak)s AND weight >= %(min_weight)s
             ),
             sirali AS (
@@ -314,9 +314,9 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
                         ELSE 4
                     END AS oncelik,
                     p.ad_soyad
-                FROM demo.musteri_uzay_koordinatlari u
-                JOIN demo.kullanicilar k USING (musteri_id)
-                LEFT JOIN demo.musteri_profilleri p USING (musteri_id)
+                FROM vtysp.musteri_uzay_koordinatlari u
+                JOIN vtysp.kullanicilar k USING (musteri_id)
+                LEFT JOIN vtysp.musteri_profilleri p USING (musteri_id)
                 LEFT JOIN odak_komsular ok ON ok.komsu_id = u.musteri_id
                 WHERE (%(cluster_id)s::smallint IS NULL OR u.cluster_id = %(cluster_id)s::smallint)
                    OR (%(selected)s <> '' AND u.musteri_id = %(selected)s)
@@ -346,7 +346,7 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
                 "uzay_baglari",
                 """
                 SELECT kaynak_musteri_id, hedef_musteri_id, weight
-                FROM demo.musteri_korelasyon_baglari
+                FROM vtysp.musteri_korelasyon_baglari
                 WHERE weight >= %(min_weight)s
                   AND kaynak_musteri_id = ANY(%(ids)s)
                   AND hedef_musteri_id = ANY(%(ids)s)
@@ -369,11 +369,11 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
                 """
                 WITH yonlu AS (
                     SELECT kaynak_musteri_id AS musteri_id, hedef_musteri_id AS komsu_id, weight
-                    FROM demo.musteri_korelasyon_baglari
+                    FROM vtysp.musteri_korelasyon_baglari
                     WHERE weight >= %(min_weight)s AND kaynak_musteri_id = ANY(%(ids)s)
                     UNION ALL
                     SELECT hedef_musteri_id AS musteri_id, kaynak_musteri_id AS komsu_id, weight
-                    FROM demo.musteri_korelasyon_baglari
+                    FROM vtysp.musteri_korelasyon_baglari
                     WHERE weight >= %(min_weight)s AND hedef_musteri_id = ANY(%(ids)s)
                 ),
                 sirali AS (
@@ -396,7 +396,7 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
             neighbour_ids = sorted({row["komsu_id"] for row in stat_rows} - set(node_ids))
             if neighbour_ids:
                 names.update({row["musteri_id"]: row["ad_soyad"] for row in conn.execute(
-                    "SELECT musteri_id, ad_soyad FROM demo.musteri_profilleri WHERE musteri_id = ANY(%s)",
+                    "SELECT musteri_id, ad_soyad FROM vtysp.musteri_profilleri WHERE musteri_id = ANY(%s)",
                     (neighbour_ids,)).fetchall()})
 
     dugumler = []

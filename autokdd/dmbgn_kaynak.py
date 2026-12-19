@@ -60,23 +60,23 @@ def import_frames(conn, logs, events, items, archive_id=ARCHIVE_ID, digest=DATA_
         conn.execute("SELECT pg_advisory_xact_lock(8042027001)")
         existing = conn.execute("""
             SELECT sha256, oturum_sayisi, davranis_sayisi, urun_sayisi
-            FROM demo.dmbgn_kaynak_arsivleri WHERE arsiv_id=%s
+            FROM vtysp.dmbgn_kaynak_arsivleri WHERE arsiv_id=%s
         """, (archive_id,)).fetchone()
         if existing:
             if existing != (digest, *counts):
                 raise ValueError("Arşiv kimliği farklı içerikle kayıtlı.")
             return {"zaten_aktarildi": True, "oturum": counts[0], "davranis": counts[1], "urun": counts[2]}
         users = dict(conn.execute("""
-            SELECT kaynak_kullanici_id, musteri_id FROM demo.kullanicilar WHERE kaynak='dmbgn'
+            SELECT kaynak_kullanici_id, musteri_id FROM vtysp.kullanicilar WHERE kaynak='dmbgn'
         """).fetchall())
         if not set(logs["user_id"].astype(str)).issubset(users):
             raise ValueError("Önce DMBGN müşteri ve skor arşivini aktarın.")
         conn.execute("""
-            INSERT INTO demo.dmbgn_kaynak_arsivleri (arsiv_id,sha256,oturum_sayisi,davranis_sayisi,urun_sayisi)
+            INSERT INTO vtysp.dmbgn_kaynak_arsivleri (arsiv_id,sha256,oturum_sayisi,davranis_sayisi,urun_sayisi)
             VALUES (%s,%s,%s,%s,%s)
         """, (archive_id, digest, *counts))
         with conn.cursor().copy("""
-            COPY demo.dmbgn_kaynak_oturumlari (arsiv_id,satir_no,oturum_id,musteri_id,kaynak_musteri_id,
+            COPY vtysp.dmbgn_kaynak_oturumlari (arsiv_id,satir_no,oturum_id,musteri_id,kaynak_musteri_id,
                 kaynak_kupon_id,kampanya,minimum_sepet,indirim,toplama_sirasi,kullanim_sirasi,kullanildi,
                 veri_bolumu,yas_seviyesi,cinsiyet,alisveris_seviyesi,siparis_sayisi,toplam_siparis,
                 indirimli_siparis_sayisi,en_yuksek_siparis,ortalama_siparis,en_dusuk_siparis) FROM STDIN
@@ -87,7 +87,7 @@ def import_frames(conn, logs, events, items, archive_id=ARCHIVE_ID, digest=DATA_
                                 minimum, discount, int(collected), int(redeemed) if label and redeemed is not None else None,
                                 bool(label), *rest))
         with conn.cursor().copy("""
-            COPY demo.dmbgn_kaynak_davranislari (arsiv_id,satir_no,oturum_id,kaynak_kupon_id,
+            COPY vtysp.dmbgn_kaynak_davranislari (arsiv_id,satir_no,oturum_id,kaynak_kupon_id,
                 minimum_sepet,indirim,toplama_sirasi,kaynak_urun_id,davranis,asama,sira,davranis_sirasi,
                 kategori_id,marka_id,fiyat_seviyesi,kullanildi) FROM STDIN
         """) as copy:
@@ -97,7 +97,7 @@ def import_frames(conn, logs, events, items, archive_id=ARCHIVE_ID, digest=DATA_
                 copy.write_row((archive_id, index, str(session), str(coupon), minimum, discount, int(collected),
                                 str(item), action, phase, rank, int(instant), category, brand, price, bool(label)))
         with conn.cursor().copy("""
-            COPY demo.dmbgn_kaynak_urunleri (arsiv_id,satir_no,kaynak_urun_id,sepet_gommesi,siparis_gommesi,
+            COPY vtysp.dmbgn_kaynak_urunleri (arsiv_id,satir_no,kaynak_urun_id,sepet_gommesi,siparis_gommesi,
                 marka_id,magaza_id,fiyat_seviyesi) FROM STDIN
         """) as copy:
             for index, (item, cart, order, brand, shop, price) in enumerate(_records(items, ITEM_COLUMNS), 1):
@@ -109,7 +109,7 @@ def import_frames(conn, logs, events, items, archive_id=ARCHIVE_ID, digest=DATA_
 def _sync_customer_profiles(conn, archive_id):
     """DMBGN oturumlarındaki müşteri profil ve sipariş istatistiklerini musteri_profilleri tablosuna aktarır."""
     conn.execute("""
-        INSERT INTO demo.musteri_profilleri (
+        INSERT INTO vtysp.musteri_profilleri (
             musteri_id, ad_soyad, cinsiyet, yas_seviyesi, alisveris_seviyesi,
             alisveris_sikligi, ortalama_sepet, toplam_siparis, indirimli_siparis_sayisi,
             en_yuksek_siparis, en_dusuk_siparis, profil_kaynagi, guncelleme_zamani
@@ -131,13 +131,13 @@ def _sync_customer_profiles(conn, archive_id):
             greatest(0, coalesce(round(s.en_dusuk_siparis::numeric, 2), 0.00)),
             'dmbgn',
             now()
-        FROM demo.dmbgn_kaynak_oturumlari s
+        FROM vtysp.dmbgn_kaynak_oturumlari s
         WHERE s.arsiv_id = %s
         ORDER BY s.musteri_id, s.toplama_sirasi DESC, s.satir_no DESC
         ON CONFLICT (musteri_id) DO UPDATE SET
-            cinsiyet = COALESCE(demo.musteri_profilleri.cinsiyet, EXCLUDED.cinsiyet),
-            yas_seviyesi = COALESCE(demo.musteri_profilleri.yas_seviyesi, EXCLUDED.yas_seviyesi),
-            alisveris_seviyesi = COALESCE(demo.musteri_profilleri.alisveris_seviyesi, EXCLUDED.alisveris_seviyesi),
+            cinsiyet = COALESCE(vtysp.musteri_profilleri.cinsiyet, EXCLUDED.cinsiyet),
+            yas_seviyesi = COALESCE(vtysp.musteri_profilleri.yas_seviyesi, EXCLUDED.yas_seviyesi),
+            alisveris_seviyesi = COALESCE(vtysp.musteri_profilleri.alisveris_seviyesi, EXCLUDED.alisveris_seviyesi),
             alisveris_sikligi = EXCLUDED.alisveris_sikligi,
             ortalama_sepet = EXCLUDED.ortalama_sepet,
             toplam_siparis = EXCLUDED.toplam_siparis,

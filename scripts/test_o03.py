@@ -42,7 +42,7 @@ def post(path, data):
         return json.load(response)
 
 
-def report(name, pid, area="demo", **params):
+def report(name, pid, area="vtysp", **params):
     args = ["exec", "-T", "db", "psql", "-X", "--csv", "-U", "vtys"]
     for key, value in dict(veri_alani=area, parti_id=pid, **params).items():
         args.extend(["-v", f"{key}={value}"])

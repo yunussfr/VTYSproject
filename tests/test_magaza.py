@@ -55,7 +55,7 @@ class StorefrontTests(unittest.TestCase):
                          [(offer_id, batch["parti_id"], 10)])
         with psycopg.connect(DSN) as conn:
             counts = conn.execute("""
-                SELECT (SELECT count(*) FROM demo.atamalar WHERE teklif_id=%s),
-                       (SELECT count(*) FROM demo.oduller WHERE teklif_id=%s)
+                SELECT (SELECT count(*) FROM vtysp.atamalar WHERE teklif_id=%s),
+                       (SELECT count(*) FROM vtysp.oduller WHERE teklif_id=%s)
             """, (offer_id, offer_id)).fetchone()
         self.assertEqual(counts, (1, 1))

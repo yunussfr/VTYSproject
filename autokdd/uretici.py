@@ -27,7 +27,7 @@ def generate(seed):
                                                skor_hedefi="voucher_redeemed_if_collected",
                                                skor_kaynagi=VERSION, kosu_id=batch_id,
                                                skor_zamani=f"{date}T09:50:00+03:00")))
-        return dict(sozlesme_surumu=1, parti_id=batch_id, veri_alani="demo", kaynak="uretici",
+        return dict(sozlesme_surumu=1, parti_id=batch_id, veri_alani="vtysp", kaynak="uretici",
                     uretici=dict(tohum=seed, surum=VERSION), satirlar=rows,
                     olusturma_zamani=f"{date}T09:55:00+03:00", teklif_kesimi=f"{date}T10:00:00+03:00")
 

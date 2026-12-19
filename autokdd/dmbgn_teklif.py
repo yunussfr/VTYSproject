@@ -35,7 +35,7 @@ def model_status(dsn):
         with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
             archive = conn.execute("""
                 SELECT arsiv_id, oturum_sayisi, davranis_sayisi, urun_sayisi, aktarim_zamani
-                FROM demo.dmbgn_kaynak_arsivleri WHERE arsiv_id=%s
+                FROM vtysp.dmbgn_kaynak_arsivleri WHERE arsiv_id=%s
             """, (ARCHIVE_ID,)).fetchone()
     url = os.environ.get("VTYS_DMBGN_URL", "http://dmbgn-model:8040").rstrip("/") + "/durum"
     service_ready = False
@@ -71,20 +71,20 @@ def eligible_coupons(dsn, customer, product, after="", search="", coupons=None, 
                  k.indirim_tutari::text, k.minimum_sepet_tutari::text, c.para_birimi,
                  c.aktif, q.atanabilir, o.oturum_id, o.kaynak_musteri_id,
                  o.kaynak_kupon_id, o.toplama_sirasi, o.veri_bolumu,
-                 (SELECT count(DISTINCT xr.musteri_id) FROM demo.atamalar a
-                    JOIN demo.teklifler t USING (teklif_id) JOIN demo.skorlar xs USING (skor_id)
-                    JOIN demo.parti_satirlari xr USING (parti_id,satir_anahtari)
+                 (SELECT count(DISTINCT xr.musteri_id) FROM vtysp.atamalar a
+                    JOIN vtysp.teklifler t USING (teklif_id) JOIN vtysp.skorlar xs USING (skor_id)
+                    JOIN vtysp.parti_satirlari xr USING (parti_id,satir_anahtari)
                     WHERE xr.kombinasyon_id=k.kombinasyon_id) AS atanan_musteri
-          FROM demo.urun_kombinasyonlari uc JOIN demo.urunler u USING (urun_id)
-          JOIN demo.kombinasyonlar k USING (kombinasyon_id)
-          JOIN demo.kampanyalar c USING (kampanya_id)
-          JOIN demo.kuponlar q USING (kombinasyon_id)
+          FROM vtysp.urun_kombinasyonlari uc JOIN vtysp.urunler u USING (urun_id)
+          JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
+          JOIN vtysp.kampanyalar c USING (kampanya_id)
+          JOIN vtysp.kuponlar q USING (kombinasyon_id)
           JOIN LATERAL (
-            SELECT s.* FROM demo.dmbgn_kaynak_oturumlari s
+            SELECT s.* FROM vtysp.dmbgn_kaynak_oturumlari s
             WHERE s.arsiv_id=%(archive)s AND s.musteri_id=%(customer)s
               AND s.kaynak_kupon_id=q.kaynak_kupon_id AND s.kampanya=c.kaynak_kampanya_id
               AND s.minimum_sepet=k.minimum_sepet_tutari AND s.indirim=k.indirim_tutari
-              AND EXISTS (SELECT 1 FROM demo.dmbgn_kaynak_davranislari d
+              AND EXISTS (SELECT 1 FROM vtysp.dmbgn_kaynak_davranislari d
                 WHERE d.arsiv_id=s.arsiv_id AND d.oturum_id=s.oturum_id AND d.asama='bef'
                   AND d.sira <= 10 AND d.davranis_sirasi < s.toplama_sirasi)
             ORDER BY s.toplama_sirasi DESC, s.oturum_id LIMIT 1
@@ -94,8 +94,8 @@ def eligible_coupons(dsn, customer, product, after="", search="", coupons=None, 
             AND (strpos(lower(q.kupon_id), lower(%(search)s)) > 0 OR
                  strpos(lower(k.kampanya_id), lower(%(search)s)) > 0)
             AND q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari
-            AND NOT EXISTS (SELECT 1 FROM demo.atamalar a JOIN demo.teklifler t USING (teklif_id)
-                JOIN demo.skorlar x USING (skor_id) JOIN demo.parti_satirlari r USING (parti_id,satir_anahtari)
+            AND NOT EXISTS (SELECT 1 FROM vtysp.atamalar a JOIN vtysp.teklifler t USING (teklif_id)
+                JOIN vtysp.skorlar x USING (skor_id) JOIN vtysp.parti_satirlari r USING (parti_id,satir_anahtari)
                 WHERE r.musteri_id=%(customer)s AND r.kupon_id=q.kupon_id)
           ORDER BY q.kupon_id LIMIT %(limit)s
         """, dict(archive=ARCHIVE_ID, customer=customer, product=product, after=after, search=search,
@@ -110,18 +110,18 @@ def eligible_samples(dsn, product="demo-urun-001", limit=6):
     with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
         rows = conn.execute("""
             SELECT s.musteri_id, count(DISTINCT q.kupon_id) AS uygun_kupon_sayisi
-            FROM demo.urun_kombinasyonlari uc
-            JOIN demo.kombinasyonlar k USING (kombinasyon_id)
-            JOIN demo.kampanyalar c USING (kampanya_id)
-            JOIN demo.kuponlar q USING (kombinasyon_id)
-            JOIN demo.dmbgn_kaynak_oturumlari s
+            FROM vtysp.urun_kombinasyonlari uc
+            JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
+            JOIN vtysp.kampanyalar c USING (kampanya_id)
+            JOIN vtysp.kuponlar q USING (kombinasyon_id)
+            JOIN vtysp.dmbgn_kaynak_oturumlari s
               ON s.arsiv_id = %(archive)s
              AND s.kaynak_kupon_id = q.kaynak_kupon_id
              AND s.kampanya = c.kaynak_kampanya_id
              AND s.minimum_sepet = k.minimum_sepet_tutari
              AND s.indirim = k.indirim_tutari
             WHERE uc.urun_id = %(product)s AND q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari
-              AND EXISTS (SELECT 1 FROM demo.dmbgn_kaynak_davranislari d
+              AND EXISTS (SELECT 1 FROM vtysp.dmbgn_kaynak_davranislari d
                           WHERE d.arsiv_id = s.arsiv_id AND d.oturum_id = s.oturum_id
                             AND d.asama = 'bef' AND d.sira <= 10 AND d.davranis_sirasi < s.toplama_sirasi)
             GROUP BY s.musteri_id
@@ -227,14 +227,14 @@ def live_input_readiness(dsn, customer_id, product_id="", coupon_id=""):
                    p.cinsiyet, p.yas_seviyesi, p.alisveris_seviyesi,
                    p.alisveris_sikligi, p.ortalama_sepet, p.toplam_siparis,
                    p.indirimli_siparis_sayisi, p.en_yuksek_siparis, p.en_dusuk_siparis
-            FROM demo.kullanicilar k
-            LEFT JOIN demo.musteri_profilleri p USING (musteri_id)
+            FROM vtysp.kullanicilar k
+            LEFT JOIN vtysp.musteri_profilleri p USING (musteri_id)
             WHERE k.musteri_id = %s
         """, (customer_id,)).fetchone()
         behaviors = conn.execute("""
             SELECT v.olay_zamani, v.olay_turu, u.kaynak_urun_id, u.kategori_id, u.marka_id, u.fiyat_seviyesi
-            FROM demo.vitrin_olaylari v
-            JOIN demo.urunler u USING (urun_id)
+            FROM vtysp.vitrin_olaylari v
+            JOIN vtysp.urunler u USING (urun_id)
             WHERE v.musteri_id = %s AND v.olay_turu IN ('sepete_ekle', 'siparis_ver')
               AND u.kaynak_urun_id ~ '^[0-9]+$'
               AND u.kategori_id ~ '^[0-9]+$'
@@ -246,11 +246,11 @@ def live_input_readiness(dsn, customer_id, product_id="", coupon_id=""):
         source_stats = conn.execute("""
             SELECT count(*) AS toplam_oturum,
                    count(*) FILTER (WHERE EXISTS (
-                       SELECT 1 FROM demo.dmbgn_kaynak_davranislari d
+                       SELECT 1 FROM vtysp.dmbgn_kaynak_davranislari d
                        WHERE d.arsiv_id = s.arsiv_id AND d.oturum_id = s.oturum_id
                          AND d.asama = 'bef' AND d.sira <= 10 AND d.davranis_sirasi < s.toplama_sirasi
                    )) AS uygun_oturum
-            FROM demo.dmbgn_kaynak_oturumlari s
+            FROM vtysp.dmbgn_kaynak_oturumlari s
             WHERE s.arsiv_id = %s AND s.musteri_id = %s
         """, (ARCHIVE_ID, customer_id)).fetchone()
         coupon_row = None
@@ -258,10 +258,10 @@ def live_input_readiness(dsn, customer_id, product_id="", coupon_id=""):
             coupon_row = conn.execute("""
                 SELECT q.kupon_id, q.kaynak_kupon_id, c.kampanya_id, c.kaynak_kampanya_id,
                        k.minimum_sepet_tutari, k.indirim_tutari
-                FROM demo.urun_kombinasyonlari uc
-                JOIN demo.kombinasyonlar k USING (kombinasyon_id)
-                JOIN demo.kampanyalar c USING (kampanya_id)
-                JOIN demo.kuponlar q USING (kombinasyon_id)
+                FROM vtysp.urun_kombinasyonlari uc
+                JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
+                JOIN vtysp.kampanyalar c USING (kampanya_id)
+                JOIN vtysp.kuponlar q USING (kombinasyon_id)
                 WHERE uc.urun_id = %s AND q.kupon_id = %s
             """, (product_id, coupon_id)).fetchone()
 

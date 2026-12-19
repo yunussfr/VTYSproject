@@ -22,7 +22,7 @@ def import_archive(conn, archive):
     with conn.transaction():
         conn.execute("SELECT pg_advisory_xact_lock(8052026)")
         customers = conn.execute("""
-            INSERT INTO demo.kullanicilar (musteri_id, kaynak, kaynak_kullanici_id)
+            INSERT INTO vtysp.kullanicilar (musteri_id, kaynak, kaynak_kullanici_id)
             SELECT 'dmbgn-' || kimlik, 'dmbgn', kimlik FROM jsonb_array_elements_text(%s) AS a(kimlik)
             ON CONFLICT (kaynak, kaynak_kullanici_id) DO NOTHING
         """, (Jsonb(archive["users"]),)).rowcount

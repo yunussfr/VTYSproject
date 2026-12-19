@@ -49,17 +49,17 @@ class DemoImportTests(unittest.TestCase):
             process([generate(45)[0], batches[1]], DSN)
         part_ids = [batch["parti_id"] for batch in batches]
         with psycopg.connect(DSN) as conn:
-            for area, count in (("demo", 10), ("kaynak", 0)):
+            for area, count in (("vtysp", 10), ("kaynak", 0)):
                 for table in ("parti_satirlari", "skorlar"):
                     self.assertEqual(conn.execute(f"SELECT count(*) FROM {area}.{table} WHERE parti_id=ANY(%s)",
                                                   (part_ids,)).fetchone()[0], count)
             self.assertEqual(conn.execute("""
-                SELECT count(*) FROM demo.veri_partileri
+                SELECT count(*) FROM vtysp.veri_partileri
                 WHERE tohum=42 AND uretici_surumu='b04-v1'
             """).fetchone()[0], 2)
             self.assertEqual(conn.execute("""
                 SELECT count(*) FILTER (WHERE durum='basarili'),
                        count(*) FILTER (WHERE hata_ozeti='parti_icerigi_degisti')
-                FROM demo.autokdd_kosulari WHERE parti_id=ANY(%s)
+                FROM vtysp.autokdd_kosulari WHERE parti_id=ANY(%s)
             """, (part_ids,)).fetchone(), (6, 1))
-            self.assertIsNone(conn.execute("SELECT 1 FROM demo.veri_partileri WHERE tohum=45").fetchone())
+            self.assertIsNone(conn.execute("SELECT 1 FROM vtysp.veri_partileri WHERE tohum=45").fetchone())

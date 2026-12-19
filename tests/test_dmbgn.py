@@ -30,14 +30,14 @@ class DmbgnArchiveTests(unittest.TestCase):
             repeated = import_archive(conn, archive)
             self.assertEqual((repeated["yeni_musteri"], repeated["yeni_skor"]), (0, 0))
             self.assertEqual(conn.execute("""
-                SELECT musteri_id FROM demo.kullanicilar WHERE kaynak='dmbgn' AND kaynak_kullanici_id='9990'
+                SELECT musteri_id FROM vtysp.kullanicilar WHERE kaynak='dmbgn' AND kaynak_kullanici_id='9990'
             """).fetchone(), ("demo-musteri-001",))
             self.assertEqual(conn.execute("""
-                SELECT count(*) FROM demo.urun_kombinasyonlari
+                SELECT count(*) FROM vtysp.urun_kombinasyonlari
                 WHERE urun_id='demo-urun-001' AND esleme_kaynagi='dmbgn_demo'
             """).fetchone(), (87,))
             ordered = [row[0] for row in conn.execute("""
-                SELECT musteri_id FROM demo.kullanicilar WHERE musteri_id > 'dmbgn-988' ORDER BY musteri_id
+                SELECT musteri_id FROM vtysp.kullanicilar WHERE musteri_id > 'dmbgn-988' ORDER BY musteri_id
             """)]
         first = customer_page(DSN, "dmbgn-988")
         second = customer_page(DSN, first["sonraki"])

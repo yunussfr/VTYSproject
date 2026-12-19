@@ -46,10 +46,10 @@ class AcceptanceTests(unittest.TestCase):
         with psycopg.connect(DSN) as conn:
             actual = conn.execute("""
                 SELECT t.karar, t.karar_zamani IS NOT NULL,
-                       (SELECT count(*) FROM demo.atamalar a WHERE a.teklif_id=t.teklif_id),
-                       (SELECT count(*) FROM demo.oduller o WHERE o.teklif_id=t.teklif_id),
-                       (SELECT sum(puan) FROM demo.oduller o WHERE o.teklif_id=t.teklif_id)
-                FROM demo.teklifler t WHERE t.teklif_id=%s
+                       (SELECT count(*) FROM vtysp.atamalar a WHERE a.teklif_id=t.teklif_id),
+                       (SELECT count(*) FROM vtysp.oduller o WHERE o.teklif_id=t.teklif_id),
+                       (SELECT sum(puan) FROM vtysp.oduller o WHERE o.teklif_id=t.teklif_id)
+                FROM vtysp.teklifler t WHERE t.teklif_id=%s
             """, (request["teklif_id"],)).fetchone()
         self.assertEqual(actual, expected)
 
@@ -94,7 +94,7 @@ class AcceptanceTests(unittest.TestCase):
             with self.assertRaises(psycopg.errors.CheckViolation) as raised:
                 with conn.transaction():
                     # The test-only constraint rolls back along with the failed write.
-                    conn.execute("""ALTER TABLE demo.oduller ADD CONSTRAINT b07_test_hatasi
+                    conn.execute("""ALTER TABLE vtysp.oduller ADD CONSTRAINT b07_test_hatasi
                                     CHECK (false) NOT VALID""")
                     stored(conn, "kabul", request)
             self.assertEqual(raised.exception.diag.constraint_name, "b07_test_hatasi")

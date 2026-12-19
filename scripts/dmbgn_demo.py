@@ -79,7 +79,7 @@ def score_data(run_dir):
 
 
 def build_batch(batch, metrics, scores, source):
-    if (batch["sozlesme_surumu"], batch["veri_alani"], batch["kaynak"]) != (1, "demo", "dmbgn"):
+    if (batch["sozlesme_surumu"], batch["veri_alani"], batch["kaynak"]) != (1, "vtysp", "dmbgn"):
         raise ValueError("Bu dışa aktarım yalnızca DMBGN kaynaklı demo partileri içindir")
     if not batch["parti_id"].strip() or not batch["satirlar"]:
         raise ValueError("Parti kimliği ve en az bir satır gerekli")
@@ -131,7 +131,7 @@ def build_batch(batch, metrics, scores, source):
         score_fields = {field: score[field] for field in SCORE_KEYS}
         csv_rows.append({**{field: mapping[field] for field in SOURCE_KEYS},
                          **{field: row[field] for field in PANEL_KEYS}, **score_fields,
-                         "veri_alani": "demo", "kaynak_toplama_sirasi": source_order})
+                         "veri_alani": "vtysp", "kaynak_toplama_sirasi": source_order})
         batch_rows.append({**row, "skor_bilgisi": {**score_fields, "skor": probability, "tur": "hazir_dmbgn",
                                                  "kaynak_toplama_sirasi": source_order}})
     return {**batch, "satirlar": batch_rows}, csv_rows

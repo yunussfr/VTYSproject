@@ -47,10 +47,10 @@ class DmbgnProductTests(unittest.TestCase):
             target = conn.execute("""
                 SELECT q.kupon_id, q.kaynak_kupon_id, c.kaynak_kampanya_id,
                        k.minimum_sepet_tutari, k.indirim_tutari
-                FROM demo.urun_kombinasyonlari uc
-                JOIN demo.kombinasyonlar k USING (kombinasyon_id)
-                JOIN demo.kampanyalar c USING (kampanya_id)
-                JOIN demo.kuponlar q USING (kombinasyon_id)
+                FROM vtysp.urun_kombinasyonlari uc
+                JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
+                JOIN vtysp.kampanyalar c USING (kampanya_id)
+                JOIN vtysp.kuponlar q USING (kombinasyon_id)
                 WHERE uc.urun_id = 'dmbgn-urun-0' AND q.atanabilir AND c.aktif
                   AND c.butce >= k.indirim_tutari
                   AND q.kaynak_kupon_id IS NOT NULL AND c.kaynak_kampanya_id IS NOT NULL
@@ -63,20 +63,20 @@ class DmbgnProductTests(unittest.TestCase):
             source_user = "src-" + uuid4().hex[:10]
             session_id = "sess-" + uuid4().hex[:10]
             conn.execute(
-                "INSERT INTO demo.kullanicilar (musteri_id, kaynak, kaynak_kullanici_id) VALUES (%s, 'dmbgn', %s)",
+                "INSERT INTO vtysp.kullanicilar (musteri_id, kaynak, kaynak_kullanici_id) VALUES (%s, 'dmbgn', %s)",
                 (customer_id, source_user),
             )
             conn.execute("""
-                INSERT INTO demo.dmbgn_kaynak_arsivleri (arsiv_id, sha256, oturum_sayisi, davranis_sayisi, urun_sayisi)
+                INSERT INTO vtysp.dmbgn_kaynak_arsivleri (arsiv_id, sha256, oturum_sayisi, davranis_sayisi, urun_sayisi)
                 VALUES (%s, %s, 1, 1, 1)
                 ON CONFLICT (arsiv_id) DO NOTHING
             """, (ARCHIVE_ID, "0" * 64))
             next_row = conn.execute(
-                "SELECT coalesce(max(satir_no), 0) + 1 FROM demo.dmbgn_kaynak_oturumlari WHERE arsiv_id=%s",
+                "SELECT coalesce(max(satir_no), 0) + 1 FROM vtysp.dmbgn_kaynak_oturumlari WHERE arsiv_id=%s",
                 (ARCHIVE_ID,),
             ).fetchone()[0]
             conn.execute("""
-                INSERT INTO demo.dmbgn_kaynak_oturumlari (
+                INSERT INTO vtysp.dmbgn_kaynak_oturumlari (
                     arsiv_id, satir_no, oturum_id, musteri_id, kaynak_musteri_id,
                     kaynak_kupon_id, kampanya, minimum_sepet, indirim, toplama_sirasi,
                     kullanildi, veri_bolumu
@@ -84,11 +84,11 @@ class DmbgnProductTests(unittest.TestCase):
             """, (ARCHIVE_ID, next_row, session_id, customer_id, source_user,
                   src_coupon, src_campaign, min_spend, discount))
             next_ev = conn.execute(
-                "SELECT coalesce(max(satir_no), 0) + 1 FROM demo.dmbgn_kaynak_davranislari WHERE arsiv_id=%s",
+                "SELECT coalesce(max(satir_no), 0) + 1 FROM vtysp.dmbgn_kaynak_davranislari WHERE arsiv_id=%s",
                 (ARCHIVE_ID,),
             ).fetchone()[0]
             conn.execute("""
-                INSERT INTO demo.dmbgn_kaynak_davranislari (
+                INSERT INTO vtysp.dmbgn_kaynak_davranislari (
                     arsiv_id, satir_no, oturum_id, kaynak_kupon_id, minimum_sepet, indirim,
                     toplama_sirasi, kaynak_urun_id, davranis, asama, sira, davranis_sirasi, kullanildi
                 ) VALUES (%s, %s, %s, %s, %s, %s, 100, '0', 'cart', 'bef', 1, 90, false)

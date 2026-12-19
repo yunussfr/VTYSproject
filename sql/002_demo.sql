@@ -1,6 +1,6 @@
 \set ON_ERROR_STOP on
 BEGIN;
-SET LOCAL search_path = demo;
+SET LOCAL search_path = vtysp;
 CREATE TEMP TABLE aday (id text PRIMARY KEY, kampanya text, kod text, indirim tutar,
     sepet tutar, birim text, kayit integer, adet integer) ON COMMIT DROP;
 CREATE TEMP TABLE kupon (id text PRIMARY KEY, kombinasyon text, kod text, kayit integer) ON COMMIT DROP;

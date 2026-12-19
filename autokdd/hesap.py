@@ -1,6 +1,6 @@
 """Hesaplar ve yetki: şifre özetleri, imzalı oturum çerezleri, mağaza entegrasyon anahtarı.
 
-Tek tablo (demo.hesaplar) üç rolü taşır:
+Tek tablo (vtysp.hesaplar) üç rolü taşır:
   musteri  : vitrinde e-posta ve şifreyle giren müşteri; bir müşteri kaydına bağlıdır
   personel : kupon panelini kullanan çalışan
   magaza   : kupon modülüne sunucudan sunucuya bağlanan vitrin; "şifresi" entegrasyon anahtarıdır
@@ -114,7 +114,7 @@ def cookie_value(header, name):
 def _account(conn, username):
     return query(conn, "hesap_oku", """
         SELECT h.kullanici_adi, h.sifre_ozeti, h.rol, h.musteri_id, p.ad_soyad
-        FROM demo.hesaplar h LEFT JOIN demo.musteri_profilleri p USING (musteri_id)
+        FROM vtysp.hesaplar h LEFT JOIN vtysp.musteri_profilleri p USING (musteri_id)
         WHERE h.kullanici_adi = %s
     """, (username,)).fetchone()
 
@@ -167,7 +167,7 @@ def _validate(email, password):
 
 
 def _taken(conn, email):
-    return conn.execute("SELECT 1 FROM demo.hesaplar WHERE kullanici_adi = %s", (email,)).fetchone()
+    return conn.execute("SELECT 1 FROM vtysp.hesaplar WHERE kullanici_adi = %s", (email,)).fetchone()
 
 
 def activate_customer(dsn, customer_no, email, password):
@@ -179,14 +179,14 @@ def activate_customer(dsn, customer_no, email, password):
     raw = (customer_no or "").strip()
     customer = f"dmbgn-{raw}" if raw.isdigit() else raw
     with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn, conn.transaction():
-        if not conn.execute("SELECT 1 FROM demo.kullanicilar WHERE musteri_id = %s", (customer,)).fetchone():
+        if not conn.execute("SELECT 1 FROM vtysp.kullanicilar WHERE musteri_id = %s", (customer,)).fetchone():
             raise AccountError("Bu müşteri numarası bulunamadı.")
-        if conn.execute("SELECT 1 FROM demo.hesaplar WHERE musteri_id = %s", (customer,)).fetchone():
+        if conn.execute("SELECT 1 FROM vtysp.hesaplar WHERE musteri_id = %s", (customer,)).fetchone():
             raise AccountError("Bu müşterinin hesabı zaten açılmış. E-posta ve şifrenizle giriş yapın.")
         if _taken(conn, email):
             raise AccountError("Bu e-posta başka bir hesapta kullanılıyor.")
         query(conn, "hesap_etkinlestir", """
-            INSERT INTO demo.hesaplar (kullanici_adi, sifre_ozeti, rol, musteri_id) VALUES (%s, %s, 'musteri', %s)
+            INSERT INTO vtysp.hesaplar (kullanici_adi, sifre_ozeti, rol, musteri_id) VALUES (%s, %s, 'musteri', %s)
         """, (email, hash_password(password), customer))
         return authenticate_row(conn, email)
 
@@ -201,13 +201,13 @@ def register_customer(dsn, full_name, email, password):
     with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn, conn.transaction():
         if _taken(conn, email):
             raise AccountError("Bu e-posta ile zaten bir hesap var. Giriş yapın.")
-        conn.execute("INSERT INTO demo.kullanicilar (musteri_id) VALUES (%s)", (customer,))
+        conn.execute("INSERT INTO vtysp.kullanicilar (musteri_id) VALUES (%s)", (customer,))
         conn.execute("""
-            INSERT INTO demo.musteri_profilleri (musteri_id, ad_soyad, uyelik_seviyesi, profil_kaynagi)
+            INSERT INTO vtysp.musteri_profilleri (musteri_id, ad_soyad, uyelik_seviyesi, profil_kaynagi)
             VALUES (%s, %s, 'Yeni', 'vitrin')
         """, (customer, full_name))
         query(conn, "hesap_kayit", """
-            INSERT INTO demo.hesaplar (kullanici_adi, sifre_ozeti, rol, musteri_id) VALUES (%s, %s, 'musteri', %s)
+            INSERT INTO vtysp.hesaplar (kullanici_adi, sifre_ozeti, rol, musteri_id) VALUES (%s, %s, 'musteri', %s)
         """, (email, hash_password(password), customer))
         return authenticate_row(conn, email)
 
@@ -221,9 +221,9 @@ def offer_owner(dsn, offer_id):
     """Teklifin ait olduğu müşteri (mağaza isteklerinde sahiplik denetimi için)."""
     with psycopg.connect(dsn, connect_timeout=4) as conn:
         row = conn.execute("""
-            SELECT r.musteri_id FROM demo.teklifler t
-            JOIN demo.skorlar s USING (skor_id)
-            JOIN demo.parti_satirlari r USING (parti_id, satir_anahtari)
+            SELECT r.musteri_id FROM vtysp.teklifler t
+            JOIN vtysp.skorlar s USING (skor_id)
+            JOIN vtysp.parti_satirlari r USING (parti_id, satir_anahtari)
             WHERE t.teklif_id = %s
         """, (offer_id,)).fetchone()
     return row[0] if row else None
@@ -232,14 +232,14 @@ def offer_owner(dsn, offer_id):
 def batch_owners(dsn, batch_id):
     """Partideki satırların müşterileri; parti yoksa boş küme."""
     with psycopg.connect(dsn, connect_timeout=4) as conn:
-        rows = conn.execute("SELECT DISTINCT musteri_id FROM demo.parti_satirlari WHERE parti_id = %s",
+        rows = conn.execute("SELECT DISTINCT musteri_id FROM vtysp.parti_satirlari WHERE parti_id = %s",
                             (str(batch_id),)).fetchall()
     return {row[0] for row in rows}
 
 
 def upsert_account(conn, username, password, role, customer=None):
     conn.execute("""
-        INSERT INTO demo.hesaplar (kullanici_adi, sifre_ozeti, rol, musteri_id) VALUES (%s, %s, %s, %s)
+        INSERT INTO vtysp.hesaplar (kullanici_adi, sifre_ozeti, rol, musteri_id) VALUES (%s, %s, %s, %s)
         ON CONFLICT (kullanici_adi) DO UPDATE SET sifre_ozeti = EXCLUDED.sifre_ozeti, rol = EXCLUDED.rol,
             musteri_id = EXCLUDED.musteri_id
     """, (username.lower(), hash_password(password), role, customer))
@@ -255,7 +255,7 @@ def ensure_service_accounts(dsn):
     ]
     with psycopg.connect(dsn, connect_timeout=4) as conn, conn.transaction():
         for username, password, role in accounts:
-            row = conn.execute("SELECT sifre_ozeti FROM demo.hesaplar WHERE kullanici_adi = %s",
+            row = conn.execute("SELECT sifre_ozeti FROM vtysp.hesaplar WHERE kullanici_adi = %s",
                                (username.lower(),)).fetchone()
             if not row or not check_password(password, row[0]):
                 upsert_account(conn, username, password, role)
@@ -273,8 +273,8 @@ def seed_demo_customers(dsn, password):
     """Sunum için birkaç içe aktarılmış müşterinin hesabını bilinen şifreyle açar."""
     with psycopg.connect(dsn, connect_timeout=4) as conn, conn.transaction():
         for email, customer in DEMO_CUSTOMERS.items():
-            if conn.execute("SELECT 1 FROM demo.kullanicilar WHERE musteri_id = %s", (customer,)).fetchone():
-                conn.execute("DELETE FROM demo.hesaplar WHERE musteri_id = %s AND kullanici_adi <> %s",
+            if conn.execute("SELECT 1 FROM vtysp.kullanicilar WHERE musteri_id = %s", (customer,)).fetchone():
+                conn.execute("DELETE FROM vtysp.hesaplar WHERE musteri_id = %s AND kullanici_adi <> %s",
                              (customer, email))
                 upsert_account(conn, email, password, "musteri", customer)
     return list(DEMO_CUSTOMERS)

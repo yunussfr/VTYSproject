@@ -1,6 +1,6 @@
 \set ON_ERROR_STOP on
 BEGIN;
-SET LOCAL search_path = demo;
+SET LOCAL search_path = vtysp;
 \set gecmis `cat examples/b02/gecmis.json`
 \set gecerli `cat examples/b02/gecerli.json`
 \set hatali `cat examples/b02/hatali.json`

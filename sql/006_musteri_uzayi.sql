@@ -1,9 +1,9 @@
 \set ON_ERROR_STOP on
 BEGIN;
 
--- Mevcut demo.kullanicilar tablosuna dokunmadan 3B uzay koordinatlarını tutan yardımcı tablo.
-CREATE TABLE IF NOT EXISTS demo.musteri_uzay_koordinatlari (
-    musteri_id demo.kimlik PRIMARY KEY REFERENCES demo.kullanicilar (musteri_id) ON DELETE CASCADE,
+-- Mevcut vtysp.kullanicilar tablosuna dokunmadan 3B uzay koordinatlarını tutan yardımcı tablo.
+CREATE TABLE IF NOT EXISTS vtysp.musteri_uzay_koordinatlari (
+    musteri_id vtysp.kimlik PRIMARY KEY REFERENCES vtysp.kullanicilar (musteri_id) ON DELETE CASCADE,
     x double precision NOT NULL,
     y double precision NOT NULL,
     z double precision NOT NULL,
@@ -15,21 +15,21 @@ CREATE TABLE IF NOT EXISTS demo.musteri_uzay_koordinatlari (
 );
 
 CREATE INDEX IF NOT EXISTS musteri_uzay_kume_idx
-    ON demo.musteri_uzay_koordinatlari (cluster_id, uniqueness_score DESC);
+    ON vtysp.musteri_uzay_koordinatlari (cluster_id, uniqueness_score DESC);
 
 -- Müşteriler arasındaki korelasyon bağlarını tutan yardımcı tablo.
-CREATE TABLE IF NOT EXISTS demo.musteri_korelasyon_baglari (
-    kaynak_musteri_id demo.kimlik NOT NULL REFERENCES demo.kullanicilar (musteri_id) ON DELETE CASCADE,
-    hedef_musteri_id demo.kimlik NOT NULL REFERENCES demo.kullanicilar (musteri_id) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS vtysp.musteri_korelasyon_baglari (
+    kaynak_musteri_id vtysp.kimlik NOT NULL REFERENCES vtysp.kullanicilar (musteri_id) ON DELETE CASCADE,
+    hedef_musteri_id vtysp.kimlik NOT NULL REFERENCES vtysp.kullanicilar (musteri_id) ON DELETE CASCADE,
     weight numeric(5,4) NOT NULL CHECK (weight BETWEEN 0 AND 1),
     PRIMARY KEY (kaynak_musteri_id, hedef_musteri_id),
     CHECK (kaynak_musteri_id < hedef_musteri_id)
 );
 
 CREATE INDEX IF NOT EXISTS musteri_korelasyon_hedef_idx
-    ON demo.musteri_korelasyon_baglari (hedef_musteri_id);
+    ON vtysp.musteri_korelasyon_baglari (hedef_musteri_id);
 
 CREATE INDEX IF NOT EXISTS musteri_korelasyon_weight_idx
-    ON demo.musteri_korelasyon_baglari (weight DESC);
+    ON vtysp.musteri_korelasyon_baglari (weight DESC);
 
 COMMIT;

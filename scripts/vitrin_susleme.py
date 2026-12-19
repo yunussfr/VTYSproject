@@ -42,7 +42,7 @@ def assign_categories(conn, catalog):
     for item in catalog:
         by_category[item["kategori"]].append(item["ad"])
     sizes = conn.execute("""
-        SELECT coalesce(kategori_id, '-'), count(*) FROM demo.urunler
+        SELECT coalesce(kategori_id, '-'), count(*) FROM vtysp.urunler
         WHERE kaynak = 'dmbgn' GROUP BY 1 ORDER BY 2 DESC, 1
     """).fetchall()
     total = sum(n for _, n in sizes)
@@ -59,7 +59,7 @@ def assign_categories(conn, catalog):
 def decorate_products(conn, catalog):
     mapping, by_category = assign_categories(conn, catalog)
     rows = conn.execute("""
-        SELECT urun_id, coalesce(kategori_id, '-'), kaynak FROM demo.urunler ORDER BY urun_id
+        SELECT urun_id, coalesce(kategori_id, '-'), kaynak FROM vtysp.urunler ORDER BY urun_id
     """).fetchall()
     updates = []
     position = Counter()
@@ -80,8 +80,8 @@ def preferred_categories(conn, mapping):
     """Müşterinin kaynak oturumlarında en çok etkileştiği kategori (vitrin adına çevrilmiş)."""
     rows = conn.execute("""
         SELECT o.musteri_id, d.kategori_id::text, count(*)
-        FROM demo.dmbgn_kaynak_davranislari d
-        JOIN demo.dmbgn_kaynak_oturumlari o USING (arsiv_id, oturum_id)
+        FROM vtysp.dmbgn_kaynak_davranislari d
+        JOIN vtysp.dmbgn_kaynak_oturumlari o USING (arsiv_id, oturum_id)
         WHERE d.kategori_id IS NOT NULL
         GROUP BY 1, 2
     """).fetchall()
@@ -105,12 +105,12 @@ def decorate_customers(conn, mapping):
     preferred = preferred_categories(conn, mapping)
     # Profili olmayan müşteriler (eski test/entegrasyon kayıtları) listede kod olarak görünmesin.
     conn.execute("""
-        INSERT INTO demo.musteri_profilleri (musteri_id, ad_soyad, profil_kaynagi)
-        SELECT musteri_id, 'Müşteri', 'panel' FROM demo.kullanicilar k
-        WHERE NOT EXISTS (SELECT 1 FROM demo.musteri_profilleri p WHERE p.musteri_id = k.musteri_id)
+        INSERT INTO vtysp.musteri_profilleri (musteri_id, ad_soyad, profil_kaynagi)
+        SELECT musteri_id, 'Müşteri', 'panel' FROM vtysp.kullanicilar k
+        WHERE NOT EXISTS (SELECT 1 FROM vtysp.musteri_profilleri p WHERE p.musteri_id = k.musteri_id)
     """)
     rows = conn.execute("""
-        SELECT p.musteri_id, p.cinsiyet, p.tercih_kategori FROM demo.musteri_profilleri p ORDER BY 1
+        SELECT p.musteri_id, p.cinsiyet, p.tercih_kategori FROM vtysp.musteri_profilleri p ORDER BY 1
     """).fetchall()
     updates = []
     for customer, gender, category in rows:
@@ -129,14 +129,14 @@ def decorate_customers(conn, mapping):
 
 def write(conn, table, key, columns, rows):
     with conn.cursor() as cursor:
-        cursor.execute(f"CREATE TEMP TABLE yeni (LIKE demo.{table} INCLUDING DEFAULTS) ON COMMIT DROP")
+        cursor.execute(f"CREATE TEMP TABLE yeni (LIKE vtysp.{table} INCLUDING DEFAULTS) ON COMMIT DROP")
         cursor.execute("ALTER TABLE yeni " + ", ".join(
             f"ALTER COLUMN {name} DROP NOT NULL" for name in ["ad", "ad_soyad"] if name in columns))
         with cursor.copy(f"COPY yeni ({key}, {', '.join(columns)}) FROM STDIN") as copy:
             for row in rows:
                 copy.write_row(row)
         cursor.execute(f"""
-            UPDATE demo.{table} t SET {', '.join(f'{c} = y.{c}' for c in columns)}
+            UPDATE vtysp.{table} t SET {', '.join(f'{c} = y.{c}' for c in columns)}
             FROM yeni y WHERE t.{key} = y.{key}
         """)
         cursor.execute("DROP TABLE yeni")
@@ -144,14 +144,14 @@ def write(conn, table, key, columns, rows):
 
 def restore(conn):
     products = conn.execute("""
-        UPDATE demo.urunler SET ad = CASE urun_id WHEN 'b02-urun' THEN 'Örnek kahve seti'
+        UPDATE vtysp.urunler SET ad = CASE urun_id WHEN 'b02-urun' THEN 'Örnek kahve seti'
             WHEN 'demo-urun-001' THEN 'Demo ürünü' ELSE 'Ürün ' || kaynak_urun_id END
         WHERE kaynak = 'dmbgn' OR urun_id IN ('b02-urun', 'demo-urun-001')
     """).rowcount
     customers = conn.execute("""
-        UPDATE demo.musteri_profilleri p SET ad_soyad = 'Müşteri ' || k.kaynak_kullanici_id,
+        UPDATE vtysp.musteri_profilleri p SET ad_soyad = 'Müşteri ' || k.kaynak_kullanici_id,
             eposta = NULL, telefon = NULL, sehir = NULL, tercih_kategori = NULL
-        FROM demo.kullanicilar k WHERE k.musteri_id = p.musteri_id AND p.profil_kaynagi = 'dmbgn'
+        FROM vtysp.kullanicilar k WHERE k.musteri_id = p.musteri_id AND p.profil_kaynagi = 'dmbgn'
     """).rowcount
     return {"urun": products, "musteri": customers}
 

@@ -20,10 +20,10 @@ class ClusterOfferTests(unittest.TestCase):
                        ])
         with psycopg.connect(DSN) as conn:
             import_archive(conn, archive)
-            conn.execute("""INSERT INTO demo.musteri_uzay_koordinatlari
+            conn.execute("""INSERT INTO vtysp.musteri_uzay_koordinatlari
                 (musteri_id,x,y,z,uniqueness_score,cluster_id,segment_adi,segment_etiketi)
                 SELECT musteri_id,0,0,0,0.5,2,'Standart','Standart Müşteri Kümesi'
-                FROM demo.kullanicilar WHERE musteri_id IN ('dmbgn-98977801','dmbgn-98977802')
+                FROM vtysp.kullanicilar WHERE musteri_id IN ('dmbgn-98977801','dmbgn-98977802')
                 ON CONFLICT (musteri_id) DO UPDATE SET cluster_id=2""")
         def coupon(key):
             return dict(kupon_id=key, gecerlilik_baslangici="2026-12-18T00:00:00+03:00",
@@ -44,7 +44,7 @@ class ClusterOfferTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             cluster_offer(DSN, dict(decision, islem="ret"))
         with psycopg.connect(DSN) as conn:
-            row = conn.execute("SELECT karar, karar_zamani IS NOT NULL, skorlanan_kisi_sayisi FROM demo.kume_teklifleri WHERE teklif_id=%s", (offer_id,)).fetchone()
+            row = conn.execute("SELECT karar, karar_zamani IS NOT NULL, skorlanan_kisi_sayisi FROM vtysp.kume_teklifleri WHERE teklif_id=%s", (offer_id,)).fetchone()
             self.assertEqual(row, ("kabul", True, 2))
         with self.assertRaises(ValueError):
             cluster_offer(DSN, dict(request, kuponlar=[coupon("demo-kupon-344"), coupon("demo-kupon-344")]))

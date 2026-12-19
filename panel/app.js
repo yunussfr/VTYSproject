@@ -798,7 +798,7 @@ function build() {
       gecerlilik_baslangici:val('start') + 'T00:00:00+03:00',
       gecerlilik_bitisi:nextDay(val('end')) + 'T00:00:00+03:00'};
   });
-  return {sozlesme_surumu:1, parti_id:id, veri_alani:'demo', kaynak:'elle',
+  return {sozlesme_surumu:1, parti_id:id, veri_alani:'vtysp', kaynak:'elle',
     olusturma_zamani:new Date().toISOString(), teklif_kesimi:time, satirlar:rows};
 }
 

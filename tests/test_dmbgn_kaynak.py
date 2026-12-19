@@ -27,19 +27,19 @@ class SourceImportTests(unittest.TestCase):
             rk=1, action_time="19", item_category_id=2, item_brand_id=3, item_price_level=4.0, label=1)])
         items = pd.DataFrame([dict(item_id="42", atc_emb="0.1 0.2", ord_emb=None, brand_id=3, shop_id=None, price_level=4.0)])
         with psycopg.connect(DSN) as conn:
-            conn.execute("INSERT INTO demo.kullanicilar (musteri_id,kaynak,kaynak_kullanici_id) VALUES (%s,'dmbgn',%s)",
+            conn.execute("INSERT INTO vtysp.kullanicilar (musteri_id,kaynak,kaynak_kullanici_id) VALUES (%s,'dmbgn',%s)",
                          (customer_id, source_user))
             first = import_frames(conn, log, events, items, archive_id=archive_id)
             self.assertFalse(first["zaten_aktarildi"])
             self.assertTrue(import_frames(conn, log, events, items, archive_id=archive_id)["zaten_aktarildi"])
-            self.assertEqual(conn.execute("SELECT musteri_id,toplama_sirasi,kullanim_sirasi FROM demo.dmbgn_kaynak_oturumlari WHERE arsiv_id=%s", (archive_id,)).fetchone(), (customer_id, 20, 30))
-            self.assertEqual(conn.execute("SELECT davranis,asama,davranis_sirasi FROM demo.dmbgn_kaynak_davranislari WHERE arsiv_id=%s", (archive_id,)).fetchone(), ("cart", "bef", 19))
-            self.assertEqual(conn.execute("SELECT sepet_gommesi,siparis_gommesi FROM demo.dmbgn_kaynak_urunleri WHERE arsiv_id=%s", (archive_id,)).fetchone(), ("0.1 0.2", None))
+            self.assertEqual(conn.execute("SELECT musteri_id,toplama_sirasi,kullanim_sirasi FROM vtysp.dmbgn_kaynak_oturumlari WHERE arsiv_id=%s", (archive_id,)).fetchone(), (customer_id, 20, 30))
+            self.assertEqual(conn.execute("SELECT davranis,asama,davranis_sirasi FROM vtysp.dmbgn_kaynak_davranislari WHERE arsiv_id=%s", (archive_id,)).fetchone(), ("cart", "bef", 19))
+            self.assertEqual(conn.execute("SELECT sepet_gommesi,siparis_gommesi FROM vtysp.dmbgn_kaynak_urunleri WHERE arsiv_id=%s", (archive_id,)).fetchone(), ("0.1 0.2", None))
             profile_row = conn.execute("""
                 SELECT cinsiyet, yas_seviyesi, alisveris_seviyesi, alisveris_sikligi,
                        ortalama_sepet, toplam_siparis, indirimli_siparis_sayisi,
                        en_yuksek_siparis, en_dusuk_siparis
-                FROM demo.musteri_profilleri WHERE musteri_id=%s
+                FROM vtysp.musteri_profilleri WHERE musteri_id=%s
             """, (customer_id,)).fetchone()
             self.assertEqual(profile_row, ("0", 2, 3, 5, 20, 100, 1, 50, 2))
             with self.assertRaises(ValueError):
@@ -51,4 +51,4 @@ class SourceImportTests(unittest.TestCase):
         with psycopg.connect(DSN) as conn:
             with self.assertRaises(ValueError):
                 import_frames(conn, pd.DataFrame([{"user_id": "does-not-exist"}]), pd.DataFrame(), pd.DataFrame(), archive_id=archive_id)
-            self.assertIsNone(conn.execute("SELECT 1 FROM demo.dmbgn_kaynak_arsivleri WHERE arsiv_id=%s", (archive_id,)).fetchone())
+            self.assertIsNone(conn.execute("SELECT 1 FROM vtysp.dmbgn_kaynak_arsivleri WHERE arsiv_id=%s", (archive_id,)).fetchone())

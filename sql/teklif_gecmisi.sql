@@ -3,7 +3,7 @@
 \else
 \set teklif_id ''
 \endif
-SELECT :'veri_alani' IN ('demo','kaynak') AS gecerli \gset
+SELECT :'veri_alani' IN ('vtysp','kaynak') AS gecerli \gset
 \if :gecerli
 SELECT :'veri_alani' AS veri_alani, p.parti_id, p.kaynak, r.kosu_id, r.urun_id, r.kupon_id,
        r.kombinasyon_id, k.indirim_tutari, k.minimum_sepet_tutari, s.skor, s.tur,
