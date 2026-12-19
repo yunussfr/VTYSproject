@@ -112,10 +112,14 @@ def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer="")
                                   JOIN demo.skorlar x USING (skor_id) JOIN demo.parti_satirlari r USING (parti_id,satir_anahtari)
                                   WHERE r.musteri_id = %(customer)s AND r.kupon_id = q.kupon_id)
             ),
+            kombinasyon_sayilari AS (
+                SELECT kombinasyon_id, count(*) AS sayi FROM uygun_kombinasyonlar GROUP BY kombinasyon_id
+            ),
             uygun_urunler AS (
-                SELECT uc.urun_id, count(DISTINCT uk.kupon_id) AS uygun_kupon_sayisi
+                -- count(DISTINCT kupon_id) ile aynı sonuç (bkz. aşağıdaki kupon_sayilari), sıralama yapmadan.
+                SELECT uc.urun_id, sum(ks.sayi)::bigint AS uygun_kupon_sayisi
                 FROM demo.urun_kombinasyonlari uc
-                JOIN uygun_kombinasyonlar uk USING (kombinasyon_id)
+                JOIN kombinasyon_sayilari ks USING (kombinasyon_id)
                 GROUP BY uc.urun_id
             )
         """
@@ -140,13 +144,20 @@ def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer="")
             total = query(conn, "urun_sayisi", f"SELECT count(*) AS n FROM demo.urunler u WHERE {where}",
                           params).fetchone()["n"]
             rows = query(conn, "urunler", f"""
-                WITH kupon_sayilari AS (
-                    SELECT uc.urun_id, count(DISTINCT q.kupon_id) AS sayi
-                    FROM demo.urun_kombinasyonlari uc
+                -- Geçerli kuponlar önce kombinasyon başına sayılır (~90 satır), sonra ürünlere toplanır.
+                -- Bir kupon tek kombinasyona bağlı ve (urun_id, kombinasyon_id) tekil olduğundan
+                -- sonuç count(DISTINCT kupon_id) ile aynıdır; 2 milyon satırı sıralamaz.
+                WITH gecerli_kuponlar AS (
+                    SELECT q.kombinasyon_id, count(*) AS sayi
+                    FROM demo.kuponlar q
                     JOIN demo.kombinasyonlar k USING (kombinasyon_id)
                     JOIN demo.kampanyalar c USING (kampanya_id)
-                    JOIN demo.kuponlar q USING (kombinasyon_id)
                     WHERE q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari
+                    GROUP BY q.kombinasyon_id
+                ),
+                kupon_sayilari AS (
+                    SELECT uc.urun_id, sum(g.sayi)::bigint AS sayi
+                    FROM demo.urun_kombinasyonlari uc JOIN gecerli_kuponlar g USING (kombinasyon_id)
                     GROUP BY uc.urun_id
                 )
                 SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.marka_id, u.fiyat_seviyesi, u.kaynak,

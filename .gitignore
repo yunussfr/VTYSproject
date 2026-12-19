@@ -4,3 +4,11 @@ __pycache__/
 
 .env
 .venv/
+
+# Playwright (Node) uçtan uca testleri
+node_modules/
+test-results/
+playwright-report/
+
+# Vitrin ürün görsellerinin yerel kopyası (scripts/vitrin_susleme.py --gorseller)
+/panel/gorseller/

@@ -18,36 +18,68 @@ const productSearch = document.getElementById('store-product-search');
 const onlyEligibleToggle = document.getElementById('store-only-eligible');
 const productMore = document.getElementById('store-product-more');
 const catalogStatus = document.getElementById('store-catalog-status');
+const couponLead = document.getElementById('store-coupon-lead');
 const addCartBtn = document.getElementById('store-add-cart');
 const orderForm = document.getElementById('store-order-form');
-const orderAmountInput = document.getElementById('store-order-amount');
+const qtyInput = document.getElementById('store-qty');
+const priceNote = document.getElementById('store-price-note');
+const DEFAULT_CUSTOMER = 'dmbgn-6777';
+// Ekrandaki kupon: önerilen (kabul: false) ya da kabul edilmiş (kabul: true). Reddedilince silinir.
+let activeCoupon = null;
+const shownNames = new Set();
+const number = value => Number(value).toLocaleString('tr-TR');
 const actionStatus = document.getElementById('store-action-status');
-const customerSelect = document.getElementById('store-customer-select');
-const customerSearch = document.getElementById('store-login-input');
-const customerMore = document.getElementById('store-customer-more');
-const couponSelect = document.getElementById('store-order-coupon');
-let customerCursor = null, customerRevision = 0, customerTimer;
-let activeRevision = 0;
-let orderCursor = null, orderRevision = 0;
 const cartList = document.getElementById('store-cart-list');
 const orderList = document.getElementById('store-order-list');
 const orderMore = document.getElementById('store-order-more');
+let orderCursor = null, orderRevision = 0;
 
-// Fiyat ve görsel etiketi henüz veritabanında yok; bilinen ürünler için vitrin bilgisi.
-const PRODUCT_META = {
-  'b02-urun': { title: 'Kahve Seti', price: '349 TL', badge: 'Kahve & Mutfak', amount: 349 },
-  'demo-urun-001': { title: 'Demo Ürünü', price: '799 örnek birim', badge: 'Demo kataloğu', amount: 799 },
-};
 
 let activeCustomer = '';
 let activeProfile = null;
 let currentOfferSource = null;
 let acceptedOffersCache = [];
 let lastViewed = '';
-let activeProduct = { urun_id: 'b02-urun', urun_adi: 'Örnek kahve seti' };
+let activeProduct = { urun_id: 'b02-urun', urun_adi: '' };
 let productCursor = null;
 let productTimer = null;
 let productRevision = 0;
+let currentView = 'katalog';
+
+// Görünümler: /magaza (katalog), /magaza?urun=... (ürün), /magaza?hesap=1 (hesap).
+function storeUrl(view, productId = activeProduct.urun_id) {
+  const params = new URLSearchParams();
+  if (activeCustomer) params.set('musteri', activeCustomer);
+  if (view === 'urun') params.set('urun', productId);
+  if (view === 'hesap') params.set('hesap', '1');
+  return '/magaza' + (params.toString() ? '?' + params : '');
+}
+
+function showView(view) {
+  currentView = view;
+  for (const section of document.querySelectorAll('[data-store-view]')) {
+    section.hidden = section.dataset.storeView !== view;
+  }
+  document.title = (view === 'urun' ? productTitle.textContent : view === 'hesap' ? 'Hesabım' : 'Ürünler') + ' · Mağaza Vitrini';
+}
+
+function navigate(view, {push = true, focus = true} = {}) {
+  const url = storeUrl(view);
+  if (location.pathname + location.search !== url) history[push ? 'pushState' : 'replaceState'](null, '', url);
+  showView(view);
+  accountMenu.open = false;
+  if (focus) {
+    window.scrollTo({top: 0});
+    document.getElementById('main').focus({preventScroll: true});
+  }
+  if (view === 'urun') logProductView();
+}
+
+function openProduct(row) {
+  showProduct(row);
+  refreshOfferState();
+  navigate('urun');
+}
 
 // Vitrin hareketleri panelde görünsün diye kaydedilir; kayıt hatası alışverişi engellemez.
 function logEvent(olay_turu, extra = {}) {
@@ -76,10 +108,8 @@ async function fetchJson(path, params = {}) {
 
 function updateUrlAndLinks(customerId) {
   const params = new URLSearchParams({ musteri: customerId });
-  panelLink.href = '/?' + params.toString();
-  const storeParams = new URLSearchParams(location.search);
-  storeParams.set('musteri', customerId);
-  const nextUrl = '/magaza?' + storeParams.toString();
+  panelLink.href = '/?' + params.toString() + '#/genel';
+  const nextUrl = storeUrl(currentView);
   if (location.pathname + location.search !== nextUrl) {
     history.replaceState(null, '', nextUrl);
   }
@@ -96,13 +126,11 @@ function renderStoreProfile(profile) {
     ['Telefon', profile.telefon],
     ['Şehir', profile.sehir],
     ['İlgilendiğim kategori', profile.tercih_kategori],
-    ['Cinsiyet kodu', formatDemographic(GENDER_LABELS, profile.cinsiyet)],
-    ['Yaş seviyesi', formatDemographic(null, profile.yas_seviyesi, 'Seviye')],
-    ['Alışveriş seviyesi', formatDemographic({ '-1': 'Belirsiz (-1)' }, profile.alisveris_seviyesi, 'Seviye')],
+    ['Cinsiyet', formatDemographic(GENDER_LABELS, profile.cinsiyet)],
+    ['Yaş aralığı', formatDemographic(AGE_LABELS, profile.yas_seviyesi)],
+    ['Alışveriş düzeyi', purchaseLabel(profile.alisveris_seviyesi)],
     ['Sipariş geçmişi', `${Number(profile.alisveris_sikligi || 0).toLocaleString('tr-TR')} sipariş (${Number(profile.indirimli_siparis_sayisi || 0).toLocaleString('tr-TR')} indirimli)`],
     ['Ortalama / Toplam sepet', `${fmtMoney(profile.ortalama_sepet)} · Toplam ${fmtMoney(profile.toplam_siparis)}`],
-    ['En düşük / en yüksek sipariş', `${fmtMoney(profile.en_dusuk_siparis)} / ${fmtMoney(profile.en_yuksek_siparis)}`],
-    ['Üyelik seviyesi', profile.uyelik_seviyesi],
   ];
   for (const [label, value] of rows) {
     const dt = document.createElement('dt');
@@ -114,16 +142,107 @@ function renderStoreProfile(profile) {
   profileBox.append(list);
 }
 
+// Kabul edilen kupon bir kez kullanılır ve geçerlilik süresi içinde geçerlidir (sunucu da denetler).
+function couponState(row) {
+  if (row.kullanildi) return 'Kullanıldı';
+  const now = Date.now();
+  if (row.gecerlilik_bitisi && Date.parse(row.gecerlilik_bitisi) <= now) return 'Süresi doldu';
+  if (row.gecerlilik_baslangici && Date.parse(row.gecerlilik_baslangici) > now) return 'Henüz başlamadı';
+  return 'Kullanılabilir';
+}
+
+function usableCoupon(productId) {
+  return acceptedOffersCache.find(row => row.urun_id === productId && couponState(row) === 'Kullanılabilir');
+}
+
+async function loadCart(customer) {
+  try {
+    const rows = await fetchJson('/vitrin-sepet', { musteri: customer });
+    if (customer !== activeCustomer) return;
+    cartList.replaceChildren();
+    if (!rows.length) { cartList.textContent = 'Sepetiniz boş.'; return; }
+    for (const row of rows) {
+      const line = document.createElement('div');
+      line.className = 'store-cart-row';
+      const name = document.createElement('span');
+      name.textContent = row.urun_adi + ' · ' + number(row.adet) + ' adet';
+      const open = document.createElement('a');
+      open.className = 'btn btn-sm';
+      open.href = storeUrl('urun', row.urun_id);
+      open.textContent = 'Ürüne git';
+      open.onclick = event => { event.preventDefault(); openProduct({ urun_id: row.urun_id, urun_adi: row.urun_adi }); };
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn-sm';
+      remove.textContent = 'Sepetten çıkar';
+      remove.onclick = async () => {
+        remove.disabled = true;
+        try {
+          const response = await fetch('/vitrin-sepetten-cikar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ musteri_id: customer, urun_id: row.urun_id }) });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.mesaj);
+          if (customer === activeCustomer) await loadCart(customer);
+        } catch (err) {
+          remove.disabled = false;
+          cartList.append(Object.assign(document.createElement('p'), { className: 'bad', textContent: err.message || 'Ürün çıkarılamadı.' }));
+        }
+      };
+      line.append(name, open, remove);
+      cartList.append(line);
+    }
+  } catch {
+    if (customer === activeCustomer) cartList.textContent = 'Sepet alınamadı.';
+  }
+}
+
+async function loadOrders(customer, reset = false) {
+  const revision = reset ? ++orderRevision : orderRevision;
+  if (reset) { orderCursor = null; orderList.replaceChildren(); }
+  orderMore.disabled = true;
+  try {
+    const data = await fetchJson('/vitrin-siparisleri', { musteri: customer, sonra: orderCursor || '' });
+    if (customer !== activeCustomer || revision !== orderRevision) return;
+    for (const row of data.siparisler) {
+      const line = document.createElement('div');
+      line.className = 'store-cart-row';
+      const details = document.createElement('span');
+      const date = new Date(row.olay_zamani).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', dateStyle: 'medium', timeStyle: 'short' });
+      details.textContent = date + ' · ' + row.urun_adi + ' · Ödenen ' + formatTL(Number(row.siparis_tutari)) +
+        (row.kupon_id ? ' · ' + couponCode(row.kupon_id) + ' ile ' + formatTL(Number(row.indirim_tutari)) + ' indirim' : '');
+      line.append(details);
+      orderList.append(line);
+    }
+    orderCursor = data.sonraki;
+    orderMore.hidden = !orderCursor;
+    if (!orderList.childElementCount) orderList.textContent = 'Henüz siparişiniz yok.';
+  } catch {
+    if (customer === activeCustomer && revision === orderRevision) orderList.textContent = 'Sipariş geçmişi alınamadı.';
+  } finally {
+    if (revision === orderRevision) orderMore.disabled = false;
+  }
+}
+orderMore.onclick = () => loadOrders(activeCustomer);
+
 async function loadAcceptedForStore(customerId) {
   acceptedBox.textContent = 'Kuponlar yükleniyor…';
   try {
     const rows = await fetchJson('/musteri-atamalari', { musteri: customerId });
     if (customerId !== activeCustomer) return;
     acceptedOffersCache = rows;
-    renderOrderCoupons();
     acceptedBox.replaceChildren();
     if (!rows.length) {
-      acceptedBox.textContent = 'Henüz kabul ettiğiniz bir kupon yok.';
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      const title = document.createElement('b');
+      title.textContent = 'Henüz kuponunuz yok';
+      const link = document.createElement('a');
+      link.className = 'btn btn-sm';
+      link.href = storeUrl('katalog');
+      link.dataset.nav = 'katalog';
+      link.textContent = 'Ürünlere göz at';
+      empty.append(title, 'Bir ürün sayfasında kuponu kabul ettiğinizde burada görünür.', link);
+      acceptedBox.append(empty);
       return;
     }
     const wrap = document.createElement('div');
@@ -131,15 +250,15 @@ async function loadAcceptedForStore(customerId) {
     const table = document.createElement('table');
     table.className = 'data-table';
     const thead = document.createElement('thead');
-    thead.innerHTML = '<tr><th>Ürün</th><th>Kupon</th><th>İndirim / minimum</th><th>Durum</th></tr>';
+    thead.innerHTML = '<tr><th scope="col">Ürün</th><th scope="col">Kupon</th><th scope="col">Kabul tarihi</th><th scope="col">Durum</th></tr>';
     const tbody = document.createElement('tbody');
     for (const row of rows) {
       const tr = document.createElement('tr');
       const cells = [
         row.urun_adi,
-        row.kupon_id,
-        `${row.indirim_tutari} / ${row.minimum_sepet_tutari} ${row.para_birimi}`,
-        row.kullanildi ? 'Kullanıldı' : (new Date(row.gecerlilik_bitisi) <= new Date() ? 'Süresi doldu' : 'Kullanılabilir'),
+        couponMoney(row.minimum_sepet_tutari, row.para_birimi) + ' sepete ' + couponMoney(row.indirim_tutari, row.para_birimi) + ' indirim',
+        new Date(row.atama_zamani).toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul' }),
+        couponState(row),
       ];
       for (const value of cells) {
         const td = document.createElement('td');
@@ -152,25 +271,26 @@ async function loadAcceptedForStore(customerId) {
     wrap.append(table);
     acceptedBox.append(wrap);
   } catch {
-    acceptedBox.textContent = 'Kuponlar alınamadı.';
+    acceptedBox.replaceChildren(Object.assign(document.createElement('p'), { className: 'bad', textContent: 'Kuponlar alınamadı. Sayfayı yenileyip tekrar deneyin.' }));
   }
 }
 
 async function refreshOfferState() {
-  const customer = activeCustomer, product = activeProduct.urun_id;
   couponArea.replaceChildren();
   startCoupon.hidden = true;
   startCoupon.disabled = false;
   storefrontStatus.textContent = '';
   currentOfferSource = null;
+  couponLead.hidden = false;
   if (activeProduct.kupon_sayisi === 0) {
+    startCoupon.hidden = true;
+    couponLead.hidden = true;
     storefrontStatus.textContent = 'Bu ürün için şu an kupon yok.';
     return;
   }
   if (!activeCustomer) return;
   try {
     const source = await fetchJson('/magaza-teklifleri', { musteri: activeCustomer, urun: activeProduct.urun_id });
-    if (customer !== activeCustomer || product !== activeProduct.urun_id) return;
     if (source && source.parti) {
       currentOfferSource = source;
       startCoupon.hidden = false;
@@ -181,11 +301,12 @@ async function refreshOfferState() {
       startCoupon.textContent = 'Kuponu göster';
     } else {
       startCoupon.hidden = true;
+      couponLead.hidden = true;
       storefrontStatus.textContent = 'Bu ürün için hesabınıza özel uygun bir kupon bulunmuyor.';
     }
   } catch {
-    if (customer !== activeCustomer || product !== activeProduct.urun_id) return;
     startCoupon.hidden = true;
+    couponLead.hidden = true;
     storefrontStatus.textContent = 'Kupon durumu kontrol edilemedi.';
   }
 }
@@ -204,104 +325,31 @@ async function reloadStoreProfile() {
 async function setActiveCustomer(customerId) {
   const clean = (customerId || '').trim();
   if (!clean) return;
-  const revision = ++activeRevision;
   activeCustomer = clean;
-  activeProfile = null;
-  editBtn.disabled = true;
-  couponArea.replaceChildren();
-  currentOfferSource = null;
-  startCoupon.hidden = true;
-  storefrontStatus.textContent = '';
-  acceptedOffersCache = [];
-  renderOrderCoupons();
-  cartList.textContent = 'Sepet yükleniyor…';
-  orderList.textContent = 'Siparişler yükleniyor…';
-  orderMore.hidden = true;
   setStoredCustomer(clean);
   updateUrlAndLinks(clean);
-  activePill.textContent = clean;
+  activePill.textContent = customerNumber(clean);
   profileEditor.hidden = true;
   profileEditor.replaceChildren();
   profileBox.textContent = 'Hesap bilgileri yükleniyor…';
   actionStatus.textContent = '';
   try {
-    const profile = await fetchJson('/musteri-profil', { musteri: clean });
-    if (revision !== activeRevision) return;
-    activeProfile = profile;
-    editBtn.disabled = false;
+    activeProfile = await fetchJson('/musteri-profil', { musteri: clean });
     activePill.textContent = activeProfile.ad_soyad;
     renderStoreProfile(activeProfile);
   } catch {
-    if (revision !== activeRevision) return;
+    activeProfile = { musteri_id: clean, ad_soyad: customerName(clean) };
     profileBox.textContent = 'Hesap bilgileri alınamadı.';
   }
-  logProductView();
+  if (currentView === 'urun') logProductView();
   if (onlyEligibleToggle.checked) loadProducts(true);
   await Promise.all([refreshOfferState(), loadAcceptedForStore(clean), loadCart(clean), loadOrders(clean, true)]);
 }
 
-async function loadCart(customer) {
-  try {
-    const rows = await fetchJson('/vitrin-sepet', { musteri: customer });
-    if (customer !== activeCustomer) return;
-    cartList.replaceChildren();
-    if (!rows.length) { cartList.textContent = 'Sepetiniz boş.'; return; }
-    for (const row of rows) {
-      const line = document.createElement('div');
-      line.className = 'store-cart-row';
-      const name = document.createElement('span');
-      name.textContent = `${PRODUCT_META[row.urun_id]?.title || row.urun_adi} · ${row.adet} adet`;
-      const open = document.createElement('button');
-      open.type = 'button'; open.textContent = 'Ürüne git';
-      open.onclick = async () => {
-        try {
-          const product = await fetchJson('/urun', { urun: row.urun_id });
-          if (customer !== activeCustomer) return;
-          showProduct(product); logProductView(); refreshOfferState();
-          document.querySelector('.store-product').scrollIntoView({ behavior: 'smooth', block: 'start' });
-        } catch { cartList.append(document.createTextNode(' Ürün açılamadı.')); }
-      };
-      const remove = document.createElement('button');
-      remove.type = 'button'; remove.textContent = 'Sepetten çıkar';
-      remove.onclick = async () => {
-        remove.disabled = true;
-        try {
-          const response = await fetch('/vitrin-sepetten-cikar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ musteri_id: customer, urun_id: row.urun_id }) });
-          const data = await response.json();
-          if (!response.ok) throw new Error(data.mesaj);
-          if (customer === activeCustomer) await loadCart(customer);
-        } catch (err) { if (customer === activeCustomer) { remove.disabled = false; actionStatus.textContent = err.message || 'Ürün çıkarılamadı.'; } }
-      };
-      line.append(name, open, remove); cartList.append(line);
-    }
-  } catch { if (customer === activeCustomer) cartList.textContent = 'Sepet alınamadı.'; }
-}
-
-async function loadOrders(customer, reset = false) {
-  const revision = reset ? ++orderRevision : orderRevision;
-  if (reset) { orderCursor = null; orderList.replaceChildren(); }
-  orderMore.disabled = true;
-  try {
-    const data = await fetchJson('/vitrin-siparisleri', { musteri: customer, sonra: orderCursor || '' });
-    if (customer !== activeCustomer || revision !== orderRevision) return;
-    for (const row of data.siparisler) {
-      const line = document.createElement('div'); line.className = 'store-cart-row';
-      const details = document.createElement('span');
-      const date = new Date(row.olay_zamani).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' });
-      details.textContent = `${date} · ${PRODUCT_META[row.urun_id]?.title || row.urun_adi} · Ödenen: ${row.siparis_tutari}${row.para_birimi ? ' ' + row.para_birimi : ' (örnek tutar)'}${row.kupon_id ? ' · Kupon: ' + row.kupon_id + ' (indirim: ' + row.indirim_tutari + ')' : ''}`;
-      line.append(details); orderList.append(line);
-    }
-    orderCursor = data.sonraki;
-    orderMore.hidden = !orderCursor;
-    if (!orderList.childElementCount) orderList.textContent = 'Henüz siparişiniz yok.';
-  } catch { if (customer === activeCustomer && revision === orderRevision) orderList.textContent = 'Sipariş geçmişi alınamadı.'; }
-  finally { if (revision === orderRevision) orderMore.disabled = false; }
-}
-orderMore.onclick = () => loadOrders(activeCustomer);
-
 editBtn.onclick = () => {
   profileEditor.hidden = false;
+  profileBox.hidden = true;
+  editBtn.hidden = true;
   buildProfileEditor(profileEditor, {
     profile: activeProfile,
     isNew: false,
@@ -309,10 +357,13 @@ editBtn.onclick = () => {
     onCancel: () => {
       profileEditor.hidden = true;
       profileEditor.replaceChildren();
+      profileBox.hidden = editBtn.hidden = false;
+      editBtn.focus();
     },
     onSaved: saved => {
       profileEditor.hidden = true;
       profileEditor.replaceChildren();
+      profileBox.hidden = editBtn.hidden = false;
       activeProfile = saved;
       activePill.textContent = saved.ad_soyad;
       renderStoreProfile(saved);
@@ -322,55 +373,14 @@ editBtn.onclick = () => {
 
 document.getElementById('store-login-form').onsubmit = event => {
   event.preventDefault();
-  const code = customerSelect.value;
-  if (!code) return;
+  const input = document.getElementById('store-login-input');
+  const raw = input.value.trim();
+  if (!raw) return;
+  const code = /^\d+$/.test(raw) ? 'dmbgn-' + raw : raw;
+  input.value = '';
   accountMenu.open = false;
   setActiveCustomer(code);
 };
-
-async function loadCustomers(reset = false) {
-  const revision = reset ? ++customerRevision : customerRevision;
-  if (reset) { customerCursor = null; customerSelect.replaceChildren(); }
-  customerMore.disabled = true;
-  try {
-    const data = await fetchJson('/musteriler', { ara: customerSearch.value.trim(), sonra: customerCursor || '' });
-    if (revision !== customerRevision) return;
-    for (const id of data.musteriler) customerSelect.add(new Option(customerName(id) + ' (' + id + ')', id));
-    customerCursor = data.sonraki;
-    customerMore.hidden = !customerCursor;
-    document.getElementById('store-customer-status').textContent = `${data.toplam} müşteri · ${customerSelect.length} gösteriliyor`;
-  } catch {
-    if (revision === customerRevision) document.getElementById('store-customer-status').textContent = 'Müşteriler alınamadı.';
-  } finally { if (revision === customerRevision) customerMore.disabled = false; }
-}
-customerSearch.oninput = () => { clearTimeout(customerTimer); customerTimer = setTimeout(() => loadCustomers(true), 250); };
-customerMore.onclick = () => loadCustomers();
-document.getElementById('store-new-customer').onclick = () => {
-  accountMenu.open = false;
-  profileEditor.hidden = false;
-  buildProfileEditor(profileEditor, { isNew: true, customerView: true,
-    onCancel: () => { profileEditor.hidden = true; profileEditor.replaceChildren(); },
-    onSaved: saved => { profileEditor.hidden = true; profileEditor.replaceChildren(); setActiveCustomer(saved.musteri_id); loadCustomers(true); },
-  });
-  profileEditor.scrollIntoView({ behavior: 'smooth', block: 'start' });
-};
-window.addEventListener('storage', event => {
-  if (event.key === ACTIVE_CUSTOMER_KEY && event.newValue && event.newValue !== activeCustomer) setActiveCustomer(event.newValue);
-});
-
-function renderOrderCoupons() {
-  couponSelect.replaceChildren(new Option('Kupon kullanma', ''));
-  const now = Date.now();
-  for (const row of acceptedOffersCache) {
-    if (row.urun_id !== activeProduct.urun_id || row.kullanildi || Date.parse(row.gecerlilik_baslangici) > now || Date.parse(row.gecerlilik_bitisi) <= now) continue;
-    couponSelect.add(new Option(`${row.kupon_id}: ${row.indirim_tutari} ${row.para_birimi} indirim (min. ${row.minimum_sepet_tutari})`, row.teklif_id));
-  }
-}
-
-// Görseller rastgele ama ürüne sabit: aynı ürün her açılışta aynı görseli alır.
-function productImageUrl(id, width, height) {
-  return `https://picsum.photos/seed/${encodeURIComponent(id)}/${width}/${height}`;
-}
 
 function productHue(id) {
   let hash = 0;
@@ -378,56 +388,111 @@ function productHue(id) {
   return hash % 360;
 }
 
-function setImage(img, id, width, height) {
-  const hue = productHue(id);
-  img.parentElement.style.background = `linear-gradient(135deg,hsl(${hue} 45% 82%),hsl(${(hue + 40) % 360} 40% 68%))`;
-  img.hidden = false;
-  img.onerror = () => { img.hidden = true; };
-  img.src = productImageUrl(id, width, height);
+// Görsel, kategori ve fiyat ürün adına göre katalog.js'ten gelir; kayıt yoksa renkli zemin kalır.
+function setImage(img, row, large) {
+  const hue = productHue(row.urun_id);
+  const entry = catalogEntry(row.urun_adi);
+  img.parentElement.style.background = entry ? '#fff' : `linear-gradient(135deg,hsl(${hue} 45% 82%),hsl(${(hue + 40) % 360} 40% 68%))`;
+  // Yeni görsel gelene kadar eskisi gösterilmez; gizli (hidden) görsel tembel yüklenmeyeceği için saydamlık kullanılır.
+  img.hidden = !entry;
+  img.classList.add('is-loading');
+  img.removeAttribute('src');
+  if (!entry) return;
+  // Önce yerel kopya (scripts/vitrin_susleme.py --gorseller), yoksa kaynağın kendi adresi.
+  const sources = [entry.yerel, large ? entry.gorselBuyuk : entry.gorsel].filter(Boolean);
+  img.onload = () => img.classList.remove('is-loading');
+  img.onerror = () => {
+    sources.shift();
+    if (sources.length) img.src = sources[0];
+    else img.hidden = true;
+  };
+  img.src = sources[0];
 }
 
 function productFacts(row) {
-  const facts = [];
-  if (row.kategori_id) facts.push('Kategori ' + row.kategori_id);
-  if (row.marka_id) facts.push('Marka ' + row.marka_id);
-  return facts.join(' · ');
+  const entry = catalogEntry(row.urun_adi);
+  return entry ? [entry.kategori, entry.miktar].filter(Boolean).join(' · ') : '';
 }
 
 function priceText(row) {
-  const meta = PRODUCT_META[row.urun_id];
-  if (meta) return meta.price;
-  return row.fiyat_seviyesi ? 'Fiyat seviyesi ' + row.fiyat_seviyesi + ' / 7' : '';
+  const entry = catalogEntry(row.urun_adi);
+  return entry ? formatTL(entry.fiyat) : '';
+}
+
+function quantity() {
+  const value = Math.round(Number(qtyInput.value));
+  return Number.isFinite(value) ? Math.min(99, Math.max(1, value)) : 1;
+}
+
+function setQuantity(value) {
+  qtyInput.value = String(Math.min(99, Math.max(1, Math.round(value) || 1)));
+  renderPrice();
+}
+
+// Kuponlar sepet tutarına göredir: tutar alt sınırı geçince indirimli fiyat üstü çizili fiyatla gösterilir.
+function orderTotals() {
+  const entry = catalogEntry(activeProduct.urun_adi);
+  if (!entry) return null;
+  const total = Math.round(entry.fiyat * quantity() * 100) / 100;
+  const coupon = activeCoupon;
+  const applies = Boolean(coupon) && total >= coupon.min;
+  return { entry, total, coupon, applies, final: applies ? Math.max(0, total - coupon.indirim) : total };
+}
+
+function renderPrice() {
+  const totals = orderTotals();
+  productPrice.replaceChildren();
+  priceNote.hidden = true;
+  priceNote.replaceChildren();
+  productPrice.hidden = !totals;
+  if (!totals) return;
+  const span = (cls, text) => Object.assign(document.createElement('span'), { className: cls, textContent: text });
+  if (totals.applies) {
+    productPrice.append(Object.assign(document.createElement('s'), { textContent: formatTL(totals.total) }),
+      span('price-now', formatTL(totals.final)),
+      span('price-tag', totals.coupon.kabul ? 'Kupon uygulandı' : 'Kuponu kabul ederseniz'));
+  } else {
+    productPrice.append(span('', formatTL(totals.total)));
+  }
+  if (quantity() > 1) productPrice.append(span('price-unit', quantity() + ' × ' + formatTL(totals.entry.fiyat)));
+  if (totals.coupon && !totals.applies) {
+    const needed = Math.ceil(totals.coupon.min / totals.entry.fiyat);
+    priceNote.hidden = false;
+    priceNote.append('Kupon ' + formatTL(totals.coupon.min) + ' ve üzeri alışverişte geçerli; '
+      + formatTL(totals.coupon.min - totals.total) + ' daha eklemeniz gerekiyor.');
+    if (needed <= 99) {
+      const btn = Object.assign(document.createElement('button'), { type: 'button', textContent: needed + ' adet yap' });
+      btn.onclick = () => setQuantity(needed);
+      priceNote.append(btn);
+    }
+  }
+}
+
+function couponFromRow(row, accepted) {
+  if (!row) return null;
+  return { teklif_id: row.teklif_id, indirim: Number(row.indirim_tutari), min: Number(row.minimum_sepet_tutari), kabul: accepted };
 }
 
 function showProduct(row) {
   activeProduct = row;
-  renderOrderCoupons();
-  const meta = PRODUCT_META[row.urun_id] || {};
-  productTitle.textContent = meta.title || row.urun_adi || row.urun_id;
-  productPrice.textContent = priceText(row);
-  productPrice.hidden = !productPrice.textContent;
-  productBadge.textContent = meta.badge || (row.kategori_id ? 'Kategori ' + row.kategori_id : 'Mağaza');
-  productMeta.textContent = [productFacts(row),
-    row.kupon_sayisi === 0 ? 'Bu ürün için kupon yok' : ''].filter(Boolean).join(' · ');
-  const suggestedAmount = meta.amount || (row.fiyat_seviyesi ? Number(row.fiyat_seviyesi) * 100 : 100);
-  if (orderAmountInput) orderAmountInput.value = String(suggestedAmount);
+  const entry = catalogEntry(row.urun_adi);
+  productTitle.textContent = row.urun_adi || row.urun_id;
+  productBadge.textContent = entry?.kategori || 'Mağaza';
+  productMeta.textContent = entry?.miktar || '';
+  activeCoupon = couponFromRow(usableCoupon(row.urun_id), true);
+  qtyInput.value = '1';
+  renderPrice();
   if (actionStatus) actionStatus.textContent = '';
-  setImage(productImage, row.urun_id, 640, 480);
-  for (const card of productGrid.querySelectorAll('button')) {
-    card.setAttribute('aria-pressed', String(card.dataset.urun === row.urun_id));
-  }
-  const params = new URLSearchParams(location.search);
-  params.set('urun', row.urun_id);
-  history.replaceState(null, '', '/magaza?' + params.toString());
+  setImage(productImage, row, true);
+  productImage.alt = productTitle.textContent;
 }
 
 function productCard(row) {
   const li = document.createElement('li');
-  const btn = document.createElement('button');
-  btn.type = 'button';
+  const btn = document.createElement('a');
   btn.className = 'store-card';
   btn.dataset.urun = row.urun_id;
-  btn.setAttribute('aria-pressed', String(row.urun_id === activeProduct.urun_id));
+  btn.href = storeUrl('urun', row.urun_id);
   const frame = document.createElement('span');
   frame.className = 'store-card-image';
   const img = document.createElement('img');
@@ -435,53 +500,93 @@ function productCard(row) {
   img.loading = 'lazy';
   frame.append(img);
   const name = document.createElement('b');
-  name.textContent = PRODUCT_META[row.urun_id]?.title || row.urun_adi;
+  name.textContent = row.urun_adi;
   const facts = document.createElement('small');
-  facts.textContent = [priceText(row), row.kupon_sayisi ? row.kupon_sayisi + ' kupon' : 'Kupon yok']
-    .filter(Boolean).join(' · ');
-  btn.append(frame, name, facts);
-  btn.onclick = () => {
-    showProduct(row);
-    logProductView();
-    refreshOfferState();
-    document.querySelector('.store-product').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  facts.textContent = productFacts(row);
+  const price = document.createElement('strong');
+  price.className = 'store-card-price';
+  price.textContent = priceText(row);
+  btn.append(frame, name, facts, price);
+  if (row.kupon_sayisi && onlyEligibleToggle.checked) {
+    const tag = document.createElement('span');
+    tag.className = 'badge badge-primary coupon-tag';
+    tag.textContent = 'Kupon fırsatı';
+    btn.append(tag);
+  }
+  btn.onclick = event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button) return;
+    event.preventDefault();
+    openProduct(row);
   };
   li.append(btn);
-  setImage(img, row.urun_id, 320, 240);
+  setImage(img, row, false);
   return li;
 }
+
+// Katalogdaki 165 bin kayıt, vitrin kataloğundaki ürün adlarını paylaşır; aynı ad yalnız bir kez gösterilir.
+const PAGE_TARGET = 24;
 
 async function loadProducts(reset) {
   const revision = reset ? ++productRevision : productRevision;
   if (reset) {
     productCursor = null;
+    shownNames.clear();
     productGrid.replaceChildren();
   }
   catalogStatus.textContent = 'Ürünler yükleniyor…';
+  if (reset) productGrid.append(...Array.from({length: 8}, () => Object.assign(document.createElement('li'), {className: 'store-skeleton'})));
   productMore.disabled = true;
   try {
-    const params = { ara: productSearch.value.trim(), sonra: productCursor || '' };
-    if (onlyEligibleToggle.checked && activeCustomer) {
-      params.musteri = activeCustomer;
-      params.yalniz_uygun = '1';
+    const eligible = onlyEligibleToggle.checked && activeCustomer;
+    const fresh = [];
+    let data;
+    for (let round = 0; round < 8 && fresh.length < PAGE_TARGET; round++) {
+      const params = { ara: productSearch.value.trim(), sonra: productCursor || '', limit: '100' };
+      if (eligible) {
+        params.musteri = activeCustomer;
+        params.yalniz_uygun = '1';
+      }
+      data = await fetchJson('/urunler', params);
+      if (revision !== productRevision) return;
+      for (const row of data.urunler) {
+        if (shownNames.has(row.urun_adi) || fresh.length >= PAGE_TARGET) continue;
+        shownNames.add(row.urun_adi);
+        fresh.push(row);
+        // Sunucu ürünleri kupon sayısına göre sıralar; imleç "kupon_sayisi|urun_id" biçimindedir.
+        productCursor = (row.kupon_sayisi ?? 0) + '|' + row.urun_id;
+      }
+      if (fresh.length < PAGE_TARGET) productCursor = data.sonraki;
+      if (!productCursor) break;
     }
-    const data = await fetchJson('/urunler', params);
-    if (revision !== productRevision) return;
-    productGrid.append(...data.urunler.map(productCard));
-    productCursor = data.sonraki;
+    if (reset && eligible && !fresh.length && !productSearch.value.trim()) {
+      onlyEligibleToggle.checked = false;
+      await loadProducts(true);
+      catalogStatus.textContent = 'Hesabınıza özel kuponlu ürün bulunamadı; tüm ürünler gösteriliyor.';
+      return;
+    }
+    productGrid.querySelectorAll('.store-skeleton').forEach(node => node.remove());
+    productGrid.append(...fresh.map(productCard));
     const shown = productGrid.childElementCount;
-    catalogStatus.textContent = shown
-      ? Number(data.toplam).toLocaleString('tr-TR') + ' ürün · ' + shown.toLocaleString('tr-TR') + ' gösteriliyor'
-      : onlyEligibleToggle.checked ? 'Hesabınız için uygun kuponlu ürün bulunamadı.' : 'Ürün bulunamadı.';
+    const searching = productSearch.value.trim();
+    const catalogSize = typeof VITRIN_KATALOGU === 'object' ? Object.keys(VITRIN_KATALOGU).length : 0;
+    catalogStatus.textContent = !shown
+      ? eligible ? 'Aramanızla eşleşen kuponlu ürün yok.' : 'Aramanızla eşleşen ürün yok. Başka bir kelime deneyin.'
+      : searching ? number(shown) + (productCursor ? '+' : '') + ' ürün bulundu'
+      : eligible ? 'Size özel kuponlu ' + number(shown) + (productCursor ? '+' : '') + ' ürün'
+      : number(catalogSize || shown) + ' ürün';
     productMore.hidden = !productCursor;
   } catch {
-    if (revision === productRevision) catalogStatus.textContent = 'Ürünler alınamadı.';
+    if (revision === productRevision) {
+      productGrid.querySelectorAll('.store-skeleton').forEach(node => node.remove());
+      catalogStatus.textContent = 'Ürünler alınamadı. Sayfayı yenileyip tekrar deneyin.';
+    }
   } finally {
     productMore.disabled = false;
   }
 }
 
 productSearch.oninput = () => {
+  if (currentView !== 'katalog') navigate('katalog', {focus: false});
   clearTimeout(productTimer);
   productTimer = setTimeout(() => loadProducts(true), 250);
 };
@@ -490,7 +595,6 @@ productMore.onclick = () => loadProducts(false);
 
 addCartBtn.onclick = async () => {
   if (!activeCustomer || !activeProduct?.urun_id) return;
-  const customer = activeCustomer;
   addCartBtn.disabled = true;
   actionStatus.textContent = 'Sepete ekleniyor…';
   try {
@@ -501,8 +605,8 @@ addCartBtn.onclick = async () => {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.mesaj || 'Sepete eklenemedi.');
-    actionStatus.textContent = 'Ürün sepet hareketlerinize kaydedildi.';
-    await loadCart(customer);
+    actionStatus.textContent = 'Ürün sepetinize eklendi.';
+    loadCart(activeCustomer);
   } catch (err) {
     actionStatus.textContent = err.message || 'Sepete eklenemedi.';
   } finally {
@@ -510,21 +614,29 @@ addCartBtn.onclick = async () => {
   }
 };
 
+for (const btn of document.querySelectorAll('[data-qty]')) {
+  btn.onclick = () => setQuantity(quantity() + Number(btn.dataset.qty));
+}
+qtyInput.addEventListener('input', renderPrice);
+qtyInput.addEventListener('change', () => setQuantity(quantity()));
+
 orderForm.onsubmit = async event => {
   event.preventDefault();
   if (!activeCustomer || !activeProduct?.urun_id) return;
-  const customer = activeCustomer;
-  const amount = Number(orderAmountInput.value);
-  if (!Number.isFinite(amount) || amount <= 0) {
-    actionStatus.textContent = 'Geçerli bir sipariş tutarı girin.';
+  const totals = orderTotals();
+  if (!totals) {
+    actionStatus.textContent = 'Bu ürünün fiyatı bulunamadı.';
     return;
   }
-  const matchedOffer = acceptedOffersCache.find(row => row.teklif_id === couponSelect.value);
+  // İndirim yalnız kabul edilmiş ve sepet alt sınırını geçen kuponla uygulanır.
+  const discounted = totals.applies && totals.coupon.kabul;
+  const matchedOffer = discounted ? totals.coupon : null;
   const payload = {
     musteri_id: activeCustomer,
     urun_id: activeProduct.urun_id,
     olay_turu: 'siparis_ver',
-    siparis_tutari: amount,
+    // Sunucu kuponu doğrular ve indirimi kendisi düşer; istemci indirimsiz toplamı gönderir.
+    siparis_tutari: totals.total,
   };
   if (matchedOffer?.teklif_id) {
     payload.teklif_id = matchedOffer.teklif_id;
@@ -542,9 +654,11 @@ orderForm.onsubmit = async event => {
     const data = await res.json();
     if (!res.ok) throw new Error(data.mesaj || 'Sipariş kaydedilemedi.');
     actionStatus.textContent = matchedOffer
-      ? `Kupon uygulandı. Ödenen tutar: ${data.siparis_tutari}.`
+      ? 'Kupon uygulandı. Ödenen tutar: ' + formatTL(Number(data.siparis_tutari)) + '.'
       : 'Siparişiniz kaydedildi ve hesap özetiniz güncellendi.';
-    if (customer === activeCustomer) await Promise.all([reloadStoreProfile(), loadAcceptedForStore(customer), loadCart(customer), loadOrders(customer, true)]);
+    const customer = activeCustomer;
+    await Promise.all([reloadStoreProfile(), loadAcceptedForStore(customer), loadCart(customer), loadOrders(customer, true)]);
+    if (matchedOffer && customer === activeCustomer) { activeCoupon = couponFromRow(usableCoupon(activeProduct.urun_id), true); renderPrice(); }
   } catch (err) {
     actionStatus.textContent = err.message || 'Sipariş kaydedilemedi.';
   } finally {
@@ -553,7 +667,6 @@ orderForm.onsubmit = async event => {
 };
 
 startCoupon.onclick = async () => {
-  const customer = activeCustomer, product = activeProduct.urun_id;
   startCoupon.disabled = true;
   storefrontStatus.textContent = 'Kuponunuz hazırlanıyor…';
   try {
@@ -566,11 +679,11 @@ startCoupon.onclick = async () => {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.mesaj || 'Teklif üretilemedi.');
-      if (customer !== activeCustomer || product !== activeProduct.urun_id) return;
       source = data;
       currentOfferSource = source;
     }
     startCoupon.hidden = true;
+    couponLead.hidden = true;
     storefrontStatus.textContent = '';
     offerFlow(
       couponArea,
@@ -579,13 +692,16 @@ startCoupon.onclick = async () => {
       { candidateList: Boolean(source.secilen_adaylar), startImmediately: true, customerView: true }
     );
   } catch (err) {
-    if (customer !== activeCustomer || product !== activeProduct.urun_id) return;
     storefrontStatus.textContent = err?.message || 'Kupon hazırlanamadı. Biraz sonra tekrar deneyin.';
     startCoupon.disabled = false;
   }
 };
 
 document.addEventListener('teklif-karari', async ({ detail }) => {
+  if (detail.durum === 'teklif' && detail.teklif) activeCoupon = couponFromRow(detail.teklif, false);
+  else if (detail.durum === 'kabul_edildi' && detail.teklif) activeCoupon = couponFromRow(detail.teklif, true);
+  else if (detail.islem === 'ret') activeCoupon = null;
+  renderPrice();
   if (detail.islem === 'ret') return logEvent('kupon_reddedildi', { teklif_id: detail.onceki_teklif_id });
   if (detail.islem === 'kabul') return logEvent('kupon_kabul_edildi', { teklif_id: detail.onceki_teklif_id });
   if (detail.islem === 'yeni') await logEvent('baska_teklif_istendi', { teklif_id: detail.onceki_teklif_id });
@@ -596,11 +712,39 @@ document.addEventListener('kupon-atandi', () => {
   if (activeCustomer) loadAcceptedForStore(activeCustomer);
 });
 
-const initialCustomer = new URLSearchParams(location.search).get('musteri') || getStoredCustomer() || 'demo-musteri-001';
-const initialProduct = new URLSearchParams(location.search).get('urun') || 'b02-urun';
+document.addEventListener('click', event => {
+  const link = event.target.closest('a[data-nav]');
+  if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.button) return;
+  event.preventDefault();
+  navigate(link.dataset.nav);
+});
+productSearch.addEventListener('keydown', event => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    clearTimeout(productTimer);
+    loadProducts(true);
+  }
+});
+
+async function routeFromUrl() {
+  const params = new URLSearchParams(location.search);
+  const productId = params.get('urun');
+  if (productId) {
+    if (productId !== activeProduct.urun_id || !activeProduct.loaded) {
+      try {
+        showProduct({...(await fetchJson('/urun', { urun: productId })), loaded: true});
+      } catch {
+        showProduct(activeProduct);
+      }
+      refreshOfferState();
+    }
+    navigate('urun', {push: false, focus: false});
+  } else {
+    navigate(params.get('hesap') ? 'hesap' : 'katalog', {push: false, focus: false});
+  }
+}
+window.addEventListener('popstate', () => routeFromUrl());
+
+const initialCustomer = new URLSearchParams(location.search).get('musteri') || getStoredCustomer() || DEFAULT_CUSTOMER;
 loadProducts(true);
-loadCustomers(true);
-fetchJson('/urun', { urun: initialProduct })
-  .then(product => showProduct(product))
-  .catch(() => showProduct(activeProduct))
-  .then(() => setActiveCustomer(initialCustomer));
+routeFromUrl().then(() => setActiveCustomer(initialCustomer));

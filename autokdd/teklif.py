@@ -220,18 +220,24 @@ def customer_page(dsn, after, search=""):
         return dict(toplam=0, musteriler=[], sonraki=None)
     with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
         filter_sql = """
-            strpos(lower(musteri_id), lower(%(search)s)) > 0
-            OR strpos(lower(kaynak_kullanici_id), lower(%(search)s)) > 0
+            strpos(lower(k.musteri_id), lower(%(search)s)) > 0
+            OR strpos(lower(k.kaynak_kullanici_id), lower(%(search)s)) > 0
+            OR strpos(lower(p.ad_soyad), lower(%(search)s)) > 0
         """
+        source = "demo.kullanicilar k LEFT JOIN demo.musteri_profilleri p USING (musteri_id)"
         params = dict(search=search, after=after)
-        total = query(conn, "musteri_sayisi", f"SELECT count(*) AS n FROM demo.kullanicilar WHERE {filter_sql}",
+        total = query(conn, "musteri_sayisi", f"SELECT count(*) AS n FROM {source} WHERE {filter_sql}",
                       params).fetchone()["n"]
         customers = query(conn, "musteri_sayfasi", f"""
-            SELECT musteri_id FROM demo.kullanicilar WHERE musteri_id > %(after)s AND ({filter_sql})
-            ORDER BY musteri_id LIMIT 21
+            SELECT k.musteri_id, p.ad_soyad, p.sehir FROM {source}
+            WHERE k.musteri_id > %(after)s AND ({filter_sql})
+            ORDER BY k.musteri_id LIMIT 21
         """, params).fetchall()
-    page = [row["musteri_id"] for row in customers[:20]]
-    return dict(toplam=total, musteriler=page, sonraki=page[-1] if len(customers) > 20 else None)
+    page = customers[:20]
+    ids = [row["musteri_id"] for row in page]
+    # musteriler kimlik listesi olarak kalır; ad ve şehir ayrı alanda gelir.
+    details = {row["musteri_id"]: {"ad_soyad": row["ad_soyad"], "sehir": row["sehir"]} for row in page}
+    return dict(toplam=total, musteriler=ids, bilgiler=details, sonraki=ids[-1] if len(customers) > 20 else None)
 
 
 def accepted_offers(dsn, customer):

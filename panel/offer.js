@@ -1,12 +1,32 @@
-const exampleCustomers = {'b02-musteri':'Örnek müşteri 1','demo-musteri-001':'Örnek müşteri 2'};
-
 function customerName(id) {
-  if (Object.hasOwn(exampleCustomers, id)) return exampleCustomers[id];
-  return id.startsWith('dmbgn-') ? 'Müşteri ' + id.slice(6) : 'Örnek müşteri';
+  return id.startsWith('dmbgn-') ? 'Müşteri ' + id.slice(6) : 'Müşteri';
 }
 
+// Kampanya kimlikleri veride kalır; vitrin ve panelde okunur adlarıyla gösterilir.
+const CAMPAIGN_LABELS = {'demo-c0':'Kış Fırsatları', 'demo-c1':'Haftanın İndirimleri', 'demo-c2':'Kahvaltı Şöleni',
+  'demo-c3':'Büyük Sepet Kampanyası', 'b02-standart':'Hoş Geldin İndirimi', 'b02-puan':'Sadakat Puanı'};
+const campaignName = id => CAMPAIGN_LABELS[id] || id;
+// Kupon kimliği veride kalır; müşteriye ve panelde kampanyaya göre okunur bir kod gösterilir.
+const CAMPAIGN_CODES = {'demo-c0':'KIS', 'demo-c1':'HAFTA', 'demo-c2':'KAHVALTI', 'demo-c3':'SEPET',
+  'b02-standart':'HOSGELDIN', 'b02-puan':'SADAKAT'};
+function couponCode(id, campaign) {
+  const digits = String(id || '').match(/(\d+)$/);
+  const prefix = CAMPAIGN_CODES[campaign] || 'KUPON';
+  return digits ? prefix + digits[1].padStart(3, '0') : String(id || '');
+}
+// Müşteri kimliği veride kalır; ekranda numara olarak gösterilir.
+const customerNumber = id => String(id || '').startsWith('dmbgn-') ? 'No. ' + id.slice(6) : id ? 'Mağaza hesabı' : '';
+
+// Ürün adına göre vitrin bilgisi (katalog.js): kategori, fiyat, miktar, görseller.
+function catalogEntry(name) {
+  const row = typeof VITRIN_KATALOGU === 'object' && VITRIN_KATALOGU[name];
+  return row ? {kategori: row[0], fiyat: row[1], miktar: row[2], gorsel: row[3], gorselBuyuk: row[4],
+    yerel: row[5] ? '/gorseller/' + row[5] + '.jpg' : null} : null;
+}
+const formatTL = value => Number(value).toLocaleString('tr-TR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' TL';
+
 function couponMoney(value, unit) {
-  const label = unit === 'TRY' ? 'TL' : unit === 'XTS' ? 'örnek birim' : unit;
+  const label = unit === 'TRY' ? 'TL' : unit === 'XTS' ? 'TL' : unit;
   return Number(value).toLocaleString('tr-TR') + ' ' + label;
 }
 
@@ -59,14 +79,14 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
     for (const row of history) {
       const entry = add(decisions, 'div', null, 'event');
       const decision = {kabul:'Kabul edildi',ret:'Reddedildi'}[row.karar] || 'Karar bekliyor';
-      add(entry, 'b', row.sira + '. teklif · ' + row.kupon_id + ' · ' + decision);
+      add(entry, 'b', row.sira + '. teklif · ' + couponCode(row.kupon_id, row.kampanya_id) + ' · ' + decision);
       add(entry, 'div', reason(row) + ' · ' + score(row));
       if (row.yeni_istek) add(entry, 'div', 'Başka teklif istendi.');
       if (row.karar === 'kabul') add(entry, 'div',
         (row.atandi ? 'Kupon atandı' : 'Önizleme') + (row.puan ? ' · +' + row.puan + ' puan' : ' · Ödülsüz'));
     }
     const ids = [`Müşteri kodu ${first.musteri_id}`, `Parti ${batch.parti_id}`,
-      `Aktarım koşusu ${history[0].kosu_id || run.kosu_id} · Para birimi ${first.para_birimi}`];
+      `Aktarım koşusu ${history[0].kosu_id || run.kosu_id} · Para birimi ${first.para_birimi === 'XTS' ? 'TL' : first.para_birimi}`];
     for (const row of history) {
       const origin = row.kaynak_oturum_id ? ` · Kaynak oturum ${row.kaynak_oturum_id}` : '';
       ids.push(`${row.kupon_id} · Teklif kimliği ${row.teklif_id} · Skor koşusu ${row.model_kosu_id}${origin}`);
@@ -76,7 +96,7 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
   function render(data, action) {
     box.replaceChildren();
     const history = data.gecmis || [];
-    const product = history[0]?.urun_adi || run.urun_adi || (first.urun_id === 'b02-urun' ? 'Örnek kahve seti' : 'Demo ürünü');
+    const product = history[0]?.urun_adi || run.urun_adi || 'Ürün';
     const last = history.at(-1);
     if (action === 'ilk') active = data.teklif;
     const t = data.teklif || active;
@@ -87,6 +107,7 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
       add(main, 'h3', product);
       add(main, 'div', money(t.indirim_tutari) + ' indirim', 'discount');
       add(main, 'div', money(t.minimum_sepet_tutari) + ' ve üzeri alışverişinizde geçerli.');
+      if (t.kupon_id) add(main, 'div', 'Kupon kodu: ' + couponCode(t.kupon_id, t.kampanya_id), 'coupon-code');
       const start = date(t.gecerlilik_baslangici);
       const end = date(new Date(t.gecerlilik_bitisi).getTime() - 1);
       add(main, 'div', end + ' tarihine kadar geçerli.' + (start !== end ? ' Başlangıç: ' + start + '.' : ''));
@@ -167,7 +188,7 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
       if (data.kalici && data.durum === 'kabul_edildi') document.dispatchEvent(new Event('kupon-atandi'));
       document.dispatchEvent(new CustomEvent('teklif-karari', {detail: {
         islem: action, onceki_teklif_id: payload.teklif_id || null,
-        teklif_id: data.teklif?.teklif_id || null, durum: data.durum,
+        teklif_id: data.teklif?.teklif_id || null, durum: data.durum, teklif: data.teklif || active || null,
       }}));
     } catch (err) {
       box.querySelector('.bad')?.remove();
@@ -198,91 +219,22 @@ function setStoredCustomer(id) {
   }
 }
 
-const GENDER_LABELS = { '0': 'Kod 0', '1': 'Kod 1', 'default': 'Varsayılan (default)' };
+// DMBGN demografi kodlarının okunur karşılıkları. Kaynak veri kodların anlamını vermez;
+// cinsiyet 0/1 ve yaş seviyesi 1–8 için aşağıdaki eşleme varsayımdır (README: Vitrin süs verisi).
+const GENDER_LABELS = { '0': 'Kadın', '1': 'Erkek', 'default': 'Belirtilmemiş' };
+const AGE_LABELS = { '0': 'Belirtilmemiş', '1': '18 yaş altı', '2': '18–24 yaş', '3': '25–29 yaş', '4': '30–34 yaş',
+  '5': '35–39 yaş', '6': '40–44 yaş', '7': '45–49 yaş', '8': '50 yaş ve üzeri' };
+function purchaseLabel(value) {
+  const level = Number(value);
+  if (value == null || value === '') return 'Belirtilmedi';
+  if (!Number.isFinite(level) || level < 1) return 'Belirsiz';
+  return (level <= 3 ? 'Düşük' : level <= 7 ? 'Orta' : 'Yüksek') + ' (' + level + '/10)';
+}
 
 function formatDemographic(labelMap, val, prefix = '') {
   if (val == null || val === '') return 'Belirtilmedi';
   if (labelMap && Object.hasOwn(labelMap, String(val))) return labelMap[String(val)];
   return prefix ? prefix + ' ' + val : String(val);
-}
-
-function renderCustomerProfileTable(container, profile) {
-  container.replaceChildren();
-  if (!profile) {
-    container.textContent = 'Müşteri bilgisi bulunamadı.';
-    return;
-  }
-  const stats = profile.istatistik || {};
-  const space = profile.uzay;
-  const fmtNum = v => Number(v || 0).toLocaleString('tr-TR');
-  const fmtMoney = v => Number(v || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const rows = [
-    ['Müşteri Kodu', profile.musteri_id, 'Ad Soyad', profile.ad_soyad || '—'],
-    [
-      'Üyelik Seviyesi',
-      profile.uyelik_seviyesi || 'Standart',
-      'Kayıt Kaynağı',
-      profile.kaynak ? profile.kaynak + ' (#' + profile.kaynak_kullanici_id + ')' : (profile.kayitli ? 'Panel / Yerel Hesap' : 'Henüz DB kaydı yok'),
-    ],
-    ['E-posta', profile.eposta || 'Belirtilmedi', 'Telefon', profile.telefon || 'Belirtilmedi'],
-    ['Şehir', profile.sehir || 'Belirtilmedi', 'Tercih Kategorisi', profile.tercih_kategori || 'Belirtilmedi'],
-    [
-      'Cinsiyet / Yaş Seviyesi',
-      formatDemographic(GENDER_LABELS, profile.cinsiyet) + ' · ' + formatDemographic(null, profile.yas_seviyesi, 'Seviye'),
-      'Alışveriş Seviyesi',
-      formatDemographic({ '-1': 'Belirsiz (-1)' }, profile.alisveris_seviyesi, 'Seviye'),
-    ],
-    [
-      'Ortalama / Toplam Sipariş',
-      fmtMoney(profile.ortalama_sepet) + ' · Toplam ' + fmtMoney(profile.toplam_siparis),
-      'Sipariş / İndirimli Sipariş',
-      fmtNum(profile.alisveris_sikligi) + ' sipariş · ' + fmtNum(profile.indirimli_siparis_sayisi) + ' indirimli (Min ' + fmtMoney(profile.en_dusuk_siparis) + ' / Maks ' + fmtMoney(profile.en_yuksek_siparis) + ')',
-    ],
-    [
-      '3B Uzay Segmenti',
-      space ? space.segment_etiketi + ' (' + space.segment_adi + ')' : 'Uzay kaydı yok',
-      'Veri Özgünlüğü / Bağ',
-      space ? '%' + Math.round(space.uniqueness_score * 100) + ' · ' + fmtNum(space.bag_sayisi) + ' bağ' : '—',
-    ],
-    [
-      'DMBGN Kaynak Oturumu',
-      fmtNum(stats.uygun_kaynak_oturum_sayisi) + ' uygun / ' + fmtNum(stats.kaynak_oturum_sayisi) + ' toplam · ' + fmtNum(stats.model_tahmin_sayisi) + ' kayıtlı skor',
-      'Vitrin Davranışı / Kabul',
-      fmtNum(stats.vitrin_davranis_sayisi) + ' sepet-sipariş · ' + fmtNum(stats.kabul_edilen_teklif) + ' kabul · ' + fmtNum(stats.toplam_puan) + ' puan',
-    ],
-  ];
-
-  const wrap = document.createElement('div');
-  wrap.className = 'table-scroll';
-  const table = document.createElement('table');
-  table.className = 'data-table profile-table';
-  const tbody = document.createElement('tbody');
-  for (const [k1, v1, k2, v2] of rows) {
-    const tr = document.createElement('tr');
-    const th1 = document.createElement('th');
-    th1.textContent = k1;
-    const td1 = document.createElement('td');
-    td1.textContent = v1;
-    const th2 = document.createElement('th');
-    th2.textContent = k2;
-    const td2 = document.createElement('td');
-    td2.textContent = v2;
-    tr.append(th1, td1, th2, td2);
-    tbody.append(tr);
-  }
-  if (profile.notlar) {
-    const tr = document.createElement('tr');
-    const th = document.createElement('th');
-    th.textContent = 'Notlar';
-    const td = document.createElement('td');
-    td.colSpan = 3;
-    td.textContent = profile.notlar;
-    tr.append(th, td);
-    tbody.append(tr);
-  }
-  table.append(tbody);
-  wrap.append(table);
-  container.append(wrap);
 }
 
 // customerView: müşteri vitrinden yalnız iletişim bilgilerini düzenler; mağaza alanları panelde kalır.
@@ -292,7 +244,7 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
   form.className = 'profile-editor';
 
   const heading = document.createElement('h4');
-  heading.textContent = isNew ? 'Yeni müşteri hesabı oluştur (PostgreSQL’e kaydedilir)' : customerView ? 'Bilgilerimi düzenle' : 'Müşteri bilgilerini düzenle';
+  heading.textContent = isNew ? 'Yeni müşteri' : customerView ? 'Bilgilerimi düzenle' : 'Müşteri bilgilerini düzenle';
   form.append(heading);
 
   const grid = document.createElement('div');
@@ -352,28 +304,28 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
   addInput('tercih_kategori', customerView ? 'İlgilendiğim kategori' : 'Tercih kategorisi', isNew ? '' : (profile?.tercih_kategori || ''), {
     placeholder: 'Kahve, Elektronik…',
   });
-  addInput('cinsiyet', 'Cinsiyet kodu', isNew ? '' : (profile?.cinsiyet ?? ''), {
+  addInput('cinsiyet', 'Cinsiyet', isNew ? '' : (profile?.cinsiyet ?? ''), {
     tag: 'select',
     options: [
       ['', 'Belirtilmedi'],
-      ['0', 'Kod 0'],
-      ['1', 'Kod 1'],
-      ['default', 'Varsayılan (default)'],
+      ['0', GENDER_LABELS['0']],
+      ['1', GENDER_LABELS['1']],
+      ['default', GENDER_LABELS.default],
     ],
   });
-  addInput('yas_seviyesi', 'Yaş seviyesi (0–8)', isNew ? '' : (profile?.yas_seviyesi ?? ''), {
+  addInput('yas_seviyesi', 'Yaş aralığı', isNew ? '' : (profile?.yas_seviyesi ?? ''), {
     tag: 'select',
     options: [
       ['', 'Belirtilmedi'],
-      ...Array.from({ length: 9 }, (_, i) => [String(i), 'Seviye ' + i]),
+      ...Array.from({ length: 9 }, (_, i) => [String(i), AGE_LABELS[String(i)]]),
     ],
   });
-  addInput('alisveris_seviyesi', 'Alışveriş seviyesi', isNew ? '' : (profile?.alisveris_seviyesi ?? ''), {
+  addInput('alisveris_seviyesi', 'Alışveriş düzeyi', isNew ? '' : (profile?.alisveris_seviyesi ?? ''), {
     tag: 'select',
     options: [
       ['', 'Belirtilmedi'],
-      ['-1', 'Belirsiz (-1)'],
-      ...Array.from({ length: 10 }, (_, i) => [String(i + 1), 'Seviye ' + (i + 1)]),
+      ['-1', 'Belirsiz'],
+      ...Array.from({ length: 10 }, (_, i) => [String(i + 1), purchaseLabel(i + 1)]),
     ],
   });
   if (!customerView) {
@@ -398,7 +350,7 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
   const submit = document.createElement('button');
   submit.type = 'submit';
   submit.className = 'primary';
-  submit.textContent = isNew ? 'Hesabı oluştur ve kaydet' : customerView ? 'Kaydet' : 'Değişiklikleri PostgreSQL’e kaydet';
+  submit.textContent = isNew ? 'Müşteriyi oluştur' : 'Kaydet';
   const cancel = document.createElement('button');
   cancel.type = 'button';
   cancel.textContent = 'Vazgeç';
@@ -410,7 +362,7 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
     event.preventDefault();
     submit.disabled = true;
     status.className = 'profile-editor-status';
-    status.textContent = 'PostgreSQL’e kaydediliyor…';
+    status.textContent = 'Kaydediliyor…';
     const fd = new FormData(form);
     const yasRaw = String(fd.get('yas_seviyesi') || '').trim();
     const alisverisRaw = String(fd.get('alisveris_seviyesi') || '').trim();

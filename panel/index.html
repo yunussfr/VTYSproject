@@ -2,191 +2,312 @@
 <html lang="tr">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Kupon Atölyesi · VTYS</title>
+<title>Kupon Atölyesi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/style.css">
 <script defer src="/offer.js"></script>
+<script defer src="/katalog.js"></script>
 <script defer src="/uzay.js"></script>
 <script defer src="/app.js"></script>
-<header><div><b><span>✳</span> Kupon Atölyesi</b><a id="nav-store" href="/magaza">Mağaza vitrini</a></div></header>
-<main>
-<p class="label">Kupon yönetimi</p>
-<h1>Kupon adaylarını yükle</h1>
-<p>Bir ürün seçin ve müşteriye sunulabilecek kuponları doğrulayın.</p>
-<p class="note" id="mode"></p>
-<section id="dmbgn">
-<div class="section-head">
-<h2>Müşterilerimiz</h2>
-<p id="space-subtitle" class="space-subtitle">Müşteri ağı yükleniyor…</p>
+<body class="app">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-overview" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></symbol>
+  <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2M13 17v2M13 11v2"/></symbol>
+  <symbol id="i-archive" viewBox="0 0 24 24"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/></symbol>
+  <symbol id="i-store" viewBox="0 0 24 24"><path d="M3 9 4.5 4h15L21 9"/><path d="M4 10v10h16V10"/><path d="M3 9h18v1a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0Z"/><path d="M10 20v-5h4v5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="i-orbit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><path d="M10.4 21.9a10 10 0 0 0 9.94-15.42M13.5 2.1a10 10 0 0 0-9.84 15.42"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0l1.58 6.14a2 2 0 0 0 1.44 1.44l6.14 1.58a.5.5 0 0 1 0 .96l-6.14 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="m16 3 4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"/></symbol>
+</svg>
+<a class="skip-link" href="#main">İçeriğe geç</a>
+
+<aside class="sidebar" id="sidebar" aria-label="Ana menü">
+  <a class="brand" href="#/musteriler"><span class="brand-mark" aria-hidden="true"><svg class="icon"><use href="#i-ticket"/></svg></span>Kupon Atölyesi</a>
+  <nav class="nav">
+    <a href="#/musteriler" data-route="musteriler"><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg>Müşteriler</a>
+    <p class="nav-label" id="nav-customer-label">Seçili müşteri</p>
+    <a href="#/genel" data-route="genel"><svg class="icon" aria-hidden="true"><use href="#i-overview"/></svg>Genel bakış</a>
+    <a href="#/kupon-girisi" data-route="kupon-girisi"><svg class="icon" aria-hidden="true"><use href="#i-ticket"/></svg>Kupon girişi<span class="count" id="nav-count-candidates" hidden></span></a>
+    <a href="#/kayitli" data-route="kayitli"><svg class="icon" aria-hidden="true"><use href="#i-archive"/></svg>Kayıtlı adaylar<span class="count" id="nav-count-saved" hidden></span></a>
+    <a href="#/tahminler" data-route="tahminler"><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg>Model tahminleri<span class="count" id="nav-count-model" hidden></span></a>
+  </nav>
+  <div class="sidebar-foot">
+    <a id="nav-store" href="/magaza" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-store"/></svg>Mağaza vitrini<svg class="icon icon-sm" aria-hidden="true"><use href="#i-external"/></svg></a>
+    <p class="mode" id="mode" role="status">Bağlantı denetleniyor…</p>
+  </div>
+</aside>
+<div class="scrim" id="scrim" hidden></div>
+
+<div class="shell">
+  <header class="topbar">
+    <button type="button" class="menu-btn icon-btn btn-ghost" id="menu-btn" aria-label="Menüyü aç" aria-controls="sidebar" aria-expanded="false"><svg class="icon"><use href="#i-menu"/></svg></button>
+    <div class="context" id="context">
+      <span class="avatar" id="context-avatar" aria-hidden="true">?</span>
+      <div class="context-text">
+        <small>Seçili müşteri</small>
+        <b id="current-customer">Müşteri seçilmedi</b>
+        <span id="context-meta">Müşteriler ekranından bir müşteri seçin.</span>
+      </div>
+    </div>
+    <div class="context-actions">
+      <button type="button" class="btn" id="customer-edit-btn" aria-label="Profili düzenle" hidden><svg class="icon icon-sm" aria-hidden="true"><use href="#i-edit"/></svg><span class="btn-label">Profili düzenle</span></button>
+      <a class="btn" id="customer-store-link" href="/magaza" aria-label="Vitrinde aç" target="_blank" rel="noopener" hidden><svg class="icon icon-sm" aria-hidden="true"><use href="#i-store"/></svg><span class="btn-label">Vitrinde aç</span></a>
+      <a class="btn" id="customer-change" href="#/musteriler" aria-label="Müşteri değiştir"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-swap"/></svg><span class="btn-label">Müşteri değiştir</span></a>
+    </div>
+  </header>
+
+  <main class="content" id="main" tabindex="-1">
+
+    <!-- Müşteriler -->
+    <section class="view" data-view="musteriler" aria-labelledby="h-musteriler" tabindex="-1">
+      <div class="page-head">
+        <div>
+          <h1 id="h-musteriler">Müşteriler</h1>
+          <p id="space-subtitle">Kupon hazırlamak için bir müşteri seçin.</p>
+        </div>
+        <div class="page-actions">
+          <button type="button" class="btn primary" id="customer-new-btn"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-plus"/></svg>Yeni müşteri</button>
+        </div>
+      </div>
+      <div class="card" id="customer-picker">
+        <div class="toolbar">
+          <label class="search-field">Müşteri ara
+            <input type="search" id="customer-search" name="ara" placeholder="Ad soyad veya müşteri no, örn. 9648" autocomplete="off">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
+          </label>
+          <div class="segmented view-switch" role="tablist" aria-label="Müşteri görünümü">
+            <button type="button" role="tab" id="tab-list" data-view="list" aria-selected="true" aria-controls="customer-list-panel"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-list"/></svg>Liste</button>
+            <button type="button" role="tab" id="tab-space" data-view="space" aria-selected="false" aria-controls="space-stage"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-orbit"/></svg>3B harita</button>
+          </div>
+          <button type="button" id="space-cluster-chip" class="cluster-chip" hidden>Küme: <b>Tümü</b></button>
+        </div>
+        <div id="customer-viewport" data-mode="list">
+          <div id="customer-list-panel" role="tabpanel" aria-labelledby="tab-list">
+            <ul data-list class="customer-rows"></ul>
+            <div class="list-foot">
+              <p data-status class="status-line" role="status"></p>
+              <div class="pagination"><button data-less type="button" class="btn-sm" hidden>Daha az göster</button><button data-more type="button" class="btn-sm" hidden>Daha fazla göster</button></div>
+            </div>
+          </div>
+          <div id="space-stage" class="space-stage" role="tabpanel" aria-labelledby="tab-space" aria-label="3B müşteri haritası" hidden>
+            <canvas id="space-canvas" aria-label="Müşterilerin benzerliğe göre konumlandığı 3B harita. Bir noktaya tıklayarak müşteri seçin."></canvas>
+            <div class="space-hud-topright">
+              <button type="button" id="space-zoom-in-btn" class="space-icon-btn" aria-label="Seçili müşteriye yakınlaş"><svg class="icon"><use href="#i-search"/></svg></button>
+              <button type="button" id="space-reset-btn" class="space-icon-btn" aria-label="Kamerayı sıfırla"><svg class="icon"><use href="#i-orbit"/></svg></button>
+            </div>
+            <div class="space-hud-left">
+              <button type="button" id="space-autorotate-btn" class="space-ctrl-btn" aria-pressed="true"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-orbit"/></svg><span>Otomatik döndür</span></button>
+              <div class="space-ctrl-zoom">
+                <button type="button" id="space-zoom-label" class="space-ctrl-btn space-zoom-main"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-search"/></svg><span>Yakınlık</span></button>
+                <button type="button" id="space-zoom-minus" class="space-zoom-step" aria-label="Uzaklaş">−</button>
+                <button type="button" id="space-zoom-plus" class="space-zoom-step" aria-label="Yakınlaş">+</button>
+              </div>
+              <button type="button" id="space-corr-btn" class="space-ctrl-btn"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chart"/></svg><span id="space-corr-label">Bağ eşiği: 0,60</span></button>
+              <button type="button" id="space-group-btn" class="space-ctrl-btn" aria-pressed="false"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-overview"/></svg><span>Kümelere göre grupla</span></button>
+            </div>
+            <div id="space-callout" class="space-callout" hidden>
+              <div class="space-callout-title" id="callout-title"></div>
+              <div class="space-callout-row" id="callout-segment"></div>
+              <div class="space-callout-row" id="callout-uniqueness"></div>
+              <div class="space-callout-row" id="callout-edges"></div>
+              <div class="space-callout-row" id="callout-strongest"></div>
+            </div>
+            <div id="space-hover-tip" class="space-hover-tip" hidden></div>
+            <div class="space-hud-bottomleft">
+              <div class="space-load-group" role="group" aria-label="Haritadaki nokta sayısı"><button type="button" id="space-load-less" class="space-load-more space-load-less" aria-label="300 nokta çıkar">−300</button><button type="button" id="space-load-more" class="space-load-more"><span class="load-more-main">300 nokta ekle</span><small id="space-load-summary">Yükleniyor…</small></button></div>
+            </div>
+            <div class="space-hud-legend" aria-hidden="true">
+              <div><b>Nokta boyutu:</b> veri özgünlüğü</div>
+              <div><b>Çizgi kalınlığı:</b> bağ gücü</div>
+              <div class="legend-colors">Mavi: Yeni · Sarı: Premium · Beyaz: Standart</div>
+            </div>
+            <div id="space-empty" class="space-empty" hidden>Harita yükleniyor…</div>
+          </div>
+          <p class="space-note" id="space-note" hidden>Haritayı sürükleyerek döndürün, bir noktaya tıklayarak müşteriyi seçin. Haritada konumu olmayan müşteriler listede görünür.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Genel bakış -->
+    <section class="view" data-view="genel" aria-labelledby="h-genel" tabindex="-1" hidden>
+      <div class="page-head">
+        <div>
+          <h1 id="h-genel">Genel bakış</h1>
+          <p>Müşterinin profili, kupon geçmişi ve vitrindeki hareketleri.</p>
+        </div>
+        <div class="page-actions">
+          <a class="btn primary" href="#/kupon-girisi"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-ticket"/></svg>Kupon hazırla</a>
+        </div>
+      </div>
+      <div class="stack" data-needs-customer>
+        <div class="stats" id="customer-stats"></div>
+        <div class="card" id="customer-profile-section">
+          <div class="card-head">
+            <div><h2>Profil</h2><p id="customer-profile-badge"></p></div>
+          </div>
+          <div class="card-body" id="customer-profile-box" aria-live="polite">Müşteri bilgileri yükleniyor…</div>
+          <p class="readiness" id="customer-live-readiness" aria-live="polite" hidden></p>
+        </div>
+        <div class="grid-2">
+          <div class="card" id="kabul-gecmisi">
+            <div class="card-head"><div><h2>Kabul edilen teklifler</h2><p>Müşteriye atanan kuponlar</p></div></div>
+            <div id="accepted-offers" aria-live="polite"></div>
+          </div>
+          <div class="card" id="vitrin-hareketleri">
+            <div class="card-head"><div><h2>Vitrin hareketleri</h2><p>Mağaza vitrinindeki son 50 hareket</p></div></div>
+            <div id="storefront-events" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Kupon girişi -->
+    <section class="view" data-view="kupon-girisi" aria-labelledby="h-kupon" tabindex="-1" hidden>
+      <div class="page-head">
+        <div>
+          <h1 id="h-kupon">Kupon girişi</h1>
+          <p>Kupon adaylarını seçin; teklif, adaylar arasından sabit DMBGN ağırlıklarıyla yeniden puanlanarak oluşturulur.</p>
+        </div>
+      </div>
+      <p class="service-status" id="dmbgn-service-status" role="status">Model servisi denetleniyor…</p>
+      <form id="form" class="card" data-needs-customer novalidate>
+        <ol class="steps card-body">
+          <li>
+            <div class="step-head"><span class="step-num">1</span><h2>Teklif hedefi, ürün ve gün</h2></div>
+            <div class="settings settings-target" style="margin-top:var(--space-4)">
+              <label>Teklif türü<select id="target-mode"><option value="person">Seçili müşteriye</option><option value="cluster">Bir müşteri kümesine</option></select></label>
+              <label id="cluster-label" hidden>Küme<select id="target-cluster"><option value="0">Premium · Sadık Müşteri Kümesi</option><option value="1">Yeni Müşteri Kümesi</option><option value="2">Standart Müşteri Kümesi</option></select></label>
+            </div>
+            <div class="settings" style="margin-top:var(--space-4)">
+              <label class="search-field">Ürün ara
+                <input id="product-search" type="search" placeholder="Ürün adı, numara veya kategori" autocomplete="off">
+                <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
+              </label>
+              <label>Ürün<select id="product" required></select></label>
+              <label>Teklif günü<input id="day" type="date" required></label>
+            </div>
+            <label class="inline-check" id="only-eligible-label"><input id="product-only-eligible" type="checkbox" checked> Yalnız seçili müşteriye uygun kuponu olan ürünler</label>
+            <p class="muted step-note">Ürünler kupon sayısına göre sıralanır. Süzgeç kapalıyken sayılar veri kümesindeki bütün kuponlara dayanır; seçili müşteriye uygun olanlar daha az olabilir.</p>
+          </li>
+          <li id="coupon-picker">
+            <div class="step-head"><span class="step-num">2</span><h2>Uygun kuponları seçin</h2></div>
+            <p class="muted step-note" id="coupon-picker-note">Seçili müşteriye teklifte yalnız müşterinin DMBGN kaynak oturumu ve teklif öncesi davranış verisi bulunan kuponlar listelenir.</p>
+            <label class="search-field" style="margin-top:var(--space-4);max-width:440px">Kupon veya kampanya ara
+              <input type="search" name="ara" placeholder="Kupon ya da kampanya kodu" autocomplete="off">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
+            </label>
+            <div id="person-unavailable" hidden></div>
+            <ul data-list class="catalog-list"></ul>
+            <div class="list-foot" style="padding:var(--space-3) 0 0;border:0">
+              <p data-status class="status-line" role="status"></p>
+              <div class="pagination"><button data-less type="button" class="btn-sm" hidden>Daha az göster</button><button data-more type="button" class="btn-sm" hidden>Daha fazla göster</button></div>
+            </div>
+          </li>
+          <li>
+            <div class="step-head"><span class="step-num">3</span><h2>Kupon adayları</h2><span class="badge badge-primary" id="count">0</span></div>
+            <p class="muted step-note">Teklif yalnız bu adaylar arasından seçilir.</p>
+            <div id="rows"></div>
+            <div class="empty" id="rows-empty"><b>Henüz aday yok</b>Yukarıdaki katalogdan “Adaya ekle” ile kupon seçin.</div>
+          </li>
+        </ol>
+        <div class="submit-bar">
+          <p id="submit-hint">Adaylar modelle puanlanır, kaydedilir ve en yüksek puanlı kupon teklif edilir.</p>
+          <button class="primary btn-lg" id="submit" type="submit">Modelle puanla ve teklif al</button>
+        </div>
+      </form>
+      <section id="result" class="notice" role="status" style="margin-top:var(--space-6)" hidden></section>
+      <section class="card card-pad" id="offer-result" aria-labelledby="offer-result-title" style="margin-top:var(--space-6)" hidden>
+        <div class="offer-result-head"><h2 id="offer-result-title">Teklif</h2><span class="badge" id="offer-result-badge"></span></div>
+        <div id="offer-scores"></div>
+        <div id="offer-box"></div>
+      </section>
+      <section class="card" id="accepted-cluster-section" aria-labelledby="accepted-cluster-title" style="margin-top:var(--space-6)">
+        <div class="card-head"><div><h2 id="accepted-cluster-title">Kabul edilen küme teklifleri</h2>
+          <p>Son 100 küme kararı. Bu kararlar kişilere otomatik kupon atamaz.</p></div></div>
+        <div id="accepted-cluster-offers" aria-live="polite"><p class="card-body muted">Teklifler yükleniyor…</p></div>
+      </section>
+    </section>
+
+    <!-- Kayıtlı adaylar -->
+    <section class="view" data-view="kayitli" aria-labelledby="h-kayitli" tabindex="-1" hidden>
+      <div class="page-head">
+        <div>
+          <h1 id="h-kayitli">Kayıtlı adaylar</h1>
+          <p>Bu müşteri için kaydedilen kupon adayları. Tahmini olan bir partiden teklif akışını başlatabilirsiniz.</p>
+        </div>
+        <span class="badge" id="saved-manual-count"></span>
+      </div>
+      <div class="stack" data-needs-customer>
+        <div class="card" id="saved-manual-section">
+          <div id="saved-manual-list" aria-live="polite"></div>
+        </div>
+        <div id="saved-manual-offer"></div>
+      </div>
+    </section>
+
+    <!-- Model tahminleri -->
+    <section class="view" data-view="tahminler" aria-labelledby="model-predictions-title" tabindex="-1" hidden>
+      <div class="page-head">
+        <div>
+          <h1 id="model-predictions-title">Model tahminleri</h1>
+          <p>Bu müşteri için kayıtlı DMBGN kupon kullanım olasılıkları. Yeni puanlama “Kupon girişi” ekranından yapılır.</p>
+        </div>
+        <span class="badge" id="model-customer-badge"></span>
+      </div>
+      <div class="stack" id="model-predictions" data-needs-customer>
+        <div id="model-summary" class="model-summary" hidden></div>
+        <div class="card" id="model-table-card">
+          <div id="model-table-wrap" aria-live="polite">Model tahminleri yükleniyor…</div>
+        </div>
+        <div id="model-offer-box"></div>
+        <div id="model-guidance" class="model-samples" hidden></div>
+        <div id="model-samples" class="model-samples" hidden></div>
+      </div>
+    </section>
+
+    <div class="empty" id="no-customer" hidden>
+      <b>Önce bir müşteri seçin</b>
+      Bu ekran seçili müşteriye göre çalışır.
+      <a class="btn primary" href="#/musteriler">Müşterilere git</a>
+    </div>
+  </main>
+  <div id="accept-notification" class="accept-notification" role="status" aria-live="polite" hidden></div>
 </div>
-<div id="customer-picker">
-<div class="customer-toolbar">
-<label class="customer-search-field">Müşteri ara<input type="search" id="customer-search" name="ara" placeholder="Müşteri kodu ara... (örn: demo-musteri-001)"></label>
-<button type="button" id="space-cluster-chip" class="cluster-chip" aria-label="Küme filtresini değiştir">Aktif Filtre: <b>Tüm Kümelenmeler</b></button>
-</div>
-<div id="customer-viewport" data-mode="space">
-<div class="view-switch" role="tablist" aria-label="Müşteri görünümü">
-<button type="button" role="tab" id="tab-space" data-view="space" aria-selected="true">3D Uzay Görünümü</button>
-<button type="button" role="tab" id="tab-list" data-view="list" aria-selected="false">Liste</button>
-</div>
-<div id="space-stage" class="space-stage" aria-label="3D müşteri uzayı">
-<canvas id="space-canvas"></canvas>
-<div class="space-hud-topright">
-<div class="space-fps-badge"><span class="hud-icon" aria-hidden="true">⌖</span><span>3D Gezinme Modu · FPS: <b id="space-fps">60</b></span></div>
-<div class="space-cam-actions">
-<button type="button" id="space-zoom-in-btn" class="space-icon-btn" title="Yakınlaş" aria-label="Yakınlaş">
-<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="9" r="5.5"/><path d="M13.2 13.2L17 17M9 6.5v5M6.5 9h5"/></svg>
-</button>
-<button type="button" id="space-reset-btn" class="space-icon-btn" title="Kamerayı sıfırla" aria-label="Kamerayı sıfırla">
-<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v14M3 10h14M10 3l-2 2M10 3l2 2M10 17l-2-2M10 17l2-2M3 10l2-2M3 10l2 2M17 10l-2-2M17 10l-2 2"/></svg>
-</button>
-</div>
-</div>
-<div class="space-hud-left">
-<button type="button" id="space-autorotate-btn" class="space-ctrl-btn" aria-pressed="true">
-<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 10a6 6 0 1 1-1.7-4.2"/><path d="M16 4v3.8h-3.8"/></svg>
-<span>Kamera: Serbest Döndür</span>
-</button>
-<div class="space-ctrl-zoom">
-<button type="button" id="space-zoom-label" class="space-ctrl-btn space-zoom-main">
-<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="9" r="5.5"/><path d="M13.2 13.2L17 17"/></svg>
-<span>Yakınlaş (+/-)</span>
-</button>
-<button type="button" id="space-zoom-minus" class="space-zoom-step" title="Uzaklaş" aria-label="Uzaklaş">−</button>
-<button type="button" id="space-zoom-plus" class="space-zoom-step" title="Yakınlaş" aria-label="Yakınlaş">+</button>
-</div>
-<button type="button" id="space-corr-btn" class="space-ctrl-btn">
-<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h14l-5.5 6.2V16l-3-1.5v-3.3L3 5z"/></svg>
-<span id="space-corr-label">Korelasyon Filtresi: &gt; 0.60</span>
-</button>
-<button type="button" id="space-group-btn" class="space-ctrl-btn" aria-pressed="false">
-<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3" width="4" height="3.5" rx=".8"/><rect x="3" y="13.5" width="4" height="3.5" rx=".8"/><rect x="13" y="13.5" width="4" height="3.5" rx=".8"/><path d="M10 6.5V10M5 13.5V10h10v3.5"/></svg>
-<span>Kümelere Göre Grupla</span>
-</button>
-</div>
-<div id="space-callout" class="space-callout" hidden>
-<div class="space-callout-title" id="callout-title"></div>
-<div class="space-callout-row" id="callout-segment"></div>
-<div class="space-callout-row" id="callout-uniqueness"></div>
-<div class="space-callout-row" id="callout-edges"></div>
-<div class="space-callout-row" id="callout-strongest"></div>
-</div>
-<div id="space-hover-tip" class="space-hover-tip" hidden></div>
-<div class="space-hud-bottomleft">
-<button type="button" id="space-load-more" class="space-load-more">
-<span class="load-more-main">+ Daha Fazla Nokta Yükle</span>
-<small id="space-load-summary">Veriler yükleniyor…</small>
-</button>
-</div>
-<div class="space-hud-legend" aria-label="Gösterge">
-<div>• <b>Nokta Boyutu:</b> Veri Özgünlüğü</div>
-<div>• <b>Çizgi Kalınlığı:</b> Korelasyon Gücü</div>
-<div>• <b>Renkler:</b> Küme / Segment</div>
-<div class="legend-colors">(Mavi: Yeni, Sarı: Premium, Beyaz: Standart)</div>
-</div>
-<div id="space-empty" class="space-empty" hidden>3D uzay verisi yükleniyor…</div>
-</div>
-<div id="customer-list-panel" hidden>
-<p data-status role="status"></p>
-<ul data-list class="customer-list"></ul>
-<div class="pagination"><button data-more type="button" hidden>Daha fazla göster</button><button data-less type="button" hidden>Daha az göster</button></div>
-</div>
-</div>
-</div>
-<div class="customer-offers customer-selected-bar">
-<div>
-<h3 id="current-customer">Müşteri seçin</h3>
-<p class="selected-note">Seçili müşteri 3D uzayda, elle girişte, model tahminlerinde ve mağaza vitrininde eşzamanlı güncellenir.</p>
-</div>
-<div class="customer-bar-actions">
-<button id="customer-manual" type="button" hidden>Bu kişi için kupon seç</button>
-<button id="customer-edit-btn" type="button" hidden>Bilgileri düzenle</button>
-<button id="customer-new-btn" type="button">+ Yeni hesap oluştur</button>
-<a id="customer-store-link" class="button-link" href="/magaza" hidden>Mağaza vitrininde aç →</a>
-</div>
-</div>
-<div class="customer-offers" id="customer-profile-section">
-<div class="subhead-row">
-<h3>Müşteri bilgileri tablosu</h3>
-<small id="customer-profile-badge"></small>
-</div>
-<div id="customer-profile-box" aria-live="polite">Müşteri seçin.</div>
-<div id="customer-live-readiness" class="note compact-note" aria-live="polite"></div>
-<div id="customer-profile-editor" hidden></div>
-</div>
-<div class="customer-offers" id="kabul-gecmisi">
-<h3>Önceden kabul edilen teklifler</h3>
-<div id="accepted-offers" aria-live="polite">Geçmişi görmek için müşteri seçin.</div>
-</div>
-<div class="customer-offers" id="vitrin-hareketleri">
-<div class="subhead-row">
-<h3>Vitrin hareketleri</h3>
-<small>Mağaza vitrininde son 50 hareket</small>
-</div>
-<div id="storefront-events" aria-live="polite">Hareketleri görmek için müşteri seçin.</div>
-</div>
-</section>
-<form id="form">
-<h2>Teklif hedefi ve kupon seçimi</h2>
-<section class="settings">
-<label>Teklif türü<select id="target-mode"><option value="person">Kişiye göre</option><option value="cluster">Kümeye göre</option></select></label>
-<label id="cluster-label" hidden>Küme<select id="target-cluster"><option value="0">Premium · Sadık Müşteri Kümesi</option><option value="1">Yeni Müşteri Kümesi</option><option value="2">Standart Müşteri Kümesi</option></select></label>
-</section>
-<section class="settings">
-<label id="person-label">Seçili müşteri<input id="customer" readonly placeholder="Yukarıdan müşteri seçin"></label>
-<label>Ürün ara<input id="product-search" type="search" placeholder="Ürün adı, numara, kategori"></label>
-<label>Ürün<select id="product" required></select></label>
-<label class="inline-check"><input id="product-only-eligible" type="checkbox"> Yalnız seçili müşteriye uygun ürünler</label>
-<label>Teklif günü<input id="day" type="date" required></label>
-</section>
-<p class="note compact-note">Ürünler kupon sayısına göre sıralanır. Bu sayılar veri kümesindeki ortak oturumlara dayanır; seçili müşterinin uygun kupon sayısı daha az olabilir. Müşteriye uygun sayıları görmek için yukarıdaki filtreyi kullanın.</p>
-<section id="coupon-picker">
-<h2>Uygun kupon kataloğu</h2>
-<p class="note compact-note" id="coupon-picker-note">Kişiye göre teklifte yalnız seçili müşterinin DMBGN kaynak oturumu ve teklif öncesi davranış verisi bulunan kuponları listelenir.</p>
-<label>Kupon veya kampanya ara<input type="search" name="ara" placeholder="Kupon ya da kampanya kodu"></label>
-<p data-status role="status"></p>
-<ul data-list class="catalog-list"></ul>
-<div class="pagination"><button data-more type="button" hidden>Daha fazla göster</button><button data-less type="button" hidden>Daha az göster</button></div>
-</section>
-<h2>Kupon adayları <small id="count"></small></h2>
-<div id="rows"></div>
-<p class="note">Teklif yalnız gerekli DMBGN verisi bulunan seçili kuponlar arasından sabit model ağırlıklarıyla yeniden puanlanarak oluşturulur.</p>
-</form>
-<section id="model-predictions" aria-labelledby="model-predictions-title">
-<div class="subhead-row">
-<div>
-<p class="label">Makine öğrenmesi çıktısı</p>
-<h2 id="model-predictions-title">Model Tahminleri (DMBGN)</h2>
-</div>
-<small id="model-customer-badge"></small>
-</div>
-<p class="note compact-note" id="dmbgn-service-status">Sabit ağırlıklı DMBGN servisi kontrol ediliyor…</p>
-<p class="note compact-note">Kişiye göre teklif alındığında, seçili müşterinin kaynakta mevcut ve teklif öncesi davranış verisi bulunan kupon oturumları sabit DMBGN ağırlıklarıyla yeniden puanlanır ve PostgreSQL’e kaydedilir.</p>
-<button class="primary" type="submit" form="form" disabled id="submit">Modelle Puanla ve Teklif Al</button>
-<section id="result" role="status" hidden></section>
-<div id="model-summary" class="model-summary" hidden></div>
-<div id="model-table-wrap" aria-live="polite">Model tahminleri yükleniyor…</div>
-<div id="model-offer-box"></div>
-<div id="model-samples" class="model-samples" hidden></div>
-</section>
-<section id="accepted-cluster-section" aria-labelledby="accepted-cluster-title">
-<h2 id="accepted-cluster-title">Kabul edilen küme teklifleri</h2>
-<p class="note compact-note">Son 100 kabul edilen küme kararı. Bu kararlar kişilere otomatik kupon atamaz.</p>
-<div id="accepted-cluster-offers" aria-live="polite">Teklifler yükleniyor…</div>
-</section>
-<div id="accept-notification" class="accept-notification" role="status" aria-live="polite" hidden></div>
-</main>
+
+<dialog id="profile-dialog" aria-labelledby="profile-dialog-title">
+  <div class="dialog-head">
+    <h2 id="profile-dialog-title">Profili düzenle</h2>
+    <button type="button" class="icon-btn btn-ghost" id="profile-dialog-close" aria-label="Kapat"><svg class="icon"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="dialog-body" id="customer-profile-editor"></div>
+</dialog>
+
 <template id="candidate">
 <section class="candidate">
 <div class="line"><div class="candidate-summary"><strong></strong><small class="assignment-count"></small><small class="candidate-score" hidden></small></div><button type="button" class="remove">Kaldır</button></div>
 <div class="fields">
-<label>Kupon<input name="kupon_id" readonly></label>
-<label>Kampanya kodu<input name="kampanya_id" readonly></label>
+<input type="hidden" name="kupon_id"><input type="hidden" name="kampanya_id">
+<label>Kupon kodu<input class="coupon-code-view" readonly></label>
+<label>Kampanya<input class="campaign-view" readonly></label>
 <label>İndirim<input type="number" name="indirim_tutari" readonly></label>
 <label>Minimum sepet<input type="number" name="minimum_sepet_tutari" readonly></label>
-<label>Başlangıç<input type="date" name="start" required></label>
-<label>Bitiş<input type="date" name="end" required></label>
+<label>Geçerlilik başlangıcı<input type="date" name="start" required></label>
+<label>Geçerlilik bitişi<input type="date" name="end" required></label>
 </div>
-<div class="errors"></div>
+<div class="errors" role="alert"></div>
 </section>
 </template>
+</body>
 </html>

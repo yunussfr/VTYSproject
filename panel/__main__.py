@@ -1,6 +1,7 @@
 import json
 import os
 import logging
+import re
 
 from autokdd.queries import trace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -39,7 +40,8 @@ DSN = os.environ.get("VTYS_DEMO_DSN")
 ROOT = Path(__file__).parent
 PAGES = {"/": "index.html", "/magaza": "magaza.html"}
 ASSETS = {"/style.css": "text/css", "/magaza.css": "text/css", "/app.js": "text/javascript",
-          "/offer.js": "text/javascript", "/magaza.js": "text/javascript", "/uzay.js": "text/javascript"}
+          "/offer.js": "text/javascript", "/magaza.js": "text/javascript", "/uzay.js": "text/javascript",
+          "/katalog.js": "text/javascript"}
 
 
 def reject_constant(value):
@@ -147,6 +149,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply((ROOT / PAGES[url.path]).read_bytes(), "text/html")
         if url.path in ASSETS:
             return self.reply((ROOT / url.path[1:]).read_bytes(), ASSETS[url.path])
+        # Vitrin ürün görsellerinin yerel kopyası (scripts/vitrin_susleme.py --gorseller); yoksa 404.
+        image = re.fullmatch(r"/gorseller/(\d{1,20})\.jpg", url.path)
+        if image and (ROOT / "gorseller" / (image[1] + ".jpg")).is_file():
+            data = (ROOT / "gorseller" / (image[1] + ".jpg")).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.end_headers()
+            return self.wfile.write(data)
         self.send_error(404)
 
     def log_request(self, code="-", size="-"):

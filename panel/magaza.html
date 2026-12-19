@@ -3,96 +3,131 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mağaza Vitrini</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/magaza.css">
 <script defer src="/offer.js"></script>
+<script defer src="/katalog.js"></script>
 <script defer src="/magaza.js"></script>
 <body class="store">
-<header>
-  <div>
-    <b>Mağaza Vitrini</b>
-    <nav class="store-shortcuts" aria-label="Hesap bağlantıları"><a href="#store-cart">Sepetim</a><a href="#store-orders">Siparişlerim</a></nav>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-bag" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2M13 17v2M13 11v2"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/></symbol>
+</svg>
+<a class="skip-link" href="#main">İçeriğe geç</a>
+<header class="store-header">
+  <div class="store-bar">
+    <a class="store-brand" href="/magaza" data-nav="katalog"><span class="store-brand-mark" aria-hidden="true"><svg class="icon"><use href="#i-bag"/></svg></span><span>Vitrin</span></a>
+    <label class="store-search search-field"><span class="sr-only">Ürün ara</span>
+      <input type="search" id="store-product-search" placeholder="Ürün, kategori veya marka ara" autocomplete="off">
+      <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
+    </label>
     <details class="store-account-menu">
-      <summary id="store-active-pill" class="store-user-pill">Hesap yükleniyor…</summary>
-      <form id="store-login-form" class="store-login-row">
-        <label>Müşteri ara <input type="search" id="store-login-input" placeholder="Müşteri kodu"></label>
-        <label>Müşteri seç <select id="store-customer-select"></select></label>
-        <button type="submit" class="primary">Hesaba geç</button>
-        <button type="button" id="store-customer-more" hidden>Daha fazla müşteri</button>
-        <button type="button" id="store-new-customer">+ Yeni hesap</button>
-        <p id="store-customer-status" role="status"></p>
-      </form>
+      <summary class="store-user-pill" aria-label="Hesap menüsü"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-user"/></svg><span id="store-active-pill">Hesap yükleniyor…</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-down"/></svg></summary>
+      <div class="store-menu-panel">
+        <a class="store-menu-link" href="/magaza?hesap=1" data-nav="hesap">Hesabım ve kuponlarım</a>
+        <form id="store-login-form" class="store-login-row">
+          <label>Başka müşteri numarasıyla giriş
+            <input type="text" id="store-login-input" placeholder="Müşteri no, örn. 9648" inputmode="text" autocomplete="off" required>
+          </label>
+          <button type="submit" class="primary">Giriş yap</button>
+        </form>
+      </div>
     </details>
   </div>
 </header>
-<main>
-<section class="store-catalog" aria-labelledby="catalog-title">
-  <div class="store-catalog-head">
-    <h2 id="catalog-title">Ürünler</h2>
-    <div class="store-catalog-controls">
+
+<main id="main" tabindex="-1">
+  <!-- Katalog -->
+  <section class="store-catalog store-view" data-store-view="katalog" aria-labelledby="catalog-title">
+    <div class="store-catalog-head">
+      <div>
+        <h1 id="catalog-title">Ürünler</h1>
+        <p id="store-catalog-status" role="status"></p>
+      </div>
       <label class="store-eligible-toggle">
-        <input type="checkbox" id="store-only-eligible">
+        <input type="checkbox" id="store-only-eligible" checked>
         <span>Yalnız bana uygun kuponlu ürünler</span>
       </label>
-      <label class="store-search">Ürün ara
-        <input type="search" id="store-product-search" placeholder="Ürün adı, kategori veya marka numarası">
-      </label>
+    </div>
+    <ul id="store-product-grid" class="store-grid"></ul>
+    <div class="store-more"><button type="button" id="store-product-more" hidden>Daha fazla ürün göster</button></div>
+  </section>
+
+  <!-- Ürün -->
+  <div class="store-view" data-store-view="urun" hidden>
+    <a class="store-back" href="/magaza" data-nav="katalog"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-back"/></svg>Tüm ürünler</a>
+    <article class="store-product" aria-labelledby="product-title">
+      <div class="store-product-image">
+        <img id="store-product-img" alt="">
+        <span id="store-product-badge">Mağaza</span>
+      </div>
+      <div class="store-product-copy">
+        <h1 id="product-title">Ürün</h1>
+        <div class="store-price" id="store-price" aria-live="polite"></div>
+        <p class="store-price-note" id="store-price-note" hidden></p>
+        <p class="store-product-meta" id="store-product-meta"></p>
+        <div class="store-shopping-actions">
+          <form id="store-order-form" class="store-order-form">
+            <div class="store-qty" role="group" aria-labelledby="store-qty-label">
+              <span id="store-qty-label">Adet</span>
+              <div class="store-qty-control">
+                <button type="button" data-qty="-1" aria-label="Adedi azalt">−</button>
+                <input type="number" id="store-qty" min="1" max="99" value="1" inputmode="numeric" aria-labelledby="store-qty-label">
+                <button type="button" data-qty="1" aria-label="Adedi artır">+</button>
+              </div>
+            </div>
+            <button type="submit" class="primary" id="store-place-order">Sipariş ver</button>
+          </form>
+          <button type="button" id="store-add-cart">Sepete ekle</button>
+        </div>
+        <p id="store-action-status" class="store-action-status" role="status"></p>
+        <section class="store-coupon" aria-labelledby="coupon-title">
+          <div class="store-coupon-head"><svg class="icon" aria-hidden="true"><use href="#i-ticket"/></svg><h2 id="coupon-title">Size özel kupon</h2></div>
+          <p class="store-coupon-lead" id="store-coupon-lead">Bu ürün için size uygun indirimi görün.</p>
+          <p id="store-status" role="status"></p>
+          <button type="button" class="primary btn-lg" id="store-start">Kuponu göster</button>
+          <div id="store-offer" aria-live="polite"></div>
+        </section>
+      </div>
+    </article>
+  </div>
+
+  <!-- Hesap -->
+  <div class="store-view store-account" data-store-view="hesap" hidden>
+    <a class="store-back" href="/magaza" data-nav="katalog"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-back"/></svg>Alışverişe dön</a>
+    <h1 id="account-title">Hesabım</h1>
+    <div class="store-account-grid">
+      <section class="card card-pad" aria-labelledby="profile-title">
+        <div class="store-section-head">
+          <h2 id="profile-title">Bilgilerim</h2>
+          <button type="button" class="btn-sm" id="store-edit-profile"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-edit"/></svg>Düzenle</button>
+        </div>
+        <div id="store-profile" aria-live="polite">Hesap bilgileri yükleniyor…</div>
+        <div id="store-profile-editor" hidden></div>
+      </section>
+      <section class="card" aria-labelledby="coupons-title">
+        <div class="card-head"><div><h2 id="coupons-title">Kuponlarım</h2><p>Kabul ettiğiniz kuponlar</p></div></div>
+        <div id="store-accepted-list" aria-live="polite">Yükleniyor…</div>
+      </section>
+      <section class="card" id="store-cart" aria-labelledby="cart-title">
+        <div class="card-head"><div><h2 id="cart-title">Sepetim</h2><p>Sipariş verdiğiniz ürünün bir adedi sepetten düşer</p></div></div>
+        <div id="store-cart-list" class="card-body" aria-live="polite">Yükleniyor…</div>
+      </section>
+      <section class="card" id="store-orders" aria-labelledby="orders-title">
+        <div class="card-head"><div><h2 id="orders-title">Siparişlerim</h2><p>Ödenen tutar, kupon indirimi düşülmüş hâlidir</p></div></div>
+        <div id="store-order-list" class="card-body" aria-live="polite">Yükleniyor…</div>
+        <div class="card-body"><button type="button" class="btn-sm" id="store-order-more" hidden>Daha fazla sipariş</button></div>
+      </section>
     </div>
   </div>
-  <p id="store-catalog-status" role="status"></p>
-  <ul id="store-product-grid" class="store-grid"></ul>
-  <button type="button" id="store-product-more" hidden>Daha fazla ürün</button>
-</section>
-
-<article class="store-product" aria-labelledby="product-title">
-  <div class="store-product-image">
-    <img id="store-product-img" alt="">
-    <span id="store-product-badge">Kahve &amp; Mutfak</span>
-  </div>
-  <div class="store-product-copy">
-    <h1 id="product-title">Kahve Seti</h1>
-    <p class="store-price" id="store-price">349 TL</p>
-    <p class="store-product-meta" id="store-product-meta"></p>
-    <div class="store-shopping-actions">
-      <button type="button" id="store-add-cart">Sepete ekle</button>
-      <form id="store-order-form" class="store-order-form">
-        <label class="store-order-amount">Tutar
-          <input type="number" id="store-order-amount" min="1" max="9999999" step="0.01" value="349" required>
-        </label>
-        <label>Kupon <select id="store-order-coupon"><option value="">Kupon kullanma</option></select></label>
-        <button type="submit" class="primary" id="store-place-order">Sipariş ver</button>
-      </form>
-    </div>
-    <p id="store-action-status" class="store-action-status" role="status"></p>
-  </div>
-</article>
-
-<section class="store-coupon" aria-labelledby="coupon-title">
-  <h2 id="coupon-title">Size özel kupon</h2>
-  <p id="store-status" role="status"></p>
-  <button type="button" class="primary" id="store-start">Kuponu göster</button>
-  <div id="store-offer" aria-live="polite"></div>
-</section>
-
-<section class="store-coupon" id="store-cart" aria-labelledby="store-cart-title">
-  <h2 id="store-cart-title">Sepetim</h2>
-  <div id="store-cart-list" aria-live="polite">Yükleniyor…</div>
-</section>
-
-<section class="store-coupon" id="store-orders" aria-labelledby="store-orders-title">
-  <h2 id="store-orders-title">Sipariş geçmişim</h2>
-  <div id="store-order-list" aria-live="polite">Yükleniyor…</div>
-  <button type="button" id="store-order-more" hidden>Daha fazla sipariş</button>
-</section>
-
-<section class="store-coupon" aria-labelledby="account-title">
-  <h2 id="account-title">Hesabım</h2>
-  <div id="store-profile" aria-live="polite">Hesap bilgileri yükleniyor…</div>
-  <button type="button" id="store-edit-profile">Bilgilerimi düzenle</button>
-  <div id="store-profile-editor" hidden></div>
-  <h3>Kuponlarım</h3>
-  <div id="store-accepted-list" aria-live="polite">Yükleniyor…</div>
-</section>
 </main>
 <footer class="store-footer">
   <a id="store-panel-link" href="/">Yönetim paneli</a>

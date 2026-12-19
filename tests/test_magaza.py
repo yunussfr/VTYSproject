@@ -34,7 +34,7 @@ class StorefrontTests(unittest.TestCase):
                     return json.load(response)
                 return response.read().decode()
 
-        self.assertIn("Kahve Seti", request("/magaza"))
+        self.assertIn('id="store-product-grid"', request("/magaza"))
         batch = request("/autokdd/uret", {"tohum": 1})["partiler"][1]
         customer = batch["satirlar"][0]["musteri_id"]
         first = request("/teklif", dict(islem="ilk", parti_id=batch["parti_id"],
@@ -48,7 +48,7 @@ class StorefrontTests(unittest.TestCase):
             result = request("/teklif", dict(islem="kabul", teklif_id=offer_id))
             self.assertEqual(result["durum"], "kabul_edildi")
         params = urlencode(dict(musteri=customer))
-        self.assertIn("Önceden kabul edilen teklifler", request("/?" + params))
+        self.assertIn("Kabul edilen teklifler", request("/?" + params))
         history = request("/musteri-atamalari?" + params)
         self.assertEqual([(row["teklif_id"], row["parti_id"], row["puan"]) for row in history],
                          [(offer_id, batch["parti_id"], 10)])
