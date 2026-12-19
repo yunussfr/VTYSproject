@@ -4,9 +4,10 @@ import unittest
 from http.server import ThreadingHTTPServer
 from threading import Thread
 from unittest.mock import patch
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from autokdd.uzay import customer_space, generate_synthetic_space, seed_customer_space
+from autokdd.hesap import issue_session
 from panel.__main__ import Handler
 
 DSN = os.environ.get("VTYS_TEST_DSN")
@@ -49,12 +50,13 @@ class SpaceDatabaseTests(unittest.TestCase):
         self.addCleanup(worker.join, 5)
         self.addCleanup(server.shutdown)
         origin = f"http://127.0.0.1:{server.server_port}"
+        cookie = {"Cookie": "kupon_oturum=" + issue_session({"kullanici_adi": "test", "rol": "personel"})}
 
-        with urlopen(origin + "/musteri-uzayi?limit=25&min_weight=0.60", timeout=5) as resp:
+        with urlopen(Request(origin + "/musteri-uzayi?limit=25&min_weight=0.60", headers=cookie), timeout=5) as resp:
             payload = json.load(resp)
         self.assertIn("dugumler", payload)
         self.assertIn("baglar", payload)
-        with urlopen(origin + "/", timeout=5) as resp:
+        with urlopen(Request(origin + "/", headers=cookie), timeout=5) as resp:
             html = resp.read().decode("utf-8")
         self.assertIn('id="space-canvas"', html)
         self.assertIn("3B harita", html)

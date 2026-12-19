@@ -15,7 +15,9 @@ export default defineConfig({
     timezoneId: 'Europe/Istanbul',
   },
   projects: [
-    { name: 'masaustu', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },
-    { name: 'mobil', use: { ...devices['Pixel 7'] } },
+    { name: 'giris', testMatch: /giris\.setup\.ts/ },
+    { name: 'masaustu', dependencies: ['giris'],
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, storageState: 'e2e/.auth/oturum.json' } },
+    { name: 'mobil', dependencies: ['giris'], use: { ...devices['Pixel 7'], storageState: 'e2e/.auth/oturum.json' } },
   ],
 });

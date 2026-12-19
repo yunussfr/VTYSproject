@@ -5,6 +5,7 @@ COPY panel/requirements.txt panel/requirements.txt
 RUN python -m pip install --no-cache-dir -r panel/requirements.txt
 COPY panel panel
 COPY autokdd autokdd
+COPY vitrin vitrin
 COPY contracts contracts
 COPY examples examples
 COPY sql sql

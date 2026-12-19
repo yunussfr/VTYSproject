@@ -33,12 +33,25 @@ from autokdd.uretici import generate
 from autokdd.vitrin import StorefrontEventError, customer_events, record_event, customer_cart, customer_orders, remove_cart_item
 from autokdd.teklif import OfferError, accepted_offers, archive_options, customer_page, handle
 from autokdd.uzay import customer_space
+from autokdd.hesap import (
+    AccountError, authenticate, batch_owners, check_store_key, cookie_value, ensure_service_accounts,
+    issue_session, offer_owner, read_session, seed_demo_customers, session_cookie,
+)
 from autokdd.kume_teklif import accepted_cluster_offers, cluster_offer
 
 DSN = os.environ.get("VTYS_DEMO_DSN")
 
 ROOT = Path(__file__).parent
-PAGES = {"/": "index.html", "/magaza": "magaza.html"}
+PAGES = {"/": "index.html", "/giris": "giris.html"}
+# Vitrin ayrı bir uygulamadır (vitrin/__main__.py); modül eski /magaza adresini oraya yönlendirir.
+VITRIN_URL = os.environ.get("VTYS_VITRIN_URL", "http://127.0.0.1:8031")
+SESSION_COOKIE = "kupon_oturum"
+# Yetki: personel oturumu her şeyi kullanır. Vitrin sunucusu yalnız aşağıdaki uçlara, mağaza
+# anahtarı (Authorization: Bearer) ve adına istek yaptığı müşteriyle (X-Musteri-Kimligi) erişir.
+PUBLIC_GET = {"/durum", "/giris", "/oturum", "/magaza"}
+STORE_GET = {"/urunler", "/urun", "/magaza-teklifleri", "/musteri-profil", "/musteri-atamalari",
+             "/vitrin-sepet", "/vitrin-siparisleri"}
+STORE_POST = {"/vitrin-olay", "/magaza-teklif-uret", "/teklif", "/hesabim", "/vitrin-sepetten-cikar"}
 ASSETS = {"/style.css": "text/css", "/magaza.css": "text/css", "/app.js": "text/javascript",
           "/offer.js": "text/javascript", "/magaza.js": "text/javascript", "/uzay.js": "text/javascript",
           "/katalog.js": "text/javascript"}
@@ -49,19 +62,88 @@ def reject_constant(value):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def reply(self, data, mime="application/json", status=200):
+    def reply(self, data, mime="application/json", status=200, headers=()):
         if not isinstance(data, bytes):
             data = json.dumps(data, allow_nan=False).encode()
         self.send_response(status)
         self.send_header("Content-Type", mime + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        for name, value in headers:
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(data)
 
+    def staff(self):
+        session = read_session(cookie_value(self.headers.get("Cookie"), SESSION_COOKIE))
+        return session if session and session["rol"] == "personel" else None
+
+    def store_claims_ok(self, url, body):
+        """Mağaza isteğindeki bütün müşteri kimlikleri, mağazanın adına istek yaptığı müşteriyle aynı mı?"""
+        customer = (self.headers.get("X-Musteri-Kimligi") or "").strip()
+        if body is None:
+            params = parse_qs(url.query, max_num_fields=8)
+            if url.path in ("/urunler", "/urun") and not params.get("yalniz_uygun"):
+                return True
+            return bool(customer) and params.get("musteri", [""])[0] == customer
+        if not customer or not isinstance(body, dict):
+            return False
+        claims = set()
+        if "musteri_id" in body:
+            claims.add(body.get("musteri_id"))
+        batch = body.get("parti")
+        if isinstance(batch, dict):
+            claims.update(row.get("musteri_id") for row in batch.get("satirlar") or [] if isinstance(row, dict))
+        if body.get("parti_id"):
+            claims.update(batch_owners(DSN, body["parti_id"]))  # yeni parti henüz kayıtlı olmayabilir
+        if body.get("teklif_id") is not None:
+            claims.add(offer_owner(DSN, body["teklif_id"]))
+        return claims == {customer}
+
+    def denied(self, url, body=None):
+        """İstek yetkiliyse False; değilse yanıtı gönderip True döndürür."""
+        if self.headers.get("Authorization"):
+            allowed = STORE_POST if body is not None else STORE_GET
+            if url.path not in allowed:
+                self.reply({"mesaj": "Mağaza anahtarı bu işlem için yetkili değil."}, status=403)
+            elif not check_store_key(DSN, self.headers["Authorization"]):
+                self.reply({"mesaj": "Mağaza anahtarı geçersiz."}, status=401,
+                           headers=[("WWW-Authenticate", 'Bearer realm="kupon-modulu"')])
+            elif not self.store_claims_ok(url, body):
+                self.reply({"mesaj": "İstek, oturumu açık müşteriye ait değil."}, status=403)
+            else:
+                return False
+            return True
+        if self.staff():
+            return False
+        if body is None and url.path in PAGES:
+            self.send_response(303)
+            self.send_header("Location", "/giris")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        else:
+            self.reply({"mesaj": "Oturum açın."}, status=401)
+        return True
+
     def do_GET(self):
-        if self.path == "/durum":
+        url = urlsplit(self.path)
+        if url.path == "/durum":
             return self.reply({"kayit": bool(DSN)})
+        if url.path == "/oturum":
+            session = self.staff()
+            return self.reply(session or {"mesaj": "Oturum yok."}, status=200 if session else 401)
+        if url.path == "/magaza":
+            self.send_response(302)
+            self.send_header("Location", VITRIN_URL + "/magaza")
+            self.send_header("Content-Length", "0")
+            return self.end_headers()
+        if url.path in ASSETS or url.path.startswith("/gorseller/") or url.path == "/giris":
+            return self.static(url)
+        try:
+            if self.denied(url):
+                return
+        except psycopg.Error:
+            return self.reply({"mesaj": "Yetki denetimi için PostgreSQL'e ulaşılamadı."}, status=503)
         if urlsplit(self.path).path == "/katalog":
             try:
                 wanted = parse_qs(urlsplit(self.path).query).get("urunler", [""])[0]
@@ -147,6 +229,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply({"mesaj": "Müşteriler veya DMBGN adayları PostgreSQL’den okunamadı."}, status=503)
         if url.path in PAGES:
             return self.reply((ROOT / PAGES[url.path]).read_bytes(), "text/html")
+        self.send_error(404)
+
+    def static(self, url):
+        if url.path in PAGES:
+            return self.reply((ROOT / PAGES[url.path]).read_bytes(), "text/html")
         if url.path in ASSETS:
             return self.reply((ROOT / url.path[1:]).read_bytes(), ASSETS[url.path])
         # Vitrin ürün görsellerinin yerel kopyası (scripts/vitrin_susleme.py --gorseller); yoksa 404.
@@ -170,7 +257,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path not in (
             "/autokdd/dogrula", "/autokdd/uret", "/dmbgn/teklif-uret",
             "/teklif", "/musteri-profil", "/hesabim", "/vitrin-olay",
-            "/magaza-teklif-uret", "/kume-teklif", "/vitrin-sepetten-cikar",
+            "/magaza-teklif-uret", "/kume-teklif", "/vitrin-sepetten-cikar", "/giris", "/cikis",
         ):
             return self.send_error(404)
         try:
@@ -180,6 +267,15 @@ class Handler(BaseHTTPRequestHandler):
             batch = json.loads(self.rfile.read(size), parse_constant=reject_constant)
             if not isinstance(batch, dict):
                 raise ValueError
+            if self.path == "/giris":
+                account = authenticate(DSN, batch.get("kullanici_adi"), batch.get("sifre"), roles=("personel",))
+                if not account:
+                    return self.reply({"mesaj": "Kullanıcı adı veya şifre hatalı."}, status=401)
+                return self.reply(account, headers=[("Set-Cookie", session_cookie(SESSION_COOKIE, issue_session(account)))])
+            if self.path == "/cikis":
+                return self.reply({"durum": "cikis"}, headers=[("Set-Cookie", session_cookie(SESSION_COOKIE, "", 0))])
+            if self.denied(urlsplit(self.path), batch):
+                return
             if self.path == "/dmbgn/teklif-uret":
                 return self.reply(score_batch(DSN, batch))
             if self.path == "/kume-teklif":
@@ -209,7 +305,7 @@ class Handler(BaseHTTPRequestHandler):
             if batch.get("kaynak") != "elle" or "uretici" in batch:
                 return self.reply({"mesaj": "Bu adres yalnız elle giriş içindir."}, status=400)
             self.reply(process([batch], DSN)[0])
-        except (ProfileValidationError, StorefrontEventError, ModelOfferError) as exc:
+        except (ProfileValidationError, StorefrontEventError, ModelOfferError, AccountError) as exc:
             self.reply({"mesaj": str(exc)}, status=400)
         except ModelUnavailable as exc:
             self.reply({"mesaj": str(exc)}, status=503)
@@ -226,6 +322,14 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    if DSN:
+        # Personel ve mağaza hesapları ortamdaki şifrelerle hazırlanır (bkz. autokdd/hesap.py).
+        try:
+            ensure_service_accounts(DSN)
+            if os.environ.get("VTYS_DEMO_HESAPLARI") == "1":
+                seed_demo_customers(DSN, os.environ.get("VTYS_DEMO_MUSTERI_SIFRE", "local-demo-only"))
+        except psycopg.Error as exc:
+            logging.warning("Hesaplar hazırlanamadı: %s", exc)
     with ThreadingHTTPServer((os.getenv("VTYS_BIND", "127.0.0.1"), 8030), Handler) as server:
         print("http://127.0.0.1:8030", flush=True)
         server.serve_forever()

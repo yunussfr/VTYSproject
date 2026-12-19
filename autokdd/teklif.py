@@ -269,7 +269,10 @@ def analysis(conn, key, selected_list=False):
     candidates = query(conn, "aday_analizi", """
         SELECT DISTINCT ON (r.kupon_id) r.kupon_id, k.indirim_tutari, k.minimum_sepet_tutari,
                s.skor, s.tur, s.skor_kaynagi, s.model_kosu_id, r.kosu_id,
-               r.kaynak_oturum_id, s.kaynak_toplama_sirasi
+               r.kaynak_oturum_id, s.kaynak_toplama_sirasi,
+               EXISTS (SELECT 1 FROM demo.teklifler t WHERE t.skor_id = s.skor_id) AS gosterildi,
+               (SELECT t.karar FROM demo.teklifler t WHERE t.skor_id = s.skor_id
+                ORDER BY t.teklif_zamani DESC LIMIT 1) AS son_karar
         FROM demo.parti_satirlari r
         JOIN demo.kombinasyonlar k USING (kombinasyon_id)
         LEFT JOIN demo.skorlar s USING (parti_id, satir_anahtari)
