@@ -120,6 +120,11 @@ def save(conn, batch, result, live_scores=None):
             ON CONFLICT (parti_id,satir_anahtari) DO NOTHING
         """, dict(row, pid=pid, run=run, session=source_session))
         if added.rowcount and score:
+            if score.get("vitrin_girdisi"):
+                conn.execute("""
+                    INSERT INTO vtysp.vitrin_model_girdileri (parti_id,musteri_id,oturum_id,veri_kesimi,girdi)
+                    VALUES (%s,%s,%s,%s,%s)
+                """, (pid, row["musteri_id"], score["oturum_id"], score["veri_kesimi"], Jsonb(score["vitrin_girdisi"])))
             query(conn, "skor_aktar", """
                 INSERT INTO vtysp.skorlar
                     (skor_id, parti_id, satir_anahtari, skor, tur, skor_hedefi,

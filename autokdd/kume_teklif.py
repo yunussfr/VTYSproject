@@ -18,10 +18,13 @@ def accepted_cluster_offers(dsn):
     with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
         return conn.execute("""
             SELECT t.teklif_id::text, t.cluster_id, t.kupon_id, u.ad AS urun_adi,
-                   t.indirim_tutari::text, t.minimum_sepet_tutari::text, t.para_birimi,
+                   k.indirim_tutari::text, k.minimum_sepet_tutari::text, c.para_birimi,
                    t.ortalama_skor::float, t.skorlanan_kisi_sayisi,
                    t.gecerlilik_bitisi::text, t.karar_zamani::text
-            FROM vtysp.kume_teklifleri t JOIN vtysp.urunler u USING (urun_id)
+            FROM vtysp.kume_teklifleri t
+            JOIN vtysp.urunler u USING (urun_id)
+            JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
+            JOIN vtysp.kampanyalar c USING (kampanya_id)
             WHERE t.karar = 'kabul'
             ORDER BY t.karar_zamani DESC, t.teklif_id DESC LIMIT 100
         """).fetchall()
@@ -115,11 +118,9 @@ def cluster_offer(dsn, payload):
                          gecerlilik_baslangici=start.isoformat(), gecerlilik_bitisi=end.isoformat())
             conn.execute("""
                 INSERT INTO vtysp.kume_teklifleri (teklif_id, cluster_id, urun_id, kombinasyon_id, kupon_id,
-                    indirim_tutari, minimum_sepet_tutari, para_birimi, teklif_kesimi,
-                    gecerlilik_baslangici, gecerlilik_bitisi, ortalama_skor, skorlanan_kisi_sayisi,
-                    kume_uye_sayisi, yontem)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'kayitli_skor_ortalamasi_v1')
+                    teklif_kesimi, gecerlilik_baslangici, gecerlilik_bitisi, ortalama_skor,
+                    skorlanan_kisi_sayisi, kume_uye_sayisi, yontem)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'kayitli_skor_ortalamasi_v1')
             """, (offer["teklif_id"], cluster, product, terms["kombinasyon_id"], best["kupon_id"],
-                    terms["indirim_tutari"], terms["minimum_sepet_tutari"], terms["para_birimi"], parsed,
-                    start, end, best["ortalama"], best["kisi_sayisi"], members))
+                    parsed, start, end, best["ortalama"], best["kisi_sayisi"], members))
     return {"kume": cluster, "uye_sayisi": members, "adaylar": rows, "teklif": offer}

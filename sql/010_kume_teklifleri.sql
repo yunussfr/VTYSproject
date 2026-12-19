@@ -1,14 +1,13 @@
 \set ON_ERROR_STOP on
 BEGIN;
+-- Küme teklifi (3NF): indirim_tutari, minimum_sepet_tutari ve para_birimi
+-- kombinasyon_id -> vtysp.kombinasyonlar -> vtysp.kampanyalar üzerinden okunur.
 CREATE TABLE IF NOT EXISTS vtysp.kume_teklifleri (
     teklif_id uuid PRIMARY KEY,
-    cluster_id smallint NOT NULL CHECK (cluster_id IN (0, 1, 2)),
+    cluster_id smallint NOT NULL REFERENCES vtysp.musteri_kumeleri (cluster_id),
     urun_id vtysp.kimlik NOT NULL,
     kombinasyon_id vtysp.kimlik NOT NULL,
     kupon_id vtysp.kimlik NOT NULL,
-    indirim_tutari vtysp.tutar NOT NULL,
-    minimum_sepet_tutari vtysp.tutar NOT NULL,
-    para_birimi text NOT NULL,
     teklif_kesimi timestamptz NOT NULL,
     gecerlilik_baslangici timestamptz NOT NULL,
     gecerlilik_bitisi timestamptz NOT NULL,

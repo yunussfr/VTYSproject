@@ -6,11 +6,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/style.css">
-<link rel="stylesheet" href="/magaza.css">
-<script defer src="/offer.js"></script>
-<script defer src="/katalog.js"></script>
-<script defer src="/magaza.js"></script>
+<link rel="stylesheet" href="/vitrin-web/style.css">
+<link rel="stylesheet" href="/vitrin-web/magaza.css">
+<script defer src="/vitrin-web/offer.js"></script>
+<script defer src="/vitrin-web/katalog.js"></script>
+<script defer src="/vitrin-web/magaza.js"></script>
 <body class="store">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-bag" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></symbol>
@@ -30,21 +30,30 @@
       <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
     </label>
     <details class="store-account-menu">
-      <summary class="store-user-pill" aria-label="Hesap menüsü"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-user"/></svg><span id="store-active-pill">Hesap yükleniyor…</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-down"/></svg></summary>
+      <summary class="store-user-pill" aria-label="Hesap menüsü"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-user"/></svg><span id="store-active-pill">Yönetici girişi</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-down"/></svg></summary>
       <div class="store-menu-panel">
         <div id="store-menu-signed-in" hidden>
-          <a class="store-menu-link" href="/magaza?hesap=1" data-nav="hesap">Hesabım ve kuponlarım</a>
+          <a class="store-menu-link" href="/magaza?hesap=1" data-nav="hesap">Müşteri profili ve kuponları</a>
+          <a class="store-menu-link" href="/magaza?simulasyon=1" data-nav="simulasyon">Simülasyon ve veri yükle</a>
           <button type="button" class="store-menu-link" id="store-logout">Çıkış yap</button>
         </div>
-        <a class="store-menu-link" id="store-menu-signin" href="/magaza?giris=1" data-nav="giris">Giriş yap veya üye ol</a>
+        <a class="store-menu-link" id="store-menu-signin" href="/magaza?giris=1" data-nav="giris">Yönetici girişi</a>
       </div>
     </details>
+  </div>
+  <div class="store-sim-bar" id="store-sim-bar" hidden>
+    <div class="store-sim-bar-inner">
+      <span class="store-sim-chip"><strong>Yönetici:</strong> <span id="sim-bar-admin">—</span></span>
+      <span class="store-sim-chip"><strong>Canlandırılan müşteri:</strong> <span id="sim-bar-customer">—</span></span>
+      <span class="store-sim-chip" id="sim-bar-session-wrap"><strong>Oturum:</strong> <code id="sim-bar-session">—</code></span>
+      <a class="btn btn-sm" href="/magaza?simulasyon=1" data-nav="simulasyon">Müşteri değiştir / Veri yükle</a>
+    </div>
   </div>
 </header>
 
 <main id="main" tabindex="-1">
   <!-- Katalog -->
-  <section class="store-catalog store-view" data-store-view="katalog" aria-labelledby="catalog-title">
+  <section class="store-catalog store-view" data-store-view="katalog" aria-labelledby="catalog-title" hidden>
     <div class="store-catalog-head">
       <div>
         <h1 id="catalog-title">Ürünler</h1>
@@ -52,7 +61,7 @@
       </div>
       <label class="store-eligible-toggle">
         <input type="checkbox" id="store-only-eligible" checked>
-        <span>Yalnız bana uygun kuponlu ürünler</span>
+        <span>Yalnız aktif müşteriye uygun kuponlu ürünler</span>
       </label>
     </div>
     <ul id="store-product-grid" class="store-grid"></ul>
@@ -88,8 +97,8 @@
         </div>
         <p id="store-action-status" class="store-action-status" role="status"></p>
         <section class="store-coupon" aria-labelledby="coupon-title">
-          <div class="store-coupon-head"><svg class="icon" aria-hidden="true"><use href="#i-ticket"/></svg><h2 id="coupon-title">Size özel kupon</h2></div>
-          <p class="store-coupon-lead" id="store-coupon-lead">Bu ürün için size uygun indirimi görün.</p>
+          <div class="store-coupon-head"><svg class="icon" aria-hidden="true"><use href="#i-ticket"/></svg><h2 id="coupon-title">Kişiye özel kupon</h2></div>
+          <p class="store-coupon-lead" id="store-coupon-lead">Aktif müşterinin vitrin veya DMBGN davranışlarına göre model kupon önerir.</p>
           <p id="store-status" role="status"></p>
           <button type="button" class="primary btn-lg" id="store-start">Kuponu göster</button>
           <div id="store-offer" aria-live="polite"></div>
@@ -98,61 +107,135 @@
     </article>
   </div>
 
-  <!-- Hesap -->
-  <section class="store-view store-signin" data-store-view="giris" aria-labelledby="signin-title" hidden>
+  <!-- Yönetici Girişi -->
+  <section class="store-view store-signin" data-store-view="giris" aria-labelledby="signin-title">
     <div class="auth-card">
-      <h1 id="signin-title">Hesabınıza girin</h1>
-      <p class="auth-lead">Size özel kuponları görmek ve sipariş vermek için giriş yapın.</p>
-      <div class="auth-tabs" role="tablist" aria-label="Giriş seçenekleri">
-        <button type="button" role="tab" id="tab-giris" aria-controls="form-giris" aria-selected="true">Giriş</button>
-        <button type="button" role="tab" id="tab-etkinlestir" aria-controls="form-etkinlestir" aria-selected="false">Hesabımı etkinleştir</button>
-        <button type="button" role="tab" id="tab-kayit" aria-controls="form-kayit" aria-selected="false">Yeni üyelik</button>
-      </div>
-      <form class="auth-form" id="form-giris" role="tabpanel" aria-labelledby="tab-giris" data-endpoint="/giris">
-        <label>E-posta<input name="eposta" type="email" autocomplete="username" required></label>
+      <h1 id="signin-title">Yönetici girişi</h1>
+      <p class="auth-lead">Vitrin simülasyonu yalnızca PostgreSQL’de kayıtlı yöneticilere açıktır. Giriş yaptıktan sonra dilediğiniz müşteriyi canlandırabilir, yeni müşteri açabilir ve davranış verisi yükleyerek canlı model tekliflerini test edebilirsiniz.</p>
+      <form class="auth-form" id="form-giris" data-endpoint="/giris" novalidate>
+        <label>E-posta<input name="eposta" type="text" inputmode="email" autocomplete="username" placeholder="admin1@ornek.test" required></label>
         <label>Şifre<input name="sifre" type="password" autocomplete="current-password" required></label>
         <button type="submit" class="primary">Giriş yap</button>
-      </form>
-      <form class="auth-form" id="form-etkinlestir" role="tabpanel" aria-labelledby="tab-etkinlestir" data-endpoint="/etkinlestir" hidden>
-        <p class="auth-hint">Mağazamızdan daha önce alışveriş yaptıysanız kayıtlarınız hazır. Fişinizdeki müşteri numarasıyla hesabınızı açın; geçmişinize göre kuponlar hemen gelir.</p>
-        <label>Müşteri numarası<input name="musteri_no" inputmode="numeric" autocomplete="off" placeholder="örn. 9648" required></label>
-        <label>E-posta<input name="eposta" type="email" autocomplete="email" required></label>
-        <label>Yeni şifre<input name="sifre" type="password" autocomplete="new-password" minlength="8" required></label>
-        <button type="submit" class="primary">Hesabımı aç</button>
-      </form>
-      <form class="auth-form" id="form-kayit" role="tabpanel" aria-labelledby="tab-kayit" data-endpoint="/kayit" hidden>
-        <p class="auth-hint">Yeni müşterilere kişisel kupon, ilk alışverişlerden sonra önerilir.</p>
-        <label>Ad soyad<input name="ad_soyad" autocomplete="name" required></label>
-        <label>E-posta<input name="eposta" type="email" autocomplete="email" required></label>
-        <label>Şifre<input name="sifre" type="password" autocomplete="new-password" minlength="8" required></label>
-        <button type="submit" class="primary">Üye ol</button>
       </form>
       <p class="auth-error" id="signin-error" role="alert" hidden></p>
     </div>
   </section>
 
+  <!-- Simülasyon ve Veri Yükleme -->
+  <section class="store-view store-sim" data-store-view="simulasyon" aria-labelledby="sim-title" hidden>
+    <a class="store-back" href="/magaza" data-nav="katalog"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-back"/></svg>Ürünlere dön</a>
+    <h1 id="sim-title">Simülasyon ve davranış verisi yükleme</h1>
+    <p class="store-sim-lead">Her müşteri değişikliğinde önceki oturum kapatılır ve PostgreSQL’de yeni bir <code>vitrin_oturumlari</code> kaydı açılır. Tüm hareketler ve profil değişiklikleri ilgili oturuma bağlanır.</p>
+    <p class="auth-error" id="sim-error" role="alert" hidden></p>
+    <p class="store-action-status" id="sim-status" role="status"></p>
+    <div class="store-sim-grid">
+      <section class="card card-pad" aria-labelledby="sim-switch-title">
+        <h2 id="sim-switch-title">Mevcut müşteriyi canlandır</h2>
+        <p class="store-sim-hint">DMBGN veya vitrin müşterisi arayın ya da müşteri numarasını yazın.</p>
+        <label class="store-sim-field">Müşteri ara
+          <input type="search" id="sim-customer-search" placeholder="Ad soyad veya müşteri no (örn. 6777)" autocomplete="off">
+        </label>
+        <ul id="sim-customer-list" class="store-sim-list"></ul>
+        <form id="sim-switch-form" class="store-sim-inline">
+          <label class="sr-only" for="sim-customer-id">Müşteri kimliği veya numarası</label>
+          <input id="sim-customer-id" name="musteri_id" placeholder="örn. dmbgn-6777 veya 3912" required>
+          <button type="submit" class="primary">Müşteriye geç</button>
+        </form>
+      </section>
+
+      <section class="card card-pad" aria-labelledby="sim-create-title">
+        <h2 id="sim-create-title">Yeni simülasyon müşterisi oluştur</h2>
+        <p class="store-sim-hint">Yeni müşteri oluşturulduğunda sepet veya sipariş ekleyerek doğrudan canlı AutoKDD/DMBGN puanlamasını test edebilirsiniz.</p>
+        <form id="sim-create-form" class="auth-form" novalidate>
+          <label>Ad soyad<input name="ad_soyad" placeholder="örn. Deniz Kaya" required></label>
+          <label>E-posta (isteğe bağlı)<input name="eposta" type="text" inputmode="email" placeholder="deniz@ornek.test"></label>
+          <div class="store-sim-row">
+            <label>Cinsiyet
+              <select name="cinsiyet">
+                <option value="">Belirtilmedi</option>
+                <option value="0">Kadın (0)</option>
+                <option value="1">Erkek (1)</option>
+              </select>
+            </label>
+            <label>Yaş seviyesi
+              <select name="yas_seviyesi">
+                <option value="">Belirtilmedi</option>
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+                <option value="6">6</option>
+                <option value="7">7</option>
+                <option value="8">8</option>
+              </select>
+            </label>
+            <label>Alışveriş seviyesi
+              <select name="alisveris_seviyesi">
+                <option value="">Belirtilmedi</option>
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+                <option value="6">6</option>
+                <option value="7">7</option>
+                <option value="8">8</option>
+                <option value="9">9</option>
+                <option value="10">10</option>
+              </select>
+            </label>
+          </div>
+          <button type="submit" class="primary">Müşteri oluştur ve oturum aç</button>
+        </form>
+      </section>
+
+      <section class="card card-pad store-sim-wide" aria-labelledby="sim-upload-title">
+        <h2 id="sim-upload-title">Davranış verisi yükle (JSON)</h2>
+        <p class="store-sim-hint">DMBGN modeli <code>sepete_ekle</code> (cart) ve <code>siparis_ver</code> (order) davranışlarını graf girdisi olarak puanlar; <code>urun_goruntuleme</code> olayı da VTYS’ye kaydedilir. Yüklenen kayıtlar aktif müşteri ve oturuma <code>yuklendi = true</code> olarak yazılır.</p>
+        <div class="store-sim-upload-bar">
+          <label class="btn btn-sm">
+            JSON dosyası seç
+            <input type="file" id="sim-json-file" accept=".json,application/json" hidden>
+          </label>
+          <button type="button" class="btn-sm" id="sim-fill-example">Örnek JSON doldur</button>
+        </div>
+        <form id="sim-upload-form" class="auth-form">
+          <label>Hareket listesi (JSON dizisi)
+            <textarea id="sim-json-input" rows="7" placeholder='[{"olay_turu":"sepete_ekle","urun_id":"dmbgn-urun-0"},{"olay_turu":"siparis_ver","urun_id":"dmbgn-urun-0","siparis_tutari":145.5,"adet":2}]' required></textarea>
+          </label>
+          <div class="store-sim-actions">
+            <button type="submit" class="primary">Hareketleri VTYS’ye yükle</button>
+            <a class="btn" href="/magaza" data-nav="katalog">Ürünlerde teklif dene</a>
+          </div>
+        </form>
+      </section>
+    </div>
+  </section>
+
+  <!-- Hesap -->
   <div class="store-view store-account" data-store-view="hesap" hidden>
     <a class="store-back" href="/magaza" data-nav="katalog"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-back"/></svg>Alışverişe dön</a>
-    <h1 id="account-title">Hesabım</h1>
+    <h1 id="account-title">Müşteri profili ve hareketleri</h1>
     <div class="store-account-grid">
       <section class="card card-pad" aria-labelledby="profile-title">
         <div class="store-section-head">
-          <h2 id="profile-title">Bilgilerim</h2>
+          <h2 id="profile-title">Profil bilgileri</h2>
           <button type="button" class="btn-sm" id="store-edit-profile"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-edit"/></svg>Düzenle</button>
         </div>
         <div id="store-profile" aria-live="polite">Hesap bilgileri yükleniyor…</div>
         <div id="store-profile-editor" hidden></div>
       </section>
       <section class="card" aria-labelledby="coupons-title">
-        <div class="card-head"><div><h2 id="coupons-title">Kuponlarım</h2><p>Kabul ettiğiniz kuponlar</p></div></div>
+        <div class="card-head"><div><h2 id="coupons-title">Kuponları</h2><p>Kabul edilen kuponlar</p></div></div>
         <div id="store-accepted-list" aria-live="polite">Yükleniyor…</div>
       </section>
       <section class="card" id="store-cart" aria-labelledby="cart-title">
-        <div class="card-head"><div><h2 id="cart-title">Sepetim</h2><p>Sipariş verdiğiniz ürünün bir adedi sepetten düşer</p></div></div>
+        <div class="card-head"><div><h2 id="cart-title">Sepet</h2><p>Sipariş verilen adet kadar sepetten düşer</p></div></div>
         <div id="store-cart-list" class="card-body" aria-live="polite">Yükleniyor…</div>
       </section>
       <section class="card" id="store-orders" aria-labelledby="orders-title">
-        <div class="card-head"><div><h2 id="orders-title">Siparişlerim</h2><p>Ödenen tutar, kupon indirimi düşülmüş hâlidir</p></div></div>
+        <div class="card-head"><div><h2 id="orders-title">Sipariş geçmişi</h2><p>Ödenen tutar, kupon indirimi düşülmüş hâlidir</p></div></div>
         <div id="store-order-list" class="card-body" aria-live="polite">Yükleniyor…</div>
         <div class="card-body"><button type="button" class="btn-sm" id="store-order-more" hidden>Daha fazla sipariş</button></div>
       </section>

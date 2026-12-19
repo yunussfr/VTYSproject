@@ -9,7 +9,8 @@ BEGIN
        OR (SELECT count(*) FROM kuponlar) <> 183
        OR (SELECT count(*) FROM urun_kombinasyonlari) <> 2
        OR (SELECT count(*) FROM kuponlar WHERE atanabilir) <> 2
-       OR EXISTS (SELECT FROM kaynak.kuponlar) THEN
+       OR EXISTS (SELECT FROM information_schema.tables
+                  WHERE table_schema = 'kaynak' AND table_name = 'kuponlar') THEN
         RAISE EXCEPTION 'Demo verisi veya şema ayrımı hatalı';
     END IF;
 END $$;

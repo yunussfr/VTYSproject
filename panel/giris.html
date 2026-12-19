@@ -9,8 +9,8 @@
   <p class="auth-brand">Kupon Atölyesi</p>
   <h1 id="auth-title">Personel girişi</h1>
   <p class="auth-lead">Kupon yönetim paneli yalnız mağaza çalışanlarına açıktır.</p>
-  <form id="auth-form" class="auth-form">
-    <label>E-posta<input name="kullanici_adi" type="email" autocomplete="username" required autofocus></label>
+  <form id="auth-form" class="auth-form" novalidate>
+    <label>E-posta<input name="kullanici_adi" type="text" inputmode="email" autocomplete="username" placeholder="yonetici@kuponatolyesi.test" required autofocus></label>
     <label>Şifre<input name="sifre" type="password" autocomplete="current-password" required></label>
     <p class="auth-error" id="auth-error" role="alert" hidden></p>
     <button type="submit" class="primary">Giriş yap</button>

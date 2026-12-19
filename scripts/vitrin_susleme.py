@@ -56,21 +56,26 @@ def assign_categories(conn, catalog):
     return mapping, by_category
 
 
-def decorate_products(conn, catalog):
+def decorate_products(conn, catalog, only_defaults=False):
     mapping, by_category = assign_categories(conn, catalog)
     rows = conn.execute("""
-        SELECT urun_id, coalesce(kategori_id, '-'), kaynak FROM vtysp.urunler ORDER BY urun_id
+        SELECT urun_id, coalesce(kategori_id, '-'), kaynak, ad FROM vtysp.urunler ORDER BY urun_id
     """).fetchall()
     updates = []
     position = Counter()
-    for urun_id, category_id, source in rows:
+    sorted_names = {}
+    for urun_id, category_id, source, old_name in rows:
         if urun_id in FIXED_PRODUCTS:
             names = sorted(by_category[FIXED_PRODUCTS[urun_id]])
-            updates.append((urun_id, names[stable(urun_id) % len(names)]))
+            if not only_defaults or old_name in ("Demo ürünü", "Örnek kahve seti"):
+                updates.append((urun_id, names[stable(urun_id) % len(names)]))
         elif source == "dmbgn":
             # Listede yan yana gelen aynı kategorideki ürünler sırayla farklı katalog ürünü alır.
-            names = sorted(by_category[mapping[category_id]], key=lambda name: stable(category_id, name))
-            updates.append((urun_id, names[position[category_id] % len(names)]))
+            if category_id not in sorted_names:
+                sorted_names[category_id] = sorted(by_category[mapping[category_id]], key=lambda name: stable(category_id, name))
+            names = sorted_names[category_id]
+            if not only_defaults or old_name == "Ürün " + urun_id.removeprefix("dmbgn-urun-"):
+                updates.append((urun_id, names[position[category_id] % len(names)]))
             position[category_id] += 1
     write(conn, "urunler", "urun_id", ["ad"], updates)
     return mapping, len(updates)
@@ -79,10 +84,11 @@ def decorate_products(conn, catalog):
 def preferred_categories(conn, mapping):
     """Müşterinin kaynak oturumlarında en çok etkileştiği kategori (vitrin adına çevrilmiş)."""
     rows = conn.execute("""
-        SELECT o.musteri_id, d.kategori_id::text, count(*)
-        FROM vtysp.dmbgn_kaynak_davranislari d
-        JOIN vtysp.dmbgn_kaynak_oturumlari o USING (arsiv_id, oturum_id)
-        WHERE d.kategori_id IS NOT NULL
+        SELECT m.musteri_id, d.item_category_id::text, count(*)
+        FROM kaynak.dmbgn_ham_davranislar d
+        JOIN kaynak.dmbgn_ham_oturumlar o USING (arsiv_id, session_id)
+        JOIN vtysp.kullanicilar m ON m.kaynak = 'dmbgn' AND m.kaynak_kullanici_id = o.user_id
+        WHERE d.item_category_id IS NOT NULL
         GROUP BY 1, 2
     """).fetchall()
     scores = defaultdict(Counter)
@@ -98,11 +104,11 @@ def mask_email(first, last, rng):
     return f"{local[0]}{'*' * 4}{local[local.index('.'):]}{rng.randint(1, 99):02d}@{domain}"
 
 
-def decorate_customers(conn, mapping):
+def decorate_customers(conn, mapping, only_defaults=False):
     names = json.loads((DATA / "adlar.json").read_text(encoding="utf-8"))
     female, male, last = (Weighted(names[key]) for key in ("kadin", "erkek", "soyad"))
     cities = Weighted(sorted(json.loads((DATA / "iller.json").read_text(encoding="utf-8")).items()))
-    preferred = preferred_categories(conn, mapping)
+    preferred = {} if only_defaults else preferred_categories(conn, mapping)
     # Profili olmayan müşteriler (eski test/entegrasyon kayıtları) listede kod olarak görünmesin.
     conn.execute("""
         INSERT INTO vtysp.musteri_profilleri (musteri_id, ad_soyad, profil_kaynagi)
@@ -110,20 +116,26 @@ def decorate_customers(conn, mapping):
         WHERE NOT EXISTS (SELECT 1 FROM vtysp.musteri_profilleri p WHERE p.musteri_id = k.musteri_id)
     """)
     rows = conn.execute("""
-        SELECT p.musteri_id, p.cinsiyet, p.tercih_kategori FROM vtysp.musteri_profilleri p ORDER BY 1
+        SELECT p.musteri_id, p.cinsiyet, p.tercih_kategori, p.ad_soyad FROM vtysp.musteri_profilleri p ORDER BY 1
     """).fetchall()
     updates = []
-    for customer, gender, category in rows:
+    for customer, gender, category, old_name in rows:
+        if only_defaults and old_name not in ("Müşteri", "Örnek Müşteri 1", "Örnek Müşteri 2",
+                                               "Müşteri " + customer.removeprefix("dmbgn-")):
+            continue
         rng = random.Random(stable("musteri", customer))
         if gender not in ("0", "1"):
             gender = FIXED_GENDER.get(customer) or rng.choice("01")
         first = (female if gender == "0" else male).pick(rng)
         surname = last.pick(rng)
+        if only_defaults:
+            updates.append((customer, f"{first} {surname}"))
+            continue
         phone = f"05{rng.choice('0345')}{rng.randint(0, 9)} *** ** {rng.randint(0, 99):02d}"
         updates.append((customer, f"{first} {surname}", mask_email(first, surname, rng), phone,
                         cities.pick(rng), preferred.get(customer, category)))
     write(conn, "musteri_profilleri", "musteri_id",
-          ["ad_soyad", "eposta", "telefon", "sehir", "tercih_kategori"], updates)
+          ["ad_soyad"] if only_defaults else ["ad_soyad", "eposta", "telefon", "sehir", "tercih_kategori"], updates)
     return len(updates)
 
 
@@ -202,6 +214,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--dsn", default="", help="PostgreSQL bağlantısı (varsayılan: PG* ortam değişkenleri)")
     parser.add_argument("--geri", action="store_true", help="DMBGN ürün ve müşteri adlarını eski hâline döndür")
+    parser.add_argument("--yalniz-adlar", action="store_true", help="Yalnız varsayılan ürün ve müşteri adlarını değiştir")
     parser.add_argument("--katalog-js", metavar="YOL", help="yalnız vitrin katalog dosyasını (panel/katalog.js) üret")
     parser.add_argument("--gorseller", metavar="KLASOR", help="yalnız ürün görsellerini indir (panel/gorseller)")
     args = parser.parse_args()
@@ -217,8 +230,8 @@ def main():
             print(json.dumps(restore(conn), ensure_ascii=False))
             return
         catalog = json.loads((DATA / "urunler.json").read_text(encoding="utf-8"))
-        mapping, products = decorate_products(conn, catalog)
-        customers = decorate_customers(conn, mapping)
+        mapping, products = decorate_products(conn, catalog, args.yalniz_adlar)
+        customers = decorate_customers(conn, mapping, args.yalniz_adlar)
         print(json.dumps({"urun": products, "musteri": customers,
                           "vitrin_kategorisi": len({v for v in mapping.values()})}, ensure_ascii=False))
 

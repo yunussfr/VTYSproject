@@ -50,6 +50,7 @@ services:
       VTYS_BIND: 0.0.0.0
       VTYS_DMBGN_URL: http://dmbgn-model:8040
       VTYS_VITRIN_URL: http://127.0.0.1:${VTYS_VITRIN_PORT:-8031}
+      VTYS_VITRIN_INTERNAL_URL: http://vitrin:8031
       VTYS_PERSONEL_KULLANICI: ${VTYS_PERSONEL_KULLANICI:-yonetici@kuponatolyesi.test}
       VTYS_PERSONEL_SIFRE: ${VTYS_PERSONEL_SIFRE:-local-demo-only}
       VTYS_OTURUM_SIRRI: ${VTYS_OTURUM_SIRRI:-local-demo-only-oturum}

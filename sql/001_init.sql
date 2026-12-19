@@ -4,10 +4,6 @@ CREATE SCHEMA vtysp;
 SET LOCAL search_path = vtysp;
 \ir tables.sql
 
+-- kaynak şeması yalnızca ham DMBGN kaynak veri seti ve onun salt okunur görünümleri içindir (016_kaynak_dmbgn_ham.sql).
 CREATE SCHEMA kaynak;
-SET LOCAL search_path = kaynak;
-\ir tables.sql
-ALTER TABLE kampanyalar ADD CHECK (para_birimi <> 'XTS');
-ALTER TABLE veri_partileri ADD CHECK (kaynak = 'elle');
-ALTER TABLE skorlar ADD CHECK (tur <> 'temsili' AND veri_kesimi IS NOT NULL);
 COMMIT;

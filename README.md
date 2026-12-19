@@ -17,8 +17,8 @@ docker compose ps -a
 
 | Uygulama | Adres | Kim kullanır |
 |---|---|---|
-| Kupon paneli (kupon modülü) | http://127.0.0.1:8030 | Mağaza personeli |
-| Mağaza vitrini | http://127.0.0.1:8031/magaza | Müşteri |
+| Kupon paneli (kupon modülü) | http://127.0.0.1:8030 | Yönetici / personel |
+| Mağaza vitrini (simülasyon) | http://127.0.0.1:8030/magaza | Yönetici (müşteri canlandırma) |
 
 Model ağırlıkları ve DMBGN arşivi depoda yoktur. Kişiye özel kuponların, müşteri adlarının ve 3B haritanın görünmesi için yeni bir makinede bir kez **Sunum makinesini hazırlama** adımlarını uygulayın.
 
@@ -26,39 +26,28 @@ Model ağırlıkları ve DMBGN arşivi depoda yoktur. Kişiye özel kuponların,
 
 ## İki tarafa giriş
 
-Panel ve vitrin ayrı uygulamalardır, ayrı oturum açılır. Aynı tarayıcıda ikisi aynı anda açık kalabilir.
+Panel ve vitrin ayrı uygulamalardır, ayrı oturum açılır. Panel mağazayı aynı port üzerinden sunar; doğrudan 8031 adresi de kullanılabilir. Aynı tarayıcıda ikisi aynı anda açık kalabilir.
 
 ### Panel: mağaza personeli
 
 1. http://127.0.0.1:8030 adresini açın; oturum yoksa giriş sayfasına yönlendirilirsiniz.
-2. E-posta `yonetici@kuponatolyesi.test`, şifre `local-demo-only`.
+2. E-posta `yonetici@kuponatolyesi.test`, şifre `local-demo-only` (veya örnek yönetici hesapları `admin1@ornek.test` / `admin2@ornek.test`, şifre `1234`).
 3. Sol menüde **Müşteriler**, **Genel bakış**, **Kupon girişi**, **Kayıtlı adaylar** ve **Model tahminleri** ekranları açılır. Çıkış sol alttaki **Çıkış** düğmesindedir.
 
-Personel müşteri yerine geçemez: panel modelin tekliflerini önizler, kabul ve ret kararını müşteri vitrinde verir.
+### Vitrin: yönetici simülasyonu
 
-### Vitrin: müşteri
+http://127.0.0.1:8030/magaza giriş ekranı herkese açıktır; ancak içeriye yalnızca PostgreSQL `vtysp.hesaplar` tablosunda `personel` rolünde kayıtlı yöneticiler girebilir. Müşteri numarasıyla herkese açık etkinleştirme kapalıdır.
 
-http://127.0.0.1:8031/magaza adresinde katalog girişsiz gezilir. Kupon görmek, sepete eklemek ve sipariş vermek için sağ üstteki **Giriş yap** menüsünü kullanın. Giriş ekranında üç sekme vardır:
-
-| Sekme | Ne zaman | Gerekenler |
-|---|---|---|
-| **Giriş** | Hesabı açık müşteri | E-posta ve şifre |
-| **Hesabımı etkinleştir** | DMBGN'den aktarılan, geçmişi olan ama henüz şifresi olmayan müşteri | Müşteri numarası (ör. 9648), e-posta, yeni şifre (en az 8 karakter) |
-| **Yeni üyelik** | Geçmişi olmayan yeni müşteri | Ad soyad, e-posta, şifre |
-
-Etkinleştirme her müşteri için bir kez yapılır; sonra e-posta ve şifreyle girilir. Gerçek üründe bu adım SMS veya e-posta koduyla doğrulanır, demoda kod adımı yoktur. Yeni üyelere ilk alışverişlerinden sonra kupon önerilir.
+- Giriş sonrası yönetici, üst çubuktaki **Müşteri değiştir / Veri yükle** ekranından mevcut bir müşteriyi canlandırabilir, yeni simülasyon müşterisi oluşturabilir veya JSON dosyasıyla davranış verisi (`urun_goruntuleme`, `sepete_ekle`, `siparis_ver`) yükleyebilir.
+- Her giriş ve müşteri değişimi PostgreSQL'de yeni bir `vtysp.vitrin_oturumlari` kaydı açar; yapılan hareketler (`vtysp.vitrin_olaylari`), profil değişiklikleri (`vtysp.oturum_profil_degisiklikleri`) ve canlı model girdileri (`vtysp.vitrin_model_girdileri`) bu oturuma bağlanır.
 
 ### Sunum hesapları
 
-Bütün şifreler `local-demo-only`. Ayrıntı ve canlı etkinleştirme için hazır müşteri numaraları: [docs/sunum-hesaplari.md](docs/sunum-hesaplari.md).
-
-| Taraf | E-posta | Müşteri no | Ad soyad |
+| Taraf | E-posta | Şifre | Açıklama |
 |---|---|---|---|
-| Panel | `yonetici@kuponatolyesi.test` | — | Personel |
-| Vitrin | `fatma.ozturk@ornek.test` | 6777 | Fatma Öztürk (panelin varsayılan müşterisi) |
-| Vitrin | `ozlem.celik@ornek.test` | 3912 | Özlem Çelik |
-| Vitrin | `hulya.bulut@ornek.test` | 11420 | Hülya Bulut |
-| Vitrin | `kamil.arslan@ornek.test` | 4875 | Kamil Arslan |
+| Panel / Vitrin | `yonetici@kuponatolyesi.test` | `local-demo-only` | Ana yönetici (`personel`) |
+| Panel / Vitrin | `admin1@ornek.test` | `1234` | Örnek yönetici 1 (varsayılan canlandırma: Fatma Öztürk / `dmbgn-6777`) |
+| Panel / Vitrin | `admin2@ornek.test` | `1234` | Örnek yönetici 2 (varsayılan canlandırma: Özlem Çelik / `dmbgn-3912`) |
 
 Hesaplar `docker compose up` sırasında kendiliğinden açılır (`VTYS_DEMO_HESAPLARI=1`); elle yeniden açmak için `docker compose exec app python -m autokdd.hesap`.
 

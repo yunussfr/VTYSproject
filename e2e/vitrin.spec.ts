@@ -7,20 +7,18 @@ const yazabilir = process.env.VTYS_E2E_YAZ === '1';
 test.describe('Vitrin girişi', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('girişsiz katalog gezilir, kupon için giriş istenir', async ({ page }) => {
+  test('girişsiz vitrin yönetici giriş ekranını gösterir', async ({ page }) => {
     await page.goto(`${VITRIN}/magaza`);
-    await expect(page.locator('#store-active-pill')).toHaveText('Giriş yap');
-    await expect(page.locator('#store-only-eligible')).toBeDisabled();
-    await page.locator('#store-product-grid .store-card').first().click();
-    await page.getByRole('button', { name: 'Kuponu görmek için giriş yapın' }).click();
     await expect(page).toHaveURL(/giris=1/);
-    await expect(page.getByRole('heading', { name: 'Hesabınıza girin' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Yönetici girişi' })).toBeVisible();
+    await expect(page.locator('#store-active-pill')).toHaveText('Yönetici girişi');
+    await expect(page.locator('#tab-etkinlestir')).toHaveCount(0);
   });
 
-  test('yanlış şifre ve başka müşterinin kimliği reddedilir', async ({ page, request }) => {
+  test('yanlış şifre ve yetkisiz istekler reddedilir', async ({ page, request }) => {
     await page.goto(`${VITRIN}/magaza?giris=1`);
     const form = page.locator('#form-giris');
-    await form.getByLabel('E-posta').fill('fatma.ozturk@ornek.test');
+    await form.getByLabel('E-posta').fill('admin1@ornek.test');
     await form.getByLabel('Şifre').fill('yanlis-sifre');
     await form.getByRole('button', { name: 'Giriş yap' }).click();
     await expect(page.locator('#signin-error')).toHaveText('E-posta veya şifre hatalı.');
@@ -110,9 +108,9 @@ test.describe('Mağaza vitrini', () => {
   test('hesap menüsünden hesap sayfası açılır', async ({ page }) => {
     await page.goto(`${VITRIN}/magaza`);
     await page.locator('.store-user-pill').click();
-    await page.getByRole('link', { name: 'Hesabım ve kuponlarım' }).click();
+    await page.getByRole('link', { name: 'Müşteri profili ve kuponları' }).click();
     await expect(page).toHaveURL(/hesap=1/);
-    await expect(page.getByRole('heading', { name: 'Hesabım', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Müşteri profili ve hareketleri', level: 1 })).toBeVisible();
     await expect(page.locator('#store-profile')).toContainText('Ad Soyad');
   });
 

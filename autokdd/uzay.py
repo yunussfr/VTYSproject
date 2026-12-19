@@ -198,8 +198,8 @@ def seed_customer_space(dsn, limit=900, seed=42):
             cur.executemany(
                 """
                 INSERT INTO vtysp.musteri_uzay_koordinatlari
-                    (musteri_id, x, y, z, uniqueness_score, cluster_id, segment_adi, segment_etiketi)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                    (musteri_id, x, y, z, uniqueness_score, cluster_id)
+                VALUES (%s, %s, %s, %s, %s, %s)
                 """,
                 [
                     (
@@ -209,8 +209,6 @@ def seed_customer_space(dsn, limit=900, seed=42):
                         n["z"],
                         n["uniqueness_score"],
                         n["cluster_id"],
-                        n["segment_adi"],
-                        n["segment_etiketi"],
                     )
                     for n in nodes
                 ],
@@ -300,8 +298,8 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
                     u.z,
                     u.uniqueness_score,
                     u.cluster_id,
-                    u.segment_adi,
-                    u.segment_etiketi,
+                    mk.segment_adi,
+                    mk.segment_etiketi,
                     CASE
                         WHEN %(selected)s <> '' AND u.musteri_id = %(selected)s THEN 0
                         WHEN u.musteri_id = 'demo-musteri-001' THEN 1
@@ -315,6 +313,7 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
                     END AS oncelik,
                     p.ad_soyad
                 FROM vtysp.musteri_uzay_koordinatlari u
+                JOIN vtysp.musteri_kumeleri mk USING (cluster_id)
                 JOIN vtysp.kullanicilar k USING (musteri_id)
                 LEFT JOIN vtysp.musteri_profilleri p USING (musteri_id)
                 LEFT JOIN odak_komsular ok ON ok.komsu_id = u.musteri_id

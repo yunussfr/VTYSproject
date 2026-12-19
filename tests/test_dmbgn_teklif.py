@@ -31,32 +31,33 @@ class DmbgnRescoreOfferTests(unittest.TestCase):
                 (customer_id, source_user),
             )
             conn.execute("""
-                INSERT INTO vtysp.dmbgn_kaynak_arsivleri (arsiv_id, sha256, oturum_sayisi, davranis_sayisi, urun_sayisi)
-                VALUES (%s, %s, 1, 1, 1)
+                INSERT INTO kaynak.dmbgn_arsiv (arsiv_id, dosya_adi, sha256, oturum_satir_sayisi, davranis_satir_sayisi, urun_satir_sayisi)
+                VALUES (%s, 'test.pkl.zip', %s, 1, 1, 1)
                 ON CONFLICT (arsiv_id) DO NOTHING
             """, (ARCHIVE_ID, "0" * 64))
             next_row = conn.execute(
-                "SELECT coalesce(max(satir_no), 0) + 1 FROM vtysp.dmbgn_kaynak_oturumlari WHERE arsiv_id=%s",
+                "SELECT coalesce(max(satir_no), 0) + 1 FROM kaynak.dmbgn_ham_oturumlar WHERE arsiv_id=%s",
                 (ARCHIVE_ID,),
             ).fetchone()[0]
             conn.execute("""
-                INSERT INTO vtysp.dmbgn_kaynak_oturumlari (
-                    arsiv_id, satir_no, oturum_id, musteri_id, kaynak_musteri_id,
-                    kaynak_kupon_id, kampanya, minimum_sepet, indirim, toplama_sirasi,
-                    kullanildi, veri_bolumu
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, false, 'test')
-            """, (ARCHIVE_ID, next_row, session_id, customer_id, source_user,
-                  src_coupon, src_campaign, min_spend, discount, collect_seq))
+                INSERT INTO kaynak.dmbgn_ham_oturumlar (
+                    arsiv_id, satir_no, session_id, label, user_id, promotion_id,
+                    voucher_min_spend, voucher_discount, voucher_collect_time,
+                    campaign_name, dtype
+                ) VALUES (%s, %s, %s, 0, %s, %s, %s, %s, %s, %s, 'test')
+            """, (ARCHIVE_ID, next_row, session_id, source_user,
+                  src_coupon, min_spend, discount, collect_seq, src_campaign))
             if phase is not None:
                 next_ev = conn.execute(
-                    "SELECT coalesce(max(satir_no), 0) + 1 FROM vtysp.dmbgn_kaynak_davranislari WHERE arsiv_id=%s",
+                    "SELECT coalesce(max(satir_no), 0) + 1 FROM kaynak.dmbgn_ham_davranislar WHERE arsiv_id=%s",
                     (ARCHIVE_ID,),
                 ).fetchone()[0]
                 conn.execute("""
-                    INSERT INTO vtysp.dmbgn_kaynak_davranislari (
-                        arsiv_id, satir_no, oturum_id, kaynak_kupon_id, minimum_sepet, indirim,
-                        toplama_sirasi, kaynak_urun_id, davranis, asama, sira, davranis_sirasi, kullanildi
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, '0', 'cart', %s, %s, %s, false)
+                    INSERT INTO kaynak.dmbgn_ham_davranislar (
+                        arsiv_id, satir_no, label, session_id, promotion_id, voucher_min_spend,
+                        voucher_discount_amount, voucher_collect_time, item_id, action_type,
+                        type, rk, action_time, item_category_id, item_brand_id
+                    ) VALUES (%s, %s, 0, %s, %s, %s, %s, %s, '0', 'cart', %s, %s, %s, 0, 0)
                 """, (ARCHIVE_ID, next_ev, session_id, src_coupon, min_spend, discount,
                       collect_seq, phase, rank, action_seq))
         return session_id

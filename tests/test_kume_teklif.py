@@ -21,8 +21,8 @@ class ClusterOfferTests(unittest.TestCase):
         with psycopg.connect(DSN) as conn:
             import_archive(conn, archive)
             conn.execute("""INSERT INTO vtysp.musteri_uzay_koordinatlari
-                (musteri_id,x,y,z,uniqueness_score,cluster_id,segment_adi,segment_etiketi)
-                SELECT musteri_id,0,0,0,0.5,2,'Standart','Standart Müşteri Kümesi'
+                (musteri_id,x,y,z,uniqueness_score,cluster_id)
+                SELECT musteri_id,0,0,0,0.5,2
                 FROM vtysp.kullanicilar WHERE musteri_id IN ('dmbgn-98977801','dmbgn-98977802')
                 ON CONFLICT (musteri_id) DO UPDATE SET cluster_id=2""")
         def coupon(key):

@@ -1,3 +1,7 @@
+// Mağaza uçları ortak portta panel uçlarıyla çakışmasın.
+const storeFetch = (path, options) => fetch('/vitrin-web' + path, options);
+const SIMPLE_EMAIL = /^[^\s@]+@[^\s@]+$/;
+
 const startCoupon = document.getElementById('store-start');
 const couponArea = document.getElementById('store-offer');
 const storefrontStatus = document.getElementById('store-status');
@@ -22,6 +26,21 @@ const addCartBtn = document.getElementById('store-add-cart');
 const orderForm = document.getElementById('store-order-form');
 const qtyInput = document.getElementById('store-qty');
 const priceNote = document.getElementById('store-price-note');
+const simBar = document.getElementById('store-sim-bar');
+const simBarAdmin = document.getElementById('sim-bar-admin');
+const simBarCustomer = document.getElementById('sim-bar-customer');
+const simBarSession = document.getElementById('sim-bar-session');
+const simCustomerSearch = document.getElementById('sim-customer-search');
+const simCustomerList = document.getElementById('sim-customer-list');
+const simSwitchForm = document.getElementById('sim-switch-form');
+const simCreateForm = document.getElementById('sim-create-form');
+const simUploadForm = document.getElementById('sim-upload-form');
+const simJsonFile = document.getElementById('sim-json-file');
+const simJsonInput = document.getElementById('sim-json-input');
+const simFillExample = document.getElementById('sim-fill-example');
+const simError = document.getElementById('sim-error');
+const simStatus = document.getElementById('sim-status');
+
 // Ekrandaki kupon: önerilen (kabul: false) ya da kabul edilmiş (kabul: true). Reddedilince silinir.
 let activeCoupon = null;
 const shownNames = new Set();
@@ -32,7 +51,8 @@ const orderList = document.getElementById('store-order-list');
 const orderMore = document.getElementById('store-order-more');
 let orderCursor = null, orderRevision = 0;
 
-
+let activeAdmin = '';
+let activeSessionId = '';
 let activeCustomer = '';
 let activeProfile = null;
 let currentOfferSource = null;
@@ -41,15 +61,17 @@ let lastViewed = '';
 let activeProduct = { urun_id: 'b02-urun', urun_adi: '' };
 let productCursor = null;
 let productTimer = null;
+let simSearchTimer = null;
 let productRevision = 0;
-let currentView = 'katalog';
+let currentView = 'giris';
 let returnView = 'katalog';
 
-// Görünümler: /magaza (katalog), /magaza?urun=... (ürün), /magaza?hesap=1 (hesap).
+// Görünümler: /magaza (katalog), /magaza?urun=... (ürün), /magaza?hesap=1 (hesap), /magaza?simulasyon=1 (simülasyon), /magaza?giris=1 (giriş).
 function storeUrl(view, productId = activeProduct.urun_id) {
   const params = new URLSearchParams();
   if (view === 'urun') params.set('urun', productId);
   if (view === 'hesap') params.set('hesap', '1');
+  if (view === 'simulasyon') params.set('simulasyon', '1');
   if (view === 'giris') params.set('giris', '1');
   return '/magaza' + (params.toString() ? '?' + params : '');
 }
@@ -59,14 +81,23 @@ function showView(view) {
   for (const section of document.querySelectorAll('[data-store-view]')) {
     section.hidden = section.dataset.storeView !== view;
   }
-  document.title = (view === 'urun' ? productTitle.textContent : view === 'hesap' ? 'Hesabım' :
-    view === 'giris' ? 'Giriş' : 'Ürünler') + ' · Mağaza Vitrini';
+  const titles = {
+    urun: productTitle.textContent,
+    hesap: 'Müşteri profili',
+    simulasyon: 'Simülasyon',
+    giris: 'Yönetici girişi',
+    katalog: 'Ürünler',
+  };
+  document.title = (titles[view] || 'Ürünler') + ' · Mağaza Vitrini';
 }
 
 function navigate(view, {push = true, focus = true} = {}) {
-  if (view === 'hesap' && !activeCustomer) view = 'giris';
-  if (view === 'giris' && activeCustomer) view = 'hesap';
-  if (view === 'giris' && currentView !== 'giris') returnView = currentView;
+  if (!activeCustomer) {
+    if (view !== 'giris') returnView = view;
+    view = 'giris';
+  } else if (view === 'giris') {
+    view = 'katalog';
+  }
   const url = storeUrl(view);
   if (location.pathname + location.search !== url) history[push ? 'pushState' : 'replaceState'](null, '', url);
   showView(view);
@@ -76,6 +107,7 @@ function navigate(view, {push = true, focus = true} = {}) {
     document.getElementById('main').focus({preventScroll: true});
   }
   if (view === 'urun') logProductView();
+  if (view === 'simulasyon') loadSimCustomers(simCustomerSearch?.value || '');
 }
 
 function openProduct(row) {
@@ -84,18 +116,50 @@ function openProduct(row) {
   navigate('urun');
 }
 
-// Vitrin hareketleri panelde görünsün diye kaydedilir; kayıt hatası alışverişi engellemez.
-function logEvent(olay_turu, extra = {}) {
-  if (!activeCustomer) return Promise.resolve();
-  return fetch('/vitrin-olay', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ musteri_id: activeCustomer, olay_turu, ...extra }),
-  }).catch(() => {});
+function updateSimBar() {
+  if (!activeCustomer || !activeAdmin) {
+    simBar.hidden = true;
+    return;
+  }
+  simBar.hidden = false;
+  simBarAdmin.textContent = activeAdmin;
+  const label = activeProfile?.ad_soyad
+    ? `${activeProfile.ad_soyad} (${activeCustomer})`
+    : activeCustomer;
+  simBarCustomer.textContent = label;
+  simBarSession.textContent = activeSessionId ? activeSessionId.slice(0, 8) : '—';
+  simBarSession.title = activeSessionId || '';
+}
+
+// Vitrin hareketleri PostgreSQL'e kaydedilir; oturum düşmüşse giriş ekranına yönlendirir.
+async function logEvent(olay_turu, extra = {}) {
+  if (!activeCustomer) return;
+  try {
+    const res = await storeFetch('/vitrin-olay', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ musteri_id: activeCustomer, olay_turu, ...extra }),
+    });
+    if (res.status === 401) {
+      setSignedOut();
+      navigate('giris');
+      return;
+    }
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (actionStatus && !actionStatus.textContent) {
+        actionStatus.textContent = data.mesaj || 'Hareket kaydedilemedi.';
+      }
+    }
+  } catch {
+    if (actionStatus && !actionStatus.textContent) {
+      actionStatus.textContent = 'Hareket kaydı sırasında bağlantı hatası oluştu.';
+    }
+  }
 }
 
 function logProductView() {
-  const key = activeCustomer + '|' + activeProduct.urun_id;
+  const key = activeSessionId + '|' + activeCustomer + '|' + activeProduct.urun_id;
   if (!activeCustomer || key === lastViewed) return;
   lastViewed = key;
   logEvent('urun_goruntuleme', { urun_id: activeProduct.urun_id });
@@ -103,8 +167,13 @@ function logProductView() {
 
 async function fetchJson(path, params = {}) {
   const qs = new URLSearchParams(params).toString();
-  const res = await fetch(qs ? path + '?' + qs : path);
-  const data = await res.json();
+  const res = await storeFetch(qs ? path + '?' + qs : path);
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401) {
+    setSignedOut();
+    navigate('giris', { push: false });
+    throw new Error(data.mesaj || 'Yönetici girişi gerekli.');
+  }
   if (!res.ok) throw new Error(data.mesaj || 'İstek başarısız.');
   return data;
 }
@@ -122,11 +191,14 @@ function renderStoreProfile(profile) {
   list.className = 'store-profile';
   const fmtMoney = v => Number(v || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const rows = [
+    ['Müşteri kimliği', profile.musteri_id],
     ['Ad Soyad', profile.ad_soyad],
+    ['Profil kaynağı', profile.profil_kaynagi],
+    ['Son oturum', profile.son_oturum_id || activeSessionId || 'Belirtilmedi'],
     ['E-posta', profile.eposta],
     ['Telefon', profile.telefon],
     ['Şehir', profile.sehir],
-    ['İlgilendiğim kategori', profile.tercih_kategori],
+    ['İlgilendiği kategori', profile.tercih_kategori],
     ['Cinsiyet', formatDemographic(GENDER_LABELS, profile.cinsiyet)],
     ['Yaş aralığı', formatDemographic(AGE_LABELS, profile.yas_seviyesi)],
     ['Alışveriş düzeyi', purchaseLabel(profile.alisveris_seviyesi)],
@@ -161,7 +233,7 @@ async function loadCart(customer) {
     const rows = await fetchJson('/vitrin-sepet', { musteri: customer });
     if (customer !== activeCustomer) return;
     cartList.replaceChildren();
-    if (!rows.length) { cartList.textContent = 'Sepetiniz boş.'; return; }
+    if (!rows.length) { cartList.textContent = 'Sepet boş.'; return; }
     for (const row of rows) {
       const line = document.createElement('div');
       line.className = 'store-cart-row';
@@ -179,7 +251,7 @@ async function loadCart(customer) {
       remove.onclick = async () => {
         remove.disabled = true;
         try {
-          const response = await fetch('/vitrin-sepetten-cikar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          const response = await storeFetch('/vitrin-sepetten-cikar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ musteri_id: customer, urun_id: row.urun_id }) });
           const data = await response.json();
           if (!response.ok) throw new Error(data.mesaj);
@@ -209,14 +281,16 @@ async function loadOrders(customer, reset = false) {
       line.className = 'store-cart-row';
       const details = document.createElement('span');
       const date = new Date(row.olay_zamani).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', dateStyle: 'medium', timeStyle: 'short' });
-      details.textContent = date + ' · ' + row.urun_adi + ' · Ödenen ' + formatTL(Number(row.siparis_tutari)) +
-        (row.kupon_id ? ' · ' + couponCode(row.kupon_id) + ' ile ' + formatTL(Number(row.indirim_tutari)) + ' indirim' : '');
+      const qtyPart = row.adet && Number(row.adet) > 1 ? ` · ${number(row.adet)} adet` : '';
+      const uploadPart = row.yuklendi ? ' · (JSON yüklendi)' : '';
+      details.textContent = date + ' · ' + row.urun_adi + qtyPart + ' · Ödenen ' + formatTL(Number(row.siparis_tutari)) +
+        (row.kupon_id ? ' · ' + couponCode(row.kupon_id) + ' ile ' + formatTL(Number(row.indirim_tutari)) + ' indirim' : '') + uploadPart;
       line.append(details);
       orderList.append(line);
     }
     orderCursor = data.sonraki;
     orderMore.hidden = !orderCursor;
-    if (!orderList.childElementCount) orderList.textContent = 'Henüz siparişiniz yok.';
+    if (!orderList.childElementCount) orderList.textContent = 'Henüz sipariş yok.';
   } catch {
     if (customer === activeCustomer && revision === orderRevision) orderList.textContent = 'Sipariş geçmişi alınamadı.';
   } finally {
@@ -236,7 +310,7 @@ async function loadAcceptedForStore(customerId) {
       const empty = document.createElement('div');
       empty.className = 'empty';
       const title = document.createElement('b');
-      title.textContent = 'Henüz kuponunuz yok';
+      title.textContent = 'Henüz kabul edilen kupon yok';
       const link = document.createElement('a');
       link.className = 'btn btn-sm';
       link.href = storeUrl('katalog');
@@ -292,7 +366,7 @@ async function refreshOfferState() {
   }
   if (!activeCustomer) {
     startCoupon.hidden = false;
-    startCoupon.textContent = 'Kuponu görmek için giriş yapın';
+    startCoupon.textContent = 'Yönetici girişi yapın';
     couponLead.hidden = true;
     return;
   }
@@ -305,11 +379,14 @@ async function refreshOfferState() {
     } else if (source && source.uygun_kupon_sayisi > 0) {
       currentOfferSource = null;
       startCoupon.hidden = false;
-      startCoupon.textContent = 'Kuponu göster';
+      startCoupon.textContent = source.kaynak_turu === 'vitrin' ? 'Canlı vitrin verisiyle kupon üret' : 'Kuponu göster';
+      if (source.kaynak_turu === 'vitrin') {
+        storefrontStatus.textContent = 'Aktif müşterinin vitrin davranışları bulundu; model canlı puanlama yapacak.';
+      }
     } else {
       startCoupon.hidden = true;
       couponLead.hidden = true;
-      storefrontStatus.textContent = 'Bu ürün için hesabınıza özel uygun bir kupon bulunmuyor.';
+      storefrontStatus.textContent = 'Bu ürün için aktif müşteriye uygun kupon yok. Sepete ekleme, sipariş veya JSON yükleme sonrası canlı model puanlaması açılır.';
     }
   } catch {
     startCoupon.hidden = true;
@@ -324,38 +401,56 @@ async function reloadStoreProfile() {
     activeProfile = await fetchJson('/musteri-profil', { musteri: activeCustomer });
     activePill.textContent = activeProfile.ad_soyad;
     renderStoreProfile(activeProfile);
+    updateSimBar();
   } catch {
     // Sessiz geç
   }
 }
 
-// Müşteri kimliği yalnız vitrin sunucusundaki oturumdan gelir; adres çubuğu veya tarayıcı deposu kullanılmaz.
 function setSignedOut() {
+  activeAdmin = '';
+  activeSessionId = '';
   activeCustomer = '';
   activeProfile = null;
   activeCoupon = null;
   acceptedOffersCache = [];
-  activePill.textContent = 'Giriş yap';
+  lastViewed = '';
+  activePill.textContent = 'Yönetici girişi';
   document.getElementById('store-menu-signed-in').hidden = true;
   document.getElementById('store-menu-signin').hidden = false;
+  simBar.hidden = true;
   onlyEligibleToggle.checked = false;
   onlyEligibleToggle.disabled = true;
-  cartList.textContent = 'Sepetinizi görmek için giriş yapın.';
-  orderList.textContent = 'Siparişlerinizi görmek için giriş yapın.';
+  productGrid.replaceChildren();
+  catalogStatus.textContent = '';
+  cartList.textContent = 'Yönetici girişi yapın.';
+  orderList.textContent = 'Yönetici girişi yapın.';
   orderMore.hidden = true;
   couponArea.replaceChildren();
-  refreshOfferState();
+}
+
+async function applySession(session) {
+  if (!session?.musteri_id) {
+    setSignedOut();
+    return;
+  }
+  activeAdmin = session.yonetici || session.kullanici_adi || '';
+  activeSessionId = session.oturum_id || '';
+  await setActiveCustomer(session.musteri_id);
 }
 
 async function setActiveCustomer(customerId) {
   const clean = (customerId || '').trim();
   if (!clean) return;
   activeCustomer = clean;
+  lastViewed = '';
   document.getElementById('store-menu-signed-in').hidden = false;
   document.getElementById('store-menu-signin').hidden = true;
   onlyEligibleToggle.disabled = false;
+  onlyEligibleToggle.checked = true;
   updateUrlAndLinks();
   activePill.textContent = customerNumber(clean);
+  updateSimBar();
   profileEditor.hidden = true;
   profileEditor.replaceChildren();
   profileBox.textContent = 'Hesap bilgileri yükleniyor…';
@@ -364,13 +459,14 @@ async function setActiveCustomer(customerId) {
     activeProfile = await fetchJson('/musteri-profil', { musteri: clean });
     activePill.textContent = activeProfile.ad_soyad;
     renderStoreProfile(activeProfile);
+    updateSimBar();
   } catch {
     activeProfile = { musteri_id: clean, ad_soyad: '' };
     profileBox.textContent = 'Hesap bilgileri alınamadı.';
   }
   if (currentView === 'urun') logProductView();
-  if (onlyEligibleToggle.checked) loadProducts(true);
   await Promise.all([refreshOfferState(), loadAcceptedForStore(clean), loadCart(clean), loadOrders(clean, true)]);
+  loadProducts(true);
 }
 
 editBtn.onclick = () => {
@@ -394,35 +490,38 @@ editBtn.onclick = () => {
       activeProfile = saved;
       activePill.textContent = saved.ad_soyad;
       renderStoreProfile(saved);
+      updateSimBar();
     },
   });
 };
 
+// Yönetici girişi
 const signinError = document.getElementById('signin-error');
-for (const tab of document.querySelectorAll('.auth-tabs [role=tab]')) {
-  tab.onclick = () => {
-    for (const other of document.querySelectorAll('.auth-tabs [role=tab]')) {
-      const selected = other === tab;
-      other.setAttribute('aria-selected', String(selected));
-      document.getElementById(other.getAttribute('aria-controls')).hidden = !selected;
-    }
-    signinError.hidden = true;
-    document.getElementById(tab.getAttribute('aria-controls')).querySelector('input').focus();
-  };
-}
-for (const form of document.querySelectorAll('.store-signin form')) {
-  form.onsubmit = async event => {
+const loginForm = document.getElementById('form-giris');
+if (loginForm) {
+  loginForm.onsubmit = async event => {
     event.preventDefault();
-    const button = form.querySelector('button[type=submit]');
+    const button = loginForm.querySelector('button[type=submit]');
+    const payload = Object.fromEntries(new FormData(loginForm));
+    const email = String(payload.eposta || '').trim();
+    const password = String(payload.sifre || '');
+    if (!SIMPLE_EMAIL.test(email) || !password) {
+      signinError.textContent = 'Geçerli bir e-posta (@ içermeli) ve şifre girin.';
+      signinError.hidden = false;
+      return;
+    }
     button.disabled = true;
     signinError.hidden = true;
     try {
-      const res = await fetch(form.dataset.endpoint, {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(Object.fromEntries(new FormData(form)))});
+      const res = await storeFetch('/giris', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ eposta: email, sifre: password }),
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data.mesaj || 'Giriş yapılamadı.');
-      form.reset();
-      await setActiveCustomer(data.musteri_id);
+      loginForm.reset();
+      await applySession(data);
       navigate(returnView === 'giris' ? 'katalog' : returnView);
     } catch (err) {
       signinError.textContent = err.message;
@@ -432,12 +531,193 @@ for (const form of document.querySelectorAll('.store-signin form')) {
     }
   };
 }
+
 document.getElementById('store-logout').onclick = async () => {
-  await fetch('/cikis', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
+  await storeFetch('/cikis', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
   setSignedOut();
-  navigate('katalog');
-  loadProducts(true);
+  navigate('giris');
 };
+
+// Simülasyon müşteri listesi, geçiş, yeni müşteri ve JSON yükleme
+function setSimFeedback(message = '', isError = false) {
+  simError.hidden = !isError || !message;
+  simError.textContent = isError ? message : '';
+  simStatus.textContent = !isError ? message : '';
+}
+
+async function switchSimulation(payload, successText) {
+  setSimFeedback('');
+  const res = await storeFetch('/simulasyon', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.mesaj || 'Simülasyon değiştirilemedi.');
+  await applySession(data);
+  setSimFeedback(successText || `Aktif müşteri ${data.musteri_id} olarak değiştirildi (yeni oturum açıldı).`);
+  loadSimCustomers(simCustomerSearch?.value || '');
+}
+
+async function loadSimCustomers(query = '') {
+  if (!activeCustomer || !simCustomerList) return;
+  try {
+    const data = await fetchJson('/simulasyon-musteriler', { ara: query.trim(), limit: '12' });
+    simCustomerList.replaceChildren();
+    if (!data.musteriler?.length) {
+      simCustomerList.append(Object.assign(document.createElement('li'), { textContent: 'Eşleşen müşteri bulunamadı.' }));
+      return;
+    }
+    for (const row of data.musteriler) {
+      const li = document.createElement('li');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'store-sim-item' + (row.musteri_id === activeCustomer ? ' is-active' : '');
+      const left = document.createElement('span');
+      left.append(
+        Object.assign(document.createElement('strong'), { textContent: row.ad_soyad }),
+        document.createTextNode(' · '),
+        Object.assign(document.createElement('small'), { textContent: row.musteri_id })
+      );
+      const right = document.createElement('small');
+      right.textContent = `${row.profil_kaynagi} · ${row.vitrin_davranis_sayisi} vitrin hareketi`;
+      btn.append(left, right);
+      btn.onclick = async () => {
+        btn.disabled = true;
+        try {
+          await switchSimulation({ musteri_id: row.musteri_id }, `${row.ad_soyad} (${row.musteri_id}) için yeni oturum açıldı.`);
+        } catch (err) {
+          setSimFeedback(err.message, true);
+        } finally {
+          btn.disabled = false;
+        }
+      };
+      li.append(btn);
+      simCustomerList.append(li);
+    }
+  } catch (err) {
+    setSimFeedback(err.message || 'Müşteri listesi alınamadı.', true);
+  }
+}
+
+if (simCustomerSearch) {
+  simCustomerSearch.oninput = () => {
+    clearTimeout(simSearchTimer);
+    simSearchTimer = setTimeout(() => loadSimCustomers(simCustomerSearch.value), 200);
+  };
+}
+
+if (simSwitchForm) {
+  simSwitchForm.onsubmit = async event => {
+    event.preventDefault();
+    const input = simSwitchForm.elements.musteri_id;
+    const id = String(input.value || '').trim();
+    if (!id) return;
+    const btn = simSwitchForm.querySelector('button[type=submit]');
+    btn.disabled = true;
+    try {
+      await switchSimulation({ musteri_id: id });
+      simSwitchForm.reset();
+    } catch (err) {
+      setSimFeedback(err.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+}
+
+if (simCreateForm) {
+  simCreateForm.onsubmit = async event => {
+    event.preventDefault();
+    const raw = Object.fromEntries(new FormData(simCreateForm));
+    const name = String(raw.ad_soyad || '').trim();
+    const email = String(raw.eposta || '').trim();
+    if (name.length < 3) {
+      setSimFeedback('Müşteri adı en az 3 karakter olmalı.', true);
+      return;
+    }
+    if (email && !SIMPLE_EMAIL.test(email)) {
+      setSimFeedback('E-posta adresi "@" içermelidir.', true);
+      return;
+    }
+    const payload = { ad_soyad: name };
+    if (email) payload.eposta = email;
+    if (raw.cinsiyet) payload.cinsiyet = raw.cinsiyet;
+    if (raw.yas_seviyesi) payload.yas_seviyesi = Number(raw.yas_seviyesi);
+    if (raw.alisveris_seviyesi) payload.alisveris_seviyesi = Number(raw.alisveris_seviyesi);
+    const btn = simCreateForm.querySelector('button[type=submit]');
+    btn.disabled = true;
+    try {
+      await switchSimulation(payload, `Yeni müşteri "${name}" oluşturuldu ve oturum açıldı.`);
+      simCreateForm.reset();
+    } catch (err) {
+      setSimFeedback(err.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+}
+
+if (simJsonFile) {
+  simJsonFile.onchange = async () => {
+    const file = simJsonFile.files?.[0];
+    if (!file) return;
+    simJsonInput.value = await file.text();
+    simJsonFile.value = '';
+  };
+}
+
+if (simFillExample) {
+  simFillExample.onclick = () => {
+    const sampleProduct = activeProduct?.urun_id?.startsWith('dmbgn-urun-') ? activeProduct.urun_id : 'dmbgn-urun-0';
+    const sample = [
+      { olay_turu: 'urun_goruntuleme', urun_id: sampleProduct },
+      { olay_turu: 'sepete_ekle', urun_id: sampleProduct },
+      { olay_turu: 'siparis_ver', urun_id: sampleProduct, siparis_tutari: 145.5, adet: 2 },
+    ];
+    simJsonInput.value = JSON.stringify(sample, null, 2);
+    setSimFeedback('Örnek DMBGN uyumlu davranış listesi dolduruldu.');
+  };
+}
+
+if (simUploadForm) {
+  simUploadForm.onsubmit = async event => {
+    event.preventDefault();
+    setSimFeedback('');
+    let parsed;
+    try {
+      parsed = JSON.parse(simJsonInput.value);
+      if (parsed && !Array.isArray(parsed) && Array.isArray(parsed.hareketler)) {
+        parsed = parsed.hareketler;
+      }
+      if (!Array.isArray(parsed) || !parsed.length) {
+        throw new Error('JSON en az bir hareket içeren bir dizi olmalıdır.');
+      }
+    } catch (err) {
+      setSimFeedback(err.message || 'Geçersiz JSON biçimi.', true);
+      return;
+    }
+    const btn = simUploadForm.querySelector('button[type=submit]');
+    btn.disabled = true;
+    try {
+      const res = await storeFetch('/hareket-yukle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hareketler: parsed }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.mesaj || 'Hareketler yüklenemedi.');
+      setSimFeedback(`${data.kaydedilen} hareket PostgreSQL’e kaydedildi. Artık ürün sayfalarında canlı model teklifleri üretilebilir.`);
+      await Promise.all([reloadStoreProfile(), loadCart(activeCustomer), loadOrders(activeCustomer, true), refreshOfferState()]);
+      loadProducts(true);
+      loadSimCustomers(simCustomerSearch?.value || '');
+    } catch (err) {
+      setSimFeedback(err.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+}
 
 function productHue(id) {
   let hash = 0;
@@ -584,6 +864,7 @@ function productCard(row) {
 const PAGE_TARGET = 24;
 
 async function loadProducts(reset) {
+  if (!activeCustomer) return;
   const revision = reset ? ++productRevision : productRevision;
   if (reset) {
     productCursor = null;
@@ -618,7 +899,7 @@ async function loadProducts(reset) {
     if (reset && eligible && !fresh.length && !productSearch.value.trim()) {
       onlyEligibleToggle.checked = false;
       await loadProducts(true);
-      catalogStatus.textContent = 'Hesabınıza özel kuponlu ürün bulunamadı; tüm ürünler gösteriliyor.';
+      catalogStatus.textContent = 'Aktif müşteriye özel kuponlu ürün henüz yok; tüm ürünler gösteriliyor.';
       return;
     }
     productGrid.querySelectorAll('.store-skeleton').forEach(node => node.remove());
@@ -629,7 +910,7 @@ async function loadProducts(reset) {
     catalogStatus.textContent = !shown
       ? eligible ? 'Aramanızla eşleşen kuponlu ürün yok.' : 'Aramanızla eşleşen ürün yok. Başka bir kelime deneyin.'
       : searching ? number(shown) + (productCursor ? '+' : '') + ' ürün bulundu'
-      : eligible ? 'Size özel kuponlu ' + number(shown) + (productCursor ? '+' : '') + ' ürün'
+      : eligible ? 'Aktif müşteriye uygun kuponlu ' + number(shown) + (productCursor ? '+' : '') + ' ürün'
       : number(catalogSize || shown) + ' ürün';
     productMore.hidden = !productCursor;
   } catch {
@@ -643,6 +924,7 @@ async function loadProducts(reset) {
 }
 
 productSearch.oninput = () => {
+  if (!activeCustomer) return navigate('giris');
   if (currentView !== 'katalog') navigate('katalog', {focus: false});
   clearTimeout(productTimer);
   productTimer = setTimeout(() => loadProducts(true), 250);
@@ -656,15 +938,15 @@ addCartBtn.onclick = async () => {
   addCartBtn.disabled = true;
   actionStatus.textContent = 'Sepete ekleniyor…';
   try {
-    const res = await fetch('/vitrin-olay', {
+    const res = await storeFetch('/vitrin-olay', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ musteri_id: activeCustomer, urun_id: activeProduct.urun_id, olay_turu: 'sepete_ekle' }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.mesaj || 'Sepete eklenemedi.');
-    actionStatus.textContent = 'Ürün sepetinize eklendi.';
-    loadCart(activeCustomer);
+    actionStatus.textContent = 'Ürün sepete eklendi ve davranış VTYS’ye kaydedildi.';
+    await Promise.all([loadCart(activeCustomer), refreshOfferState()]);
   } catch (err) {
     actionStatus.textContent = err.message || 'Sepete eklenemedi.';
   } finally {
@@ -694,6 +976,7 @@ orderForm.onsubmit = async event => {
     musteri_id: activeCustomer,
     urun_id: activeProduct.urun_id,
     olay_turu: 'siparis_ver',
+    adet: quantity(),
     // Sunucu kuponu doğrular ve indirimi kendisi düşer; istemci indirimsiz toplamı gönderir.
     siparis_tutari: totals.total,
   };
@@ -705,7 +988,7 @@ orderForm.onsubmit = async event => {
   btn.disabled = true;
   actionStatus.textContent = 'Sipariş kaydediliyor…';
   try {
-    const res = await fetch('/vitrin-olay', {
+    const res = await storeFetch('/vitrin-olay', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -714,9 +997,9 @@ orderForm.onsubmit = async event => {
     if (!res.ok) throw new Error(data.mesaj || 'Sipariş kaydedilemedi.');
     actionStatus.textContent = matchedOffer
       ? 'Kupon uygulandı. Ödenen tutar: ' + formatTL(Number(data.siparis_tutari)) + '.'
-      : 'Siparişiniz kaydedildi ve hesap özetiniz güncellendi.';
+      : 'Sipariş kaydedildi, profil ve canlı model girdisi güncellendi.';
     const customer = activeCustomer;
-    await Promise.all([reloadStoreProfile(), loadAcceptedForStore(customer), loadCart(customer), loadOrders(customer, true)]);
+    await Promise.all([reloadStoreProfile(), loadAcceptedForStore(customer), loadCart(customer), loadOrders(customer, true), refreshOfferState()]);
     if (matchedOffer && customer === activeCustomer) { activeCoupon = couponFromRow(usableCoupon(activeProduct.urun_id), true); renderPrice(); }
   } catch (err) {
     actionStatus.textContent = err.message || 'Sipariş kaydedilemedi.';
@@ -728,11 +1011,11 @@ orderForm.onsubmit = async event => {
 startCoupon.onclick = async () => {
   if (!activeCustomer) return navigate('giris');
   startCoupon.disabled = true;
-  storefrontStatus.textContent = 'Kuponunuz hazırlanıyor…';
+  storefrontStatus.textContent = 'Kupon hazırlanıyor…';
   try {
     let source = currentOfferSource;
     if (!source) {
-      const response = await fetch('/magaza-teklif-uret', {
+      const response = await storeFetch('/magaza-teklif-uret', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ musteri_id: activeCustomer, urun_id: activeProduct.urun_id }),
@@ -744,7 +1027,7 @@ startCoupon.onclick = async () => {
     }
     startCoupon.hidden = true;
     couponLead.hidden = true;
-    storefrontStatus.textContent = '';
+    storefrontStatus.textContent = source.kaynak_etiketi ? 'Kaynak: ' + source.kaynak_etiketi : '';
     offerFlow(
       couponArea,
       source.parti,
@@ -787,6 +1070,10 @@ productSearch.addEventListener('keydown', event => {
 });
 
 async function routeFromUrl() {
+  if (!activeCustomer) {
+    navigate('giris', { push: false, focus: false });
+    return;
+  }
   const params = new URLSearchParams(location.search);
   const productId = params.get('urun');
   if (productId) {
@@ -800,14 +1087,16 @@ async function routeFromUrl() {
     }
     navigate('urun', {push: false, focus: false});
   } else {
-    navigate(params.get('giris') ? 'giris' : params.get('hesap') ? 'hesap' : 'katalog', {push: false, focus: false});
+    navigate(params.get('simulasyon') ? 'simulasyon' : params.get('hesap') ? 'hesap' : 'katalog', {push: false, focus: false});
   }
 }
 window.addEventListener('popstate', () => routeFromUrl());
 
-fetch('/oturum').then(res => res.ok ? res.json() : null).catch(() => null).then(async session => {
-  if (session?.musteri_id) await setActiveCustomer(session.musteri_id);
-  else setSignedOut();
-  loadProducts(true);
+storeFetch('/oturum').then(res => res.ok ? res.json() : null).catch(() => null).then(async session => {
+  if (session?.musteri_id) {
+    await applySession(session);
+  } else {
+    setSignedOut();
+  }
   routeFromUrl();
 });

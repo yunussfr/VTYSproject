@@ -17,7 +17,7 @@ Yerel veritabanına dokunmadan geçici PostgreSQL 17 üzerinde doğrulamak için
 docker run --rm --network none --user postgres -v "$PWD/sql:/work/sql:ro" -v "$PWD/examples:/work/examples:ro" -w /work postgres:17 sh sql/test.sh
 ```
 
-[ER modeli](../docs/b01-er.md) her veri alanında ayrı kurulur. [Tablo tanımları](tables.sql) iki şema için ortaktır. Uygulama veri alanını yalnızca `vtysp` ve `kaynak` arasından seçmelidir. Kaynak şeması v1 sözleşmesi uyarınca temsili skoru, XTS birimini ve demo üreticilerini reddeder.
+[ER modeli](../docs/b01-er.md) operasyonel proje şeması olan `vtysp` içinde kurulur (`sql/tables.sql` + `004..017`). `kaynak` şeması yalnızca ham, kayıpsız DMBGN veri setini ve onun 3NF salt okunur görünümlerini barındırır (`sql/016_kaynak_dmbgn_ham.sql`, `sql/017_sema_ayrimi_ve_nf.sql`).
 
 [Demo yüklemesi](002_demo.sql) 4 kampanya, 87 kombinasyon, 183 kupon, 1 müşteri ve 1 ürün içerir. Kampanyalar örnek olarak aktif ve her biri 10.000 XTS bütçeli kabul edildi. Yalnızca 344 ve 319 atanabilir. İki kombinasyon demo ürününe bağlıdır. Kalıcı skor ve parti kayıtlarını Y03 aktaracak. Kampanya, tutarlar ve para birimi kombinasyon üzerinden okunur. Skorun model koşusu model_kosu_id alanına yazılır.
 

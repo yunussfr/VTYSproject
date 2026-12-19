@@ -7,6 +7,8 @@ from autokdd.queries import trace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 import psycopg
 
@@ -34,8 +36,8 @@ from autokdd.vitrin import StorefrontEventError, customer_events, record_event, 
 from autokdd.teklif import OfferError, accepted_offers, archive_options, customer_page, handle
 from autokdd.uzay import customer_space
 from autokdd.hesap import (
-    AccountError, authenticate, batch_owners, check_store_key, cookie_value, ensure_service_accounts,
-    issue_session, offer_owner, read_session, seed_demo_customers, session_cookie,
+    AccountError, EMAIL, authenticate, batch_owners, check_store_key, cookie_value, ensure_service_accounts,
+    issue_session, offer_owner, read_session, session_cookie,
 )
 from autokdd.kume_teklif import accepted_cluster_offers, cluster_offer
 
@@ -44,7 +46,7 @@ DSN = os.environ.get("VTYS_DEMO_DSN")
 ROOT = Path(__file__).parent
 PAGES = {"/": "index.html", "/giris": "giris.html"}
 # Vitrin ayrı bir uygulamadır (vitrin/__main__.py); modül eski /magaza adresini oraya yönlendirir.
-VITRIN_URL = os.environ.get("VTYS_VITRIN_URL", "http://127.0.0.1:8031")
+VITRIN_URL = os.environ.get("VTYS_VITRIN_INTERNAL_URL", "http://127.0.0.1:8031").rstrip("/")
 SESSION_COOKIE = "kupon_oturum"
 # Yetki: personel oturumu her şeyi kullanır. Vitrin sunucusu yalnız aşağıdaki uçlara, mağaza
 # anahtarı (Authorization: Bearer) ve adına istek yaptığı müşteriyle (X-Musteri-Kimligi) erişir.
@@ -62,6 +64,33 @@ def reject_constant(value):
 
 
 class Handler(BaseHTTPRequestHandler):
+    def storefront_proxy(self, path, method="GET"):
+        headers = {key: self.headers[key] for key in ("Cookie", "Content-Type") if self.headers.get(key)}
+        data = None
+        if method == "POST":
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                if not 0 < size <= 256000:
+                    raise ValueError
+                data = self.rfile.read(size)
+            except ValueError:
+                return self.reply({"mesaj": "İstek okunamadı."}, status=400)
+        try:
+            response = urlopen(Request(VITRIN_URL + path, data=data, headers=headers, method=method), timeout=150)
+        except HTTPError as error:
+            response = error
+        except (URLError, TimeoutError, OSError):
+            return self.reply({"mesaj": "Mağaza servisine ulaşılamıyor."}, status=503)
+        with response:
+            body = response.read()
+            self.send_response(response.status)
+            for name in ("Content-Type", "Set-Cookie", "Cache-Control"):
+                for value in response.headers.get_all(name, []):
+                    self.send_header(name, value)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
     def reply(self, data, mime="application/json", status=200, headers=()):
         if not isinstance(data, bytes):
             data = json.dumps(data, allow_nan=False).encode()
@@ -133,10 +162,9 @@ class Handler(BaseHTTPRequestHandler):
             session = self.staff()
             return self.reply(session or {"mesaj": "Oturum yok."}, status=200 if session else 401)
         if url.path == "/magaza":
-            self.send_response(302)
-            self.send_header("Location", VITRIN_URL + "/magaza")
-            self.send_header("Content-Length", "0")
-            return self.end_headers()
+            return self.storefront_proxy(self.path)
+        if url.path.startswith("/vitrin-web/"):
+            return self.storefront_proxy(self.path)
         if url.path in ASSETS or url.path.startswith("/gorseller/") or url.path == "/giris":
             return self.static(url)
         try:
@@ -254,6 +282,8 @@ class Handler(BaseHTTPRequestHandler):
 
     @trace()
     def do_POST(self):
+        if urlsplit(self.path).path.startswith("/vitrin-web/"):
+            return self.storefront_proxy(self.path, "POST")
         if self.path not in (
             "/autokdd/dogrula", "/autokdd/uret", "/dmbgn/teklif-uret",
             "/teklif", "/musteri-profil", "/hesabim", "/vitrin-olay",
@@ -268,7 +298,10 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(batch, dict):
                 raise ValueError
             if self.path == "/giris":
-                account = authenticate(DSN, batch.get("kullanici_adi"), batch.get("sifre"), roles=("personel",))
+                username, password = batch.get("kullanici_adi"), batch.get("sifre")
+                if not isinstance(username, str) or not EMAIL.fullmatch(username.strip()) or not isinstance(password, str) or not password:
+                    return self.reply({"mesaj": "Geçerli bir e-posta ve şifre girin."}, status=400)
+                account = authenticate(DSN, username, password, roles=("personel",))
                 if not account:
                     return self.reply({"mesaj": "Kullanıcı adı veya şifre hatalı."}, status=401)
                 return self.reply(account, headers=[("Set-Cookie", session_cookie(SESSION_COOKIE, issue_session(account)))])
@@ -286,17 +319,20 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/teklif":
                 return self.reply(handle(batch, DSN))
             if self.path == "/musteri-profil":
-                return self.reply(save_customer_profile(DSN, batch))
+                staff = self.staff()
+                return self.reply(save_customer_profile(DSN, batch, yonetici=staff["kullanici_adi"] if staff else None))
             if self.path == "/vitrin-olay":
                 return self.reply(record_event(DSN, batch))
             if self.path == "/vitrin-sepetten-cikar":
                 return self.reply(remove_cart_item(DSN, str(batch.get("musteri_id") or "").strip(),
                                                    str(batch.get("urun_id") or "").strip()))
             if self.path == "/hesabim":
-                return self.reply(save_customer_profile(DSN, batch, kapsam="musteri"))
+                visit_id = batch.pop("oturum_id", None)
+                return self.reply(save_customer_profile(DSN, batch, kapsam="musteri", oturum_id=visit_id))
             if self.path == "/magaza-teklif-uret":
                 return self.reply(
-                    generate_storefront_offer(DSN, batch.get("musteri_id", ""), batch.get("urun_id", "b02-urun"))
+                    generate_storefront_offer(DSN, batch.get("musteri_id", ""), batch.get("urun_id", "b02-urun"),
+                                              visit=batch.get("oturum_id"))
                 )
             if self.path == "/autokdd/uret":
                 batches = generate(batch.get("tohum"))
@@ -326,8 +362,6 @@ if __name__ == "__main__":
         # Personel ve mağaza hesapları ortamdaki şifrelerle hazırlanır (bkz. autokdd/hesap.py).
         try:
             ensure_service_accounts(DSN)
-            if os.environ.get("VTYS_DEMO_HESAPLARI") == "1":
-                seed_demo_customers(DSN, os.environ.get("VTYS_DEMO_MUSTERI_SIFRE", "local-demo-only"))
         except psycopg.Error as exc:
             logging.warning("Hesaplar hazırlanamadı: %s", exc)
     with ThreadingHTTPServer((os.getenv("VTYS_BIND", "127.0.0.1"), 8030), Handler) as server:

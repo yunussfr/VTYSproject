@@ -5,7 +5,7 @@ Tek tablo (vtysp.hesaplar) üç rolü taşır:
   personel : kupon panelini kullanan çalışan
   magaza   : kupon modülüne sunucudan sunucuya bağlanan vitrin; "şifresi" entegrasyon anahtarıdır
 
-Oturumlar sunucuda saklanmaz; kullanıcı, rol ve bitiş zamanı HMAC ile imzalanıp HttpOnly çerezde taşınır.
+Vitrin çerezi imzalı oturum kimliğini taşır. Giriş ve çıkış PostgreSQL'de izlenir.
 """
 import argparse
 import base64
@@ -24,7 +24,7 @@ from .queries import query
 
 ROLES = ("musteri", "personel", "magaza")
 SESSION_SECONDS = 8 * 60 * 60
-EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+EMAIL = re.compile(r"[^@\s]+@[^@\s]+")
 # scrypt: n=2^14, r=8, p=1 (~16 MiB bellek); Python standart kitaplığında, ek bağımlılık yok.
 SCRYPT = dict(n=2 ** 14, r=8, p=1)
 
@@ -79,7 +79,7 @@ def _unb64(text):
 
 def issue_session(account, seconds=SESSION_SECONDS, scope="panel"):
     body = _b64(json.dumps({"k": account["kullanici_adi"], "r": account["rol"], "m": account.get("musteri_id"),
-                            "e": int(time.time()) + seconds}, separators=(",", ":")).encode())
+                            "o": account.get("oturum_id"), "e": int(time.time()) + seconds}, separators=(",", ":")).encode())
     signature = _b64(hmac.new(secret(scope), body.encode(), hashlib.sha256).digest())
     return body + "." + signature
 
@@ -96,7 +96,37 @@ def read_session(token, scope="panel"):
         return None
     if data.get("r") not in ROLES or int(data.get("e", 0)) < time.time():
         return None
-    return {"kullanici_adi": data["k"], "rol": data["r"], "musteri_id": data.get("m")}
+    return {"kullanici_adi": data["k"], "rol": data["r"], "musteri_id": data.get("m"), "oturum_id": data.get("o")}
+
+
+def open_visit(conn, customer, admin):
+    oturum_id = conn.execute("""
+        INSERT INTO vtysp.vitrin_oturumlari (musteri_id, yonetici, kaynak, son_gecerlilik, giris_profili)
+        SELECT k.musteri_id, %s, 'vitrin', now() + %s * interval '1 second',
+               jsonb_build_object('profil_kaynagi',p.profil_kaynagi,'cinsiyet',p.cinsiyet,
+                 'yas_seviyesi',p.yas_seviyesi,'alisveris_seviyesi',p.alisveris_seviyesi,
+                 'siparis_sayisi',p.alisveris_sikligi,'toplam_tutar',p.toplam_siparis)
+        FROM vtysp.kullanicilar k LEFT JOIN vtysp.musteri_profilleri p USING (musteri_id)
+        WHERE k.musteri_id=%s RETURNING oturum_id::text
+    """, (admin, SESSION_SECONDS, customer)).fetchone()["oturum_id"]
+    conn.execute("""
+        UPDATE vtysp.musteri_profilleri SET son_oturum_id=%s WHERE musteri_id=%s
+    """, (oturum_id, customer))
+    conn.execute("""
+        INSERT INTO vtysp.oturum_profil_degisiklikleri (
+            musteri_id, oturum_id, yonetici, kaynak, degisiklik_nedeni,
+            ad_soyad, uyelik_seviyesi, tercih_kategori, cinsiyet, yas_seviyesi, alisveris_seviyesi,
+            alisveris_sikligi, ortalama_sepet, toplam_siparis, indirimli_siparis_sayisi,
+            en_yuksek_siparis, en_dusuk_siparis
+        )
+        SELECT k.musteri_id, %s, %s, coalesce(p.profil_kaynagi, 'vitrin'), 'oturum_acilis',
+               p.ad_soyad, p.uyelik_seviyesi, p.tercih_kategori, p.cinsiyet, p.yas_seviyesi, p.alisveris_seviyesi,
+               coalesce(p.alisveris_sikligi, 0), coalesce(p.ortalama_sepet, 0), coalesce(p.toplam_siparis, 0),
+               coalesce(p.indirimli_siparis_sayisi, 0), coalesce(p.en_yuksek_siparis, 0), coalesce(p.en_dusuk_siparis, 0)
+        FROM vtysp.kullanicilar k LEFT JOIN vtysp.musteri_profilleri p USING (musteri_id)
+        WHERE k.musteri_id=%s
+    """, (oturum_id, admin, customer))
+    return oturum_id
 
 
 def session_cookie(name, token, max_age=SESSION_SECONDS):
@@ -158,11 +188,11 @@ def check_store_key(dsn, header):
 
 
 def _validate(email, password):
-    email = (email or "").strip().lower()
-    if not EMAIL.fullmatch(email):
+    email = email.strip().lower() if isinstance(email, str) else ""
+    if len(email) > 160 or not EMAIL.fullmatch(email):
         raise AccountError("Geçerli bir e-posta adresi girin.")
-    if len(password or "") < 8:
-        raise AccountError("Şifre en az 8 karakter olmalı.")
+    if not isinstance(password, str) or len(password.strip()) < 4:
+        raise AccountError("Şifre en az 4 karakter olmalı.")
     return email
 
 
@@ -179,7 +209,7 @@ def activate_customer(dsn, customer_no, email, password):
     raw = (customer_no or "").strip()
     customer = f"dmbgn-{raw}" if raw.isdigit() else raw
     with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn, conn.transaction():
-        if not conn.execute("SELECT 1 FROM vtysp.kullanicilar WHERE musteri_id = %s", (customer,)).fetchone():
+        if not conn.execute("SELECT 1 FROM vtysp.kullanicilar WHERE musteri_id = %s FOR UPDATE", (customer,)).fetchone():
             raise AccountError("Bu müşteri numarası bulunamadı.")
         if conn.execute("SELECT 1 FROM vtysp.hesaplar WHERE musteri_id = %s", (customer,)).fetchone():
             raise AccountError("Bu müşterinin hesabı zaten açılmış. E-posta ve şifrenizle giriş yapın.")
@@ -203,9 +233,9 @@ def register_customer(dsn, full_name, email, password):
             raise AccountError("Bu e-posta ile zaten bir hesap var. Giriş yapın.")
         conn.execute("INSERT INTO vtysp.kullanicilar (musteri_id) VALUES (%s)", (customer,))
         conn.execute("""
-            INSERT INTO vtysp.musteri_profilleri (musteri_id, ad_soyad, uyelik_seviyesi, profil_kaynagi)
-            VALUES (%s, %s, 'Yeni', 'vitrin')
-        """, (customer, full_name))
+            INSERT INTO vtysp.musteri_profilleri (musteri_id, ad_soyad, eposta, uyelik_seviyesi, profil_kaynagi)
+            VALUES (%s, %s, %s, 'Yeni', 'vitrin')
+        """, (customer, full_name, email))
         query(conn, "hesap_kayit", """
             INSERT INTO vtysp.hesaplar (kullanici_adi, sifre_ozeti, rol, musteri_id) VALUES (%s, %s, 'musteri', %s)
         """, (email, hash_password(password), customer))
@@ -259,6 +289,12 @@ def ensure_service_accounts(dsn):
                                (username.lower(),)).fetchone()
             if not row or not check_password(password, row[0]):
                 upsert_account(conn, username, password, role)
+        if os.environ.get("VTYS_DEMO_HESAPLARI") == "1":
+            for email in ("admin1@ornek.test", "admin2@ornek.test"):
+                conn.execute("""
+                    INSERT INTO vtysp.hesaplar (kullanici_adi, sifre_ozeti, rol)
+                    VALUES (%s, %s, 'personel') ON CONFLICT DO NOTHING
+                """, (email, hash_password(os.environ.get("VTYS_DEMO_ADMIN_SIFRE", "1234"))))
 
 
 DEMO_CUSTOMERS = {

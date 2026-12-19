@@ -1,5 +1,6 @@
 """Mağaza vitrinindeki müşteri hareketlerini (ürün, sepet, sipariş, kupon) kaydeder ve panel için listeler."""
 from decimal import Decimal, InvalidOperation
+from contextlib import nullcontext
 import psycopg
 from psycopg.rows import dict_row
 
@@ -38,7 +39,35 @@ def _default_name(customer):
     return "Müşteri " + customer
 
 
-def record_event(dsn, raw):
+def import_events(dsn, session, rows):
+    """Yüklenen simülasyon hareketlerini sırayla, tek işlemde uygula."""
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 100:
+        raise StorefrontEventError("1 ile 100 hareket içeren bir JSON listesi seçin.")
+    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+        for idx, item in enumerate(rows, 1):
+            if (not isinstance(item, dict) or set(item) - {"olay_turu", "urun_id", "siparis_tutari", "adet"}
+                    or item.get("olay_turu") not in tuple(PRODUCT_EVENT_TYPES) or not item.get("urun_id")):
+                raise StorefrontEventError(f"{idx}. hareketin türü, ürünü veya alanları geçersiz.")
+            record_event(dsn, dict(item, musteri_id=session["musteri_id"], oturum_id=session["oturum_id"]),
+                         connection=conn)
+    return {"kaydedilen": len(rows)}
+
+
+def _parse_quantity(raw_qty):
+    if raw_qty is None or raw_qty == "":
+        return 1
+    if isinstance(raw_qty, bool):
+        raise StorefrontEventError("Sipariş adedi geçersiz.")
+    try:
+        qty = int(raw_qty)
+    except (ValueError, TypeError) as exc:
+        raise StorefrontEventError("Sipariş adedi geçerli bir tam sayı olmalıdır.") from exc
+    if not 1 <= qty <= 99:
+        raise StorefrontEventError("Sipariş adedi 1 ile 99 arasında olmalıdır.")
+    return qty
+
+
+def record_event(dsn, raw, connection=None):
     if not dsn:
         raise StorefrontEventError("Vitrin hareketi için PostgreSQL bağlantısı gerekli.")
     if not isinstance(raw, dict):
@@ -51,6 +80,7 @@ def record_event(dsn, raw):
 
     amount = _parse_amount(raw.get("siparis_tutari"))
     discounted = bool(raw.get("indirimli", False))
+    quantity = _parse_quantity(raw.get("adet"))
 
     if kind in ("urun_goruntuleme", "sepete_ekle"):
         if offer is not None or amount is not None or discounted:
@@ -62,7 +92,18 @@ def record_event(dsn, raw):
         if offer is None or amount is not None or discounted:
             raise StorefrontEventError("Kupon hareketleri teklif kimliğiyle, ürün hareketleri kimliksiz gönderilir.")
 
-    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn, conn.transaction():
+    context = nullcontext(connection) if connection is not None else psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4)
+    with context as conn, conn.transaction():
+        visit = raw.get("oturum_id")
+        visit_admin = None
+        if visit:
+            vrow = conn.execute("""
+                SELECT yonetici FROM vtysp.vitrin_oturumlari WHERE oturum_id=%s AND musteri_id=%s
+                AND bitis IS NULL AND son_gecerlilik > now() FOR SHARE
+            """, (visit, customer)).fetchone()
+            if not vrow:
+                raise StorefrontEventError("Oturum sona erdi.")
+            visit_admin = vrow["yonetici"]
         if kind in ("urun_goruntuleme", "sepete_ekle"):
             product = str(raw.get("urun_id") or "").strip()
             query(conn, "vitrin_musteri_ekle",
@@ -111,48 +152,48 @@ def record_event(dsn, raw):
                     raise StorefrontEventError("İndirim sonrası sipariş tutarı sıfırdan büyük olmalıdır.")
                 row = query(conn, "vitrin_indirimli_siparis", """
                     INSERT INTO vtysp.vitrin_olaylari
-                        (musteri_id, urun_id, olay_turu, teklif_id, siparis_tutari, indirimli)
-                    SELECT r.musteri_id, r.urun_id, 'siparis_ver', t.teklif_id, %s, true
+                        (musteri_id, urun_id, olay_turu, teklif_id, siparis_tutari, indirimli, adet)
+                    SELECT r.musteri_id, r.urun_id, 'siparis_ver', t.teklif_id, %s, true, %s
                     FROM vtysp.atamalar a
                     JOIN vtysp.teklifler t USING (teklif_id)
                     JOIN vtysp.skorlar s USING (skor_id)
                     JOIN vtysp.parti_satirlari r USING (parti_id, satir_anahtari)
                     WHERE t.teklif_id=%s AND r.musteri_id=%s AND (%s = '' OR r.urun_id=%s)
                     RETURNING olay_id
-                """, (amount, str(offer), customer, product, product)).fetchone()
+                """, (amount, quantity, str(offer), customer, product, product)).fetchone()
                 discounted = True
             else:
                 if discounted:
                     raise StorefrontEventError("İndirimli sipariş için kabul edilmiş kupon gereklidir.")
                 row = query(conn, "vitrin_siparis", """
                     INSERT INTO vtysp.vitrin_olaylari
-                        (musteri_id, urun_id, olay_turu, siparis_tutari, indirimli)
-                    SELECT %s, urun_id, 'siparis_ver', %s, %s FROM vtysp.urunler WHERE urun_id=%s
+                        (musteri_id, urun_id, olay_turu, siparis_tutari, indirimli, adet)
+                    SELECT %s, urun_id, 'siparis_ver', %s, %s, %s FROM vtysp.urunler WHERE urun_id=%s
                     RETURNING olay_id
-                """, (customer, amount, discounted, product)).fetchone()
+                """, (customer, amount, discounted, quantity, product)).fetchone()
             if row is not None:
-                # Tek ürünlük siparişte sepetten en fazla bir adet düşülür.
+                # Sipariş edilen adet kadar sepetten düşülür; kalan yoksa satır silinir.
                 cart_row = query(conn, "vitrin_sepet_siparis_kilitle", """
                     SELECT adet FROM vtysp.vitrin_sepeti
                     WHERE musteri_id=%s AND urun_id=%s FOR UPDATE
                 """, (customer, product)).fetchone()
-                if cart_row and cart_row["adet"] > 1:
+                if cart_row and cart_row["adet"] > quantity:
                     query(conn, "vitrin_sepet_siparis_azalt", """
-                        UPDATE vtysp.vitrin_sepeti SET adet=adet-1, guncelleme_zamani=now()
+                        UPDATE vtysp.vitrin_sepeti SET adet=adet-%s, guncelleme_zamani=now()
                         WHERE musteri_id=%s AND urun_id=%s
-                    """, (customer, product))
+                    """, (quantity, customer, product))
                 elif cart_row:
                     query(conn, "vitrin_sepet_siparis_sil", """
                         DELETE FROM vtysp.vitrin_sepeti WHERE musteri_id=%s AND urun_id=%s
                     """, (customer, product))
                 # DMBGN profilindeki sipariş istatistiklerini gerçek vitrin siparişinden türet.
-                query(conn, "vitrin_profil_siparis_guncelle", """
+                updated_profile = query(conn, "vitrin_profil_siparis_guncelle", """
                     INSERT INTO vtysp.musteri_profilleri (
                         musteri_id, ad_soyad, alisveris_sikligi, ortalama_sepet,
                         toplam_siparis, indirimli_siparis_sayisi, en_yuksek_siparis,
-                        en_dusuk_siparis, profil_kaynagi, guncelleme_zamani
+                        en_dusuk_siparis, profil_kaynagi, son_oturum_id, guncelleme_zamani
                     )
-                    VALUES (%(cid)s, %(name)s, 1, %(amt)s, %(amt)s, %(disc)s, %(amt)s, %(amt)s, 'vitrin', now())
+                    VALUES (%(cid)s, %(name)s, 1, %(amt)s, %(amt)s, %(disc)s, %(amt)s, %(amt)s, 'vitrin', %(visit)s, now())
                     ON CONFLICT (musteri_id) DO UPDATE SET
                         alisveris_sikligi = vtysp.musteri_profilleri.alisveris_sikligi + 1,
                         toplam_siparis = vtysp.musteri_profilleri.toplam_siparis + %(amt)s,
@@ -167,9 +208,29 @@ def record_event(dsn, raw):
                             (vtysp.musteri_profilleri.toplam_siparis + %(amt)s) /
                             (vtysp.musteri_profilleri.alisveris_sikligi + 1), 2
                         ),
+                        son_oturum_id = COALESCE(%(visit)s, vtysp.musteri_profilleri.son_oturum_id),
                         guncelleme_zamani = now()
+                    RETURNING ad_soyad, uyelik_seviyesi, tercih_kategori, cinsiyet, yas_seviyesi, alisveris_seviyesi,
+                              alisveris_sikligi, ortalama_sepet, toplam_siparis, indirimli_siparis_sayisi,
+                              en_yuksek_siparis, en_dusuk_siparis
                 """, {"cid": customer, "name": _default_name(customer),
-                      "amt": amount, "disc": 1 if discounted else 0})
+                      "amt": amount, "disc": 1 if discounted else 0, "visit": visit}).fetchone()
+                if updated_profile:
+                    conn.execute("""
+                        INSERT INTO vtysp.oturum_profil_degisiklikleri (
+                            musteri_id, oturum_id, yonetici, kaynak, degisiklik_nedeni,
+                            ad_soyad, uyelik_seviyesi, tercih_kategori, cinsiyet, yas_seviyesi, alisveris_seviyesi,
+                            alisveris_sikligi, ortalama_sepet, toplam_siparis, indirimli_siparis_sayisi,
+                            en_yuksek_siparis, en_dusuk_siparis
+                        )
+                        VALUES (%s, %s, %s, %s, 'siparis_guncelleme', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    """, (
+                        customer, visit, visit_admin, "yukleme" if connection is not None else "vitrin",
+                        updated_profile["ad_soyad"], updated_profile["uyelik_seviyesi"], updated_profile["tercih_kategori"],
+                        updated_profile["cinsiyet"], updated_profile["yas_seviyesi"], updated_profile["alisveris_seviyesi"],
+                        updated_profile["alisveris_sikligi"], updated_profile["ortalama_sepet"], updated_profile["toplam_siparis"],
+                        updated_profile["indirimli_siparis_sayisi"], updated_profile["en_yuksek_siparis"], updated_profile["en_dusuk_siparis"],
+                    ))
         else:
             # Ürün ve müşteri istemciden değil, teklifin kendi satırından alınır.
             row = query(conn, "vitrin_kupon_olayi", """
@@ -181,11 +242,15 @@ def record_event(dsn, raw):
                 WHERE t.teklif_id=%s AND r.musteri_id=%s
                 RETURNING olay_id
             """, (kind, str(offer), customer)).fetchone()
+        if row and visit:
+            conn.execute("""UPDATE vtysp.vitrin_olaylari SET oturum_id=%s, yuklendi=%s
+                            WHERE olay_id=%s""", (visit, connection is not None, row["olay_id"]))
     if row is None:
         raise StorefrontEventError("Ürün veya teklif bu müşteriyle eşleşmiyor.")
     result = {"olay_id": row["olay_id"]}
     if kind == "siparis_ver":
         result["siparis_tutari"] = str(amount)
+        result["adet"] = quantity
     return result
 
 
@@ -220,7 +285,8 @@ def customer_orders(dsn, customer, before=None, limit=20):
     with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
         rows = query(conn, "vitrin_siparis_gecmisi", """
             SELECT v.olay_id, v.olay_zamani, v.urun_id, u.ad AS urun_adi,
-                   v.siparis_tutari, v.indirimli, r.kupon_id, k.indirim_tutari, c.para_birimi
+                   v.siparis_tutari, v.indirimli, v.adet, v.oturum_id::text AS oturum_id, v.yuklendi,
+                   r.kupon_id, k.indirim_tutari, c.para_birimi
             FROM vtysp.vitrin_olaylari v JOIN vtysp.urunler u USING (urun_id)
             LEFT JOIN vtysp.teklifler t USING (teklif_id)
             LEFT JOIN vtysp.skorlar s USING (skor_id)
@@ -244,7 +310,7 @@ def customer_events(dsn, customer, limit=50):
         rows = query(conn, "vitrin_hareketleri", """
             SELECT v.olay_id, v.olay_turu, v.olay_zamani, v.urun_id, u.ad AS urun_adi,
                    u.kaynak_urun_id, u.kategori_id, u.marka_id, u.fiyat_seviyesi,
-                   v.siparis_tutari, v.indirimli,
+                   v.siparis_tutari, v.indirimli, v.adet, v.oturum_id::text AS oturum_id, v.yuklendi,
                    v.teklif_id, r.kupon_id, k.indirim_tutari, k.minimum_sepet_tutari, c.para_birimi
             FROM vtysp.vitrin_olaylari v
             JOIN vtysp.urunler u USING (urun_id)

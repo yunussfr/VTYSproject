@@ -34,8 +34,12 @@ def model_status(dsn):
     if dsn:
         with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
             archive = conn.execute("""
-                SELECT arsiv_id, oturum_sayisi, davranis_sayisi, urun_sayisi, aktarim_zamani
-                FROM vtysp.dmbgn_kaynak_arsivleri WHERE arsiv_id=%s
+                SELECT arsiv_id,
+                       oturum_satir_sayisi AS oturum_sayisi,
+                       davranis_satir_sayisi AS davranis_sayisi,
+                       urun_satir_sayisi AS urun_sayisi,
+                       aktarim_zamani
+                FROM kaynak.dmbgn_arsiv WHERE arsiv_id=%s
             """, (ARCHIVE_ID,)).fetchone()
     url = os.environ.get("VTYS_DMBGN_URL", "http://dmbgn-model:8040").rstrip("/") + "/durum"
     service_ready = False
@@ -70,7 +74,7 @@ def eligible_coupons(dsn, customer, product, after="", search="", coupons=None, 
           SELECT uc.urun_id, u.ad AS urun_adi, k.kampanya_id, k.kombinasyon_id, q.kupon_id,
                  k.indirim_tutari::text, k.minimum_sepet_tutari::text, c.para_birimi,
                  c.aktif, q.atanabilir, o.oturum_id, o.kaynak_musteri_id,
-                 o.kaynak_kupon_id, o.toplama_sirasi, o.veri_bolumu,
+                 q.kaynak_kupon_id, o.toplama_sirasi, o.veri_bolumu, live.hazir AS canli,
                  (SELECT count(DISTINCT xr.musteri_id) FROM vtysp.atamalar a
                     JOIN vtysp.teklifler t USING (teklif_id) JOIN vtysp.skorlar xs USING (skor_id)
                     JOIN vtysp.parti_satirlari xr USING (parti_id,satir_anahtari)
@@ -79,17 +83,25 @@ def eligible_coupons(dsn, customer, product, after="", search="", coupons=None, 
           JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
           JOIN vtysp.kampanyalar c USING (kampanya_id)
           JOIN vtysp.kuponlar q USING (kombinasyon_id)
-          JOIN LATERAL (
-            SELECT s.* FROM vtysp.dmbgn_kaynak_oturumlari s
-            WHERE s.arsiv_id=%(archive)s AND s.musteri_id=%(customer)s
-              AND s.kaynak_kupon_id=q.kaynak_kupon_id AND s.kampanya=c.kaynak_kampanya_id
-              AND s.minimum_sepet=k.minimum_sepet_tutari AND s.indirim=k.indirim_tutari
-              AND EXISTS (SELECT 1 FROM vtysp.dmbgn_kaynak_davranislari d
-                WHERE d.arsiv_id=s.arsiv_id AND d.oturum_id=s.oturum_id AND d.asama='bef'
-                  AND d.sira <= 10 AND d.davranis_sirasi < s.toplama_sirasi)
-            ORDER BY s.toplama_sirasi DESC, s.oturum_id LIMIT 1
-          ) o ON true
+          CROSS JOIN (SELECT EXISTS (SELECT FROM vtysp.model_davranislari
+                                     WHERE musteri_id=%(customer)s) AS hazir) live
+          LEFT JOIN LATERAL (
+            SELECT s.session_id AS oturum_id,
+                   s.user_id AS kaynak_musteri_id,
+                   s.voucher_collect_time AS toplama_sirasi,
+                   s.dtype AS veri_bolumu
+            FROM kaynak.dmbgn_ham_oturumlar s
+            JOIN vtysp.kullanicilar m ON m.kaynak='dmbgn' AND m.kaynak_kullanici_id=s.user_id
+            WHERE s.arsiv_id=%(archive)s AND m.musteri_id=%(customer)s
+              AND s.promotion_id=q.kaynak_kupon_id AND s.campaign_name=c.kaynak_kampanya_id
+              AND s.voucher_min_spend=k.minimum_sepet_tutari AND s.voucher_discount=k.indirim_tutari
+              AND EXISTS (SELECT 1 FROM kaynak.dmbgn_ham_davranislar d
+                WHERE d.arsiv_id=s.arsiv_id AND d.session_id=s.session_id AND d.type='bef'
+                  AND d.rk <= 10 AND d.action_time < s.voucher_collect_time)
+            ORDER BY s.voucher_collect_time DESC, s.session_id LIMIT 1
+          ) o ON NOT live.hazir
           WHERE uc.urun_id=%(product)s AND q.kupon_id > %(after)s
+            AND (o.oturum_id IS NOT NULL OR (live.hazir AND q.kaynak_kupon_id ~ '^[0-9]+$'))
             AND (%(coupons)s::text[] IS NULL OR q.kupon_id=ANY(%(coupons)s))
             AND (strpos(lower(q.kupon_id), lower(%(search)s)) > 0 OR
                  strpos(lower(k.kampanya_id), lower(%(search)s)) > 0)
@@ -109,24 +121,26 @@ def eligible_samples(dsn, product="demo-urun-001", limit=6):
     product = (product or "demo-urun-001").strip()
     with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
         rows = conn.execute("""
-            SELECT s.musteri_id, count(DISTINCT q.kupon_id) AS uygun_kupon_sayisi
+            SELECT m.musteri_id, count(DISTINCT q.kupon_id) AS uygun_kupon_sayisi
             FROM vtysp.urun_kombinasyonlari uc
             JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
             JOIN vtysp.kampanyalar c USING (kampanya_id)
             JOIN vtysp.kuponlar q USING (kombinasyon_id)
-            JOIN vtysp.dmbgn_kaynak_oturumlari s
+            JOIN kaynak.dmbgn_ham_oturumlar s
               ON s.arsiv_id = %(archive)s
-             AND s.kaynak_kupon_id = q.kaynak_kupon_id
-             AND s.kampanya = c.kaynak_kampanya_id
-             AND s.minimum_sepet = k.minimum_sepet_tutari
-             AND s.indirim = k.indirim_tutari
+             AND s.promotion_id = q.kaynak_kupon_id
+             AND s.campaign_name = c.kaynak_kampanya_id
+             AND s.voucher_min_spend = k.minimum_sepet_tutari
+             AND s.voucher_discount = k.indirim_tutari
+            JOIN vtysp.kullanicilar m
+              ON m.kaynak = 'dmbgn' AND m.kaynak_kullanici_id = s.user_id
             WHERE uc.urun_id = %(product)s AND q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari
-              AND EXISTS (SELECT 1 FROM vtysp.dmbgn_kaynak_davranislari d
-                          WHERE d.arsiv_id = s.arsiv_id AND d.oturum_id = s.oturum_id
-                            AND d.asama = 'bef' AND d.sira <= 10 AND d.davranis_sirasi < s.toplama_sirasi)
-            GROUP BY s.musteri_id
-            ORDER BY (s.musteri_id IN ('demo-musteri-001', 'dmbgn-11850')) DESC,
-                     count(DISTINCT q.kupon_id) DESC, s.musteri_id
+              AND EXISTS (SELECT 1 FROM kaynak.dmbgn_ham_davranislar d
+                          WHERE d.arsiv_id = s.arsiv_id AND d.session_id = s.session_id
+                            AND d.type = 'bef' AND d.rk <= 10 AND d.action_time < s.voucher_collect_time)
+            GROUP BY m.musteri_id
+            ORDER BY (m.musteri_id IN ('demo-musteri-001', 'dmbgn-11850')) DESC,
+                     count(DISTINCT q.kupon_id) DESC, m.musteri_id
             LIMIT %(limit)s
         """, dict(archive=ARCHIVE_ID, product=product, limit=limit)).fetchall()
     return [{"musteri_id": r["musteri_id"], "uygun_kupon_sayisi": int(r["uygun_kupon_sayisi"])} for r in rows]
@@ -138,8 +152,12 @@ def coupon_page(dsn, customer, product, after, search):
 
 
 def score_sessions(sessions):
+    return _predict({"oturumlar": sessions})
+
+
+def _predict(payload):
     url = os.environ.get("VTYS_DMBGN_URL", "http://dmbgn-model:8040").rstrip("/") + "/tahmin"
-    request = Request(url, data=json.dumps({"oturumlar": sessions}).encode(), method="POST",
+    request = Request(url, data=json.dumps(payload).encode(), method="POST",
                       headers={"Content-Type": "application/json"})
     try:
         with urlopen(request, timeout=180) as response:
@@ -151,7 +169,7 @@ def score_sessions(sessions):
     return payload
 
 
-def score_batch(dsn, batch, scorer=score_sessions):
+def score_batch(dsn, batch, scorer=score_sessions, visit=None):
     if not dsn:
         raise ModelUnavailable("Model teklifi için PostgreSQL bağlantısı gerekli.")
     if not isinstance(batch, dict) or batch.get("kaynak") != "elle" or not isinstance(batch.get("satirlar"), list):
@@ -178,7 +196,18 @@ def score_batch(dsn, batch, scorer=score_sessions):
     if len(selected) != len(set(selected)) or set(selected) != set(by_coupon):
         raise ModelOfferError("Seçilen kuponların model girdileri artık uygun değil. Listeyi yenileyin.")
     sessions = [by_coupon[row["kupon_id"]]["oturum_id"] for row in rows]
-    response = scorer(sessions)
+    snapshot = None
+    if available[0]["canli"]:
+        snapshot = live_input_readiness(dsn, customer, product)["girdi_ozeti"]
+        if not snapshot["davranislar"]:
+            raise ModelOfferError("Vitrin hareketleri bulunamadı.")
+        snapshot["kuponlar"] = [dict(kupon_id=key, kaynak_kupon_id=by_coupon[key]["kaynak_kupon_id"],
+                                    kampanya_id=by_coupon[key]["kampanya_id"],
+                                    minimum_sepet=float(by_coupon[key]["minimum_sepet_tutari"]),
+                                    indirim=float(by_coupon[key]["indirim_tutari"])) for key in selected]
+        response = _predict({"vitrin": snapshot})
+    else:
+        response = scorer(sessions)
     scores = response.get("tahminler")
     if not isinstance(scores, list) or len(scores) != len(sessions):
         raise ModelUnavailable("Model eksik sonuç döndürdü.")
@@ -194,7 +223,10 @@ def score_batch(dsn, batch, scorer=score_sessions):
         live = {}
         for row, predicted in zip(rows, scores):
             origin = by_coupon[row["kupon_id"]]
-            if (predicted["oturum_id"] != origin["oturum_id"] or
+            if snapshot:
+                if predicted["kupon_id"] != row["kupon_id"] or datetime.fromisoformat(snapshot["veri_kesimi"]) > produced:
+                    raise ValueError
+            elif (predicted["oturum_id"] != origin["oturum_id"] or
                 predicted["kaynak_musteri_id"] != origin["kaynak_musteri_id"] or
                 predicted["kaynak_kupon_id"] != origin["kaynak_kupon_id"] or
                 predicted["kaynak_toplama_sirasi"] != origin["toplama_sirasi"]):
@@ -203,15 +235,18 @@ def score_batch(dsn, batch, scorer=score_sessions):
             if not math.isfinite(probability) or not 0 <= probability <= 1:
                 raise ValueError
             live[row["satir_anahtari"]] = dict(skor=probability, tur="sabit_dmbgn",
-                skor_hedefi="voucher_redeemed_if_collected", skor_kaynagi=SOURCE, kosu_id=RUN,
-                skor_zamani=produced, veri_kesimi=produced, kaynak_toplama_sirasi=origin["toplama_sirasi"],
+                skor_hedefi="voucher_redeemed_if_collected", skor_kaynagi=SOURCE + ("/vitrin" if snapshot else ""), kosu_id=RUN,
+                skor_zamani=produced, veri_kesimi=snapshot["veri_kesimi"] if snapshot else produced,
+                kaynak_toplama_sirasi=origin["toplama_sirasi"],
                 kaynak_oturum_id=origin["oturum_id"])
+        if snapshot:
+            live[rows[0]["satir_anahtari"]].update(vitrin_girdisi=snapshot, oturum_id=visit)
     except (KeyError, TypeError, ValueError, OverflowError) as exc:
         raise ModelUnavailable("Modelin döndürdüğü skor veya kaynak eşleşmesi geçersiz.") from exc
     result = process([batch], dsn, live_scores={batch["parti_id"]: live})[0]
     if result["durum"] != "dogrulandi" or not result.get("kaydedildi"):
         raise ModelOfferError("Teklif kaydedilemedi. Kuponları yeniden seçin.")
-    return {"parti": batch, "sonuc": result, "veri_turu": "kaynak_oturumu_yeniden_puanlama"}
+    return {"parti": batch, "sonuc": result, "veri_turu": "vitrin" if snapshot else "kaynak_oturumu_yeniden_puanlama"}
 
 
 def live_input_readiness(dsn, customer_id, product_id="", coupon_id=""):
@@ -222,6 +257,8 @@ def live_input_readiness(dsn, customer_id, product_id="", coupon_id=""):
     product_id = (product_id or "").strip()
     coupon_id = (coupon_id or "").strip()
     with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+        conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        cutoff = conn.execute("SELECT now() AS an").fetchone()["an"]
         profile = conn.execute("""
             SELECT k.musteri_id, k.kaynak, k.kaynak_kullanici_id,
                    p.cinsiyet, p.yas_seviyesi, p.alisveris_seviyesi,
@@ -232,26 +269,31 @@ def live_input_readiness(dsn, customer_id, product_id="", coupon_id=""):
             WHERE k.musteri_id = %s
         """, (customer_id,)).fetchone()
         behaviors = conn.execute("""
-            SELECT v.olay_zamani, v.olay_turu, u.kaynak_urun_id, u.kategori_id, u.marka_id, u.fiyat_seviyesi
-            FROM vtysp.vitrin_olaylari v
-            JOIN vtysp.urunler u USING (urun_id)
-            WHERE v.musteri_id = %s AND v.olay_turu IN ('sepete_ekle', 'siparis_ver')
-              AND u.kaynak_urun_id ~ '^[0-9]+$'
-              AND u.kategori_id ~ '^[0-9]+$'
-              AND u.marka_id ~ '^[0-9]+$'
-              AND u.fiyat_seviyesi IS NOT NULL
-            ORDER BY v.olay_zamani DESC, v.olay_id DESC
-            LIMIT 20
+            SELECT * FROM (SELECT *,row_number() OVER (PARTITION BY olay_turu ORDER BY olay_zamani DESC,olay_id DESC) AS rn
+                           FROM vtysp.model_davranislari WHERE musteri_id=%s) d
+            WHERE rn <= 10 ORDER BY olay_zamani DESC,olay_id DESC
+        """, (customer_id,)).fetchall()
+        history = conn.execute("""
+            SELECT q.value AS kupon, g.girdi->'davranislar' AS davranislar
+            FROM vtysp.vitrin_olaylari v JOIN vtysp.teklifler t USING(teklif_id)
+            JOIN vtysp.skorlar s USING(skor_id)
+            JOIN vtysp.parti_satirlari r USING(parti_id,satir_anahtari)
+            JOIN vtysp.vitrin_model_girdileri g ON g.parti_id=r.parti_id AND g.musteri_id=v.musteri_id
+            CROSS JOIN LATERAL jsonb_array_elements(g.girdi->'kuponlar') q
+            WHERE v.musteri_id=%s AND v.olay_turu='siparis_ver' AND v.olay_zamani < now()
+              AND q.value->>'kupon_id'=r.kupon_id
+            ORDER BY v.olay_zamani DESC,v.olay_id DESC LIMIT 6
         """, (customer_id,)).fetchall()
         source_stats = conn.execute("""
             SELECT count(*) AS toplam_oturum,
                    count(*) FILTER (WHERE EXISTS (
-                       SELECT 1 FROM vtysp.dmbgn_kaynak_davranislari d
-                       WHERE d.arsiv_id = s.arsiv_id AND d.oturum_id = s.oturum_id
-                         AND d.asama = 'bef' AND d.sira <= 10 AND d.davranis_sirasi < s.toplama_sirasi
+                       SELECT 1 FROM kaynak.dmbgn_ham_davranislar d
+                       WHERE d.arsiv_id = s.arsiv_id AND d.session_id = s.session_id
+                         AND d.type = 'bef' AND d.rk <= 10 AND d.action_time < s.voucher_collect_time
                    )) AS uygun_oturum
-            FROM vtysp.dmbgn_kaynak_oturumlari s
-            WHERE s.arsiv_id = %s AND s.musteri_id = %s
+            FROM kaynak.dmbgn_ham_oturumlar s
+            JOIN vtysp.kullanicilar m ON m.kaynak = 'dmbgn' AND m.kaynak_kullanici_id = s.user_id
+            WHERE s.arsiv_id = %s AND m.musteri_id = %s
         """, (ARCHIVE_ID, customer_id)).fetchone()
         coupon_row = None
         if product_id and coupon_id:
@@ -294,7 +336,9 @@ def live_input_readiness(dsn, customer_id, product_id="", coupon_id=""):
         "kupon_id": coupon_row["kupon_id"] if coupon_row else (coupon_id or None),
         "kaynak_kupon_id": coupon_row["kaynak_kupon_id"] if coupon_row else None,
         "kampanya_id": coupon_row["kampanya_id"] if coupon_row else None,
-        "veri_kesimi": datetime.now(ISTANBUL).replace(microsecond=0).isoformat(),
+        "veri_kesimi": cutoff.isoformat(),
+        "olaylar": [row["olay_id"] for row in reversed(behaviors)],
+        "gecmis": [dict(row["kupon"], davranislar=row["davranislar"]) for row in reversed(history)],
         "profil": {
             "cinsiyet": None if not profile else profile["cinsiyet"],
             "yas_seviyesi": None if (not profile or profile["yas_seviyesi"] is None) else f"{float(profile['yas_seviyesi']):.1f}",

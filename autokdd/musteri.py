@@ -28,7 +28,7 @@ from .uzay import CLUSTERS
 
 PROFILE_SCHEMA = json.loads((ROOT / "contracts/musteri-profil-v1.schema.json").read_text(encoding="utf-8"))
 PROFILE_VALIDATOR = Draft202012Validator(PROFILE_SCHEMA, format_checker=FormatChecker())
-EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+$")
 TIER_TO_CLUSTER = {"Premium": 0, "VIP": 0, "Yeni": 1, "Standart": 2}
 ISTANBUL = timezone(timedelta(hours=3))
 
@@ -130,16 +130,15 @@ def _ensure_space_coordinates(conn, customer_id, tier, basket, frequency):
     ).fetchone()
     if exists:
         cluster_id = TIER_TO_CLUSTER.get(tier, 2)
-        cluster = CLUSTERS[cluster_id]
         query(
             conn,
             "uzay_segment_guncelle",
             """
             UPDATE vtysp.musteri_uzay_koordinatlari
-            SET cluster_id=%s, segment_adi=%s, segment_etiketi=%s, guncelleme_zamani=now()
+            SET cluster_id=%s, guncelleme_zamani=now()
             WHERE musteri_id=%s
             """,
-            (cluster["id"], cluster["ad"], cluster["etiket"], customer_id),
+            (cluster_id, customer_id),
         )
         return
 
@@ -157,11 +156,11 @@ def _ensure_space_coordinates(conn, customer_id, tier, basket, frequency):
         "uzay_yeni_musteri_ekle",
         """
         INSERT INTO vtysp.musteri_uzay_koordinatlari
-            (musteri_id, x, y, z, uniqueness_score, cluster_id, segment_adi, segment_etiketi)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            (musteri_id, x, y, z, uniqueness_score, cluster_id)
+        VALUES (%s, %s, %s, %s, %s, %s)
         ON CONFLICT (musteri_id) DO NOTHING
         """,
-        (customer_id, x, y, z, uniqueness, cluster["id"], cluster["ad"], cluster["etiket"]),
+        (customer_id, x, y, z, uniqueness, cluster["id"]),
     )
 
     neighbors = query(
@@ -258,6 +257,7 @@ def customer_profile(dsn, customer_id):
                 p.en_yuksek_siparis,
                 p.en_dusuk_siparis,
                 p.profil_kaynagi,
+                p.son_oturum_id::text AS son_oturum_id,
                 p.notlar,
                 p.olusturma_zamani,
                 p.guncelleme_zamani,
@@ -266,11 +266,12 @@ def customer_profile(dsn, customer_id):
                 u.z,
                 u.uniqueness_score,
                 u.cluster_id,
-                u.segment_adi,
-                u.segment_etiketi
+                mk.segment_adi,
+                mk.segment_etiketi
             FROM vtysp.kullanicilar k
             LEFT JOIN vtysp.musteri_profilleri p USING (musteri_id)
             LEFT JOIN vtysp.musteri_uzay_koordinatlari u USING (musteri_id)
+            LEFT JOIN vtysp.musteri_kumeleri mk ON mk.cluster_id = u.cluster_id
             WHERE k.musteri_id = %s
             """,
             (customer_id,),
@@ -284,13 +285,15 @@ def customer_profile(dsn, customer_id):
                 (SELECT count(*) FROM vtysp.parti_satirlari r
                  JOIN vtysp.skorlar s USING (parti_id, satir_anahtari)
                  WHERE r.musteri_id=%(cid)s AND s.tur IN ('hazir_dmbgn', 'sabit_dmbgn')) AS model_tahmin_sayisi,
-                (SELECT count(*) FROM vtysp.dmbgn_kaynak_oturumlari s
-                 WHERE s.arsiv_id=%(archive)s AND s.musteri_id=%(cid)s) AS kaynak_oturum_sayisi,
-                (SELECT count(*) FROM vtysp.dmbgn_kaynak_oturumlari s
-                 WHERE s.arsiv_id=%(archive)s AND s.musteri_id=%(cid)s
-                   AND EXISTS (SELECT 1 FROM vtysp.dmbgn_kaynak_davranislari d
-                               WHERE d.arsiv_id=s.arsiv_id AND d.oturum_id=s.oturum_id
-                                 AND d.asama='bef' AND d.sira <= 10 AND d.davranis_sirasi < s.toplama_sirasi)) AS uygun_kaynak_oturum_sayisi,
+                (SELECT count(*) FROM kaynak.dmbgn_ham_oturumlar s
+                 JOIN vtysp.kullanicilar m ON m.kaynak='dmbgn' AND m.kaynak_kullanici_id=s.user_id
+                 WHERE s.arsiv_id=%(archive)s AND m.musteri_id=%(cid)s) AS kaynak_oturum_sayisi,
+                (SELECT count(*) FROM kaynak.dmbgn_ham_oturumlar s
+                 JOIN vtysp.kullanicilar m ON m.kaynak='dmbgn' AND m.kaynak_kullanici_id=s.user_id
+                 WHERE s.arsiv_id=%(archive)s AND m.musteri_id=%(cid)s
+                   AND EXISTS (SELECT 1 FROM kaynak.dmbgn_ham_davranislar d
+                               WHERE d.arsiv_id=s.arsiv_id AND d.session_id=s.session_id
+                                 AND d.type='bef' AND d.rk <= 10 AND d.action_time < s.voucher_collect_time)) AS uygun_kaynak_oturum_sayisi,
                 (SELECT count(*) FROM vtysp.vitrin_olaylari v
                  WHERE v.musteri_id=%(cid)s AND v.olay_turu IN ('sepete_ekle', 'siparis_ver')) AS vitrin_davranis_sayisi,
                 (SELECT count(*) FROM vtysp.parti_satirlari r
@@ -387,6 +390,7 @@ def customer_profile(dsn, customer_id):
         "en_yuksek_siparis": _serial(row["en_yuksek_siparis"]) if row["en_yuksek_siparis"] is not None else 0.0,
         "en_dusuk_siparis": _serial(row["en_dusuk_siparis"]) if row["en_dusuk_siparis"] is not None else 0.0,
         "profil_kaynagi": row["profil_kaynagi"],
+        "son_oturum_id": row["son_oturum_id"],
         "notlar": row["notlar"],
         "olusturma_zamani": _serial(row["olusturma_zamani"]),
         "guncelleme_zamani": _serial(row["guncelleme_zamani"]),
@@ -416,7 +420,7 @@ STORE_FIELDS = CUSTOMER_FIELDS + ("uyelik_seviyesi", "notlar")
 PROFILE_SCOPES = {"musteri": CUSTOMER_FIELDS, "magaza": STORE_FIELDS}
 
 
-def save_customer_profile(dsn, raw_payload, kapsam="magaza"):
+def save_customer_profile(dsn, raw_payload, kapsam="magaza", oturum_id=None, yonetici=None):
     payload = validate_profile_payload(raw_payload)
     if not dsn:
         raise ProfileValidationError("PostgreSQL bağlantısı olmadan müşteri hesabı kaydedilemez.")
@@ -425,6 +429,7 @@ def save_customer_profile(dsn, raw_payload, kapsam="magaza"):
     values = ", ".join(f"%({name})s" for name in fields)
     updates = ", ".join(f"{name} = EXCLUDED.{name}" for name in fields)
     source_tag = "vitrin" if kapsam == "musteri" else "panel"
+    reason = "profil_guncelleme" if kapsam == "musteri" else "panel_guncelleme"
 
     with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn, conn.transaction():
         inserted = query(
@@ -436,17 +441,48 @@ def save_customer_profile(dsn, raw_payload, kapsam="magaza"):
         is_new = inserted.rowcount == 1
         if raw_payload.get("yeni_hesap") is True and not is_new:
             raise ProfileValidationError("Bu müşteri kodu zaten kullanılıyor; başka bir kod seçin.")
+        active_visit = None
+        visit_admin = yonetici
+        if oturum_id:
+            vrow = conn.execute("""
+                SELECT oturum_id::text AS oturum_id, yonetici FROM vtysp.vitrin_oturumlari
+                WHERE oturum_id=%s AND musteri_id=%s
+            """, (oturum_id, payload["musteri_id"])).fetchone()
+            if vrow:
+                active_visit = vrow["oturum_id"]
+                if not visit_admin:
+                    visit_admin = vrow["yonetici"]
         stored = query(
             conn,
             f"musteri_profil_kaydet_{kapsam}",
             f"""
-            INSERT INTO vtysp.musteri_profilleri (musteri_id, {columns}, profil_kaynagi, guncelleme_zamani)
-            VALUES (%(musteri_id)s, {values}, %(profil_kaynagi)s, now())
-            ON CONFLICT (musteri_id) DO UPDATE SET {updates}, guncelleme_zamani = now()
-            RETURNING uyelik_seviyesi, ortalama_sepet, alisveris_sikligi
+            INSERT INTO vtysp.musteri_profilleri (musteri_id, {columns}, profil_kaynagi, son_oturum_id, guncelleme_zamani)
+            VALUES (%(musteri_id)s, {values}, %(profil_kaynagi)s, %(son_oturum_id)s, now())
+            ON CONFLICT (musteri_id) DO UPDATE SET
+                {updates},
+                son_oturum_id = COALESCE(EXCLUDED.son_oturum_id, vtysp.musteri_profilleri.son_oturum_id),
+                guncelleme_zamani = now()
+            RETURNING ad_soyad, uyelik_seviyesi, tercih_kategori, cinsiyet, yas_seviyesi, alisveris_seviyesi,
+                      alisveris_sikligi, ortalama_sepet, toplam_siparis, indirimli_siparis_sayisi,
+                      en_yuksek_siparis, en_dusuk_siparis
             """,
-            {**payload, "profil_kaynagi": source_tag},
+            {**payload, "profil_kaynagi": source_tag, "son_oturum_id": active_visit},
         ).fetchone()
+        conn.execute("""
+            INSERT INTO vtysp.oturum_profil_degisiklikleri (
+                musteri_id, oturum_id, yonetici, kaynak, degisiklik_nedeni,
+                ad_soyad, uyelik_seviyesi, tercih_kategori, cinsiyet, yas_seviyesi, alisveris_seviyesi,
+                alisveris_sikligi, ortalama_sepet, toplam_siparis, indirimli_siparis_sayisi,
+                en_yuksek_siparis, en_dusuk_siparis
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """, (
+            payload["musteri_id"], active_visit, visit_admin, source_tag, reason,
+            stored["ad_soyad"], stored["uyelik_seviyesi"], stored["tercih_kategori"],
+            stored["cinsiyet"], stored["yas_seviyesi"], stored["alisveris_seviyesi"],
+            stored["alisveris_sikligi"], stored["ortalama_sepet"], stored["toplam_siparis"],
+            stored["indirimli_siparis_sayisi"], stored["en_yuksek_siparis"], stored["en_dusuk_siparis"],
+        ))
         _ensure_space_coordinates(
             conn,
             payload["musteri_id"],
@@ -613,6 +649,10 @@ def storefront_offer_source(dsn, customer_id, product_id=""):
         return None
     product_id = (product_id or "").strip()
 
+    # Vitrin hareketi varsa eski partinin skorunu yeni hareketler için kullanma.
+    eligible = eligible_coupons(dsn, customer_id, product_id, limit=20) if product_id else []
+    if eligible and eligible[0]["canli"]:
+        return dict(kaynak_turu="vitrin", parti=None, urun_id=product_id, uygun_kupon_sayisi=len(eligible))
     # 1) Önce müşterinin bu ürün için kaydedilmiş gerçek/panel skorlu partilerine bak
     batches = customer_manual_batches(dsn, customer_id, limit=15)
     for batch in batches:
@@ -637,7 +677,6 @@ def storefront_offer_source(dsn, customer_id, product_id=""):
 
     # 2) Müşterinin bu ürün için kaynak oturumu ve teklif öncesi davranışı varsa sabit modelle yeniden puanlanabilir
     if product_id:
-        eligible = eligible_coupons(dsn, customer_id, product_id, limit=20)
         if eligible:
             return {
                 "kaynak_turu": "sabit_dmbgn_hazir",
@@ -700,8 +739,8 @@ def storefront_offer_source(dsn, customer_id, product_id=""):
 STOREFRONT_COUPONS = 3
 
 
-def generate_storefront_offer(dsn, customer_id, product_id="b02-urun", scorer=None):
-    """Aktif müşteri ve ürün için yalnız kaynakta uygun oturumu bulunan kuponları sabit DMBGN modeliyle yeniden puanlar."""
+def generate_storefront_offer(dsn, customer_id, product_id="b02-urun", scorer=None, visit=None):
+    """Vitrin hareketleri varsa yeni grafı, yoksa uygun kaynak oturumlarını puanlar."""
     customer_id = (customer_id or "").strip()
     product_id = (product_id or "b02-urun").strip()
     if not customer_id or not re.fullmatch(r"[a-zA-Z0-9_-]{2,64}", customer_id):
@@ -748,13 +787,13 @@ def generate_storefront_offer(dsn, customer_id, product_id="b02-urun", scorer=No
         "satirlar": rows,
     }
     try:
-        scored = score_batch(dsn, batch, scorer=scorer or score_sessions)
+        scored = score_batch(dsn, batch, scorer=scorer or score_sessions, visit=visit)
     except ModelOfferError as exc:
         raise ProfileValidationError(str(exc)) from exc
 
     return {
         "kaynak_turu": "sabit_dmbgn",
-        "kaynak_etiketi": "DMBGN sabit model yeniden puanlaması",
+        "kaynak_etiketi": "Vitrin davranışları" if scored["veri_turu"] == "vitrin" else "DMBGN sabit model yeniden puanlaması",
         "parti": scored["parti"],
         "kosu_id": scored["sonuc"]["kosu_id"],
         "urun_id": product_id,

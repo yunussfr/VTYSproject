@@ -76,7 +76,7 @@ def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer="")
     if not dsn:
         catalog = form_catalog(None, None)
         names = {row["urun_id"]: row["urun_adi"] for row in catalog}
-        rows = [dict(urun_id=key, urun_adi=value, kategori_id=None, marka_id=None, fiyat_seviyesi=None,
+        rows = [dict(urun_id=key, urun_adi=value, kategori_id=None, marka_id=None, magaza_id=None, fiyat_seviyesi=None,
                      kaynak=None, kupon_sayisi=sum(row["urun_id"] == key for row in catalog))
                 for key, value in names.items() if search.lower() in (key + " " + value).lower()]
         rows.sort(key=lambda row: (-row["kupon_sayisi"], row["urun_id"]))
@@ -89,28 +89,38 @@ def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer="")
     params = dict(search=search.strip().lower(), after_id=after_id, after_count=after_count, limit=limit + 1,
                   customer=eligible_customer, archive=ARCHIVE_ID)
     where = """(%(search)s = '' OR strpos(lower(u.urun_id), %(search)s) > 0 OR strpos(lower(u.ad), %(search)s) > 0
-               OR u.kategori_id = %(search)s OR u.marka_id = %(search)s)"""
+               OR u.kategori_id = %(search)s OR u.marka_id = %(search)s OR u.magaza_id = %(search)s)"""
     if eligible_customer:
         cte = """
             WITH uygun_kombinasyonlar AS (
                 SELECT DISTINCT k.kombinasyon_id, q.kupon_id
-                FROM vtysp.dmbgn_kaynak_oturumlari s
-                JOIN vtysp.kampanyalar c ON c.kaynak_kampanya_id = s.kampanya
+                FROM kaynak.dmbgn_ham_oturumlar s
+                JOIN vtysp.kullanicilar m ON m.kaynak = 'dmbgn' AND m.kaynak_kullanici_id = s.user_id
+                JOIN vtysp.kampanyalar c ON c.kaynak_kampanya_id = s.campaign_name
                 JOIN vtysp.kombinasyonlar k
                   ON k.kampanya_id = c.kampanya_id
-                 AND k.minimum_sepet_tutari = s.minimum_sepet
-                 AND k.indirim_tutari = s.indirim
+                 AND k.minimum_sepet_tutari = s.voucher_min_spend
+                 AND k.indirim_tutari = s.voucher_discount
                 JOIN vtysp.kuponlar q
                   ON q.kombinasyon_id = k.kombinasyon_id
-                 AND q.kaynak_kupon_id = s.kaynak_kupon_id
-                WHERE s.arsiv_id = %(archive)s AND s.musteri_id = %(customer)s
+                 AND q.kaynak_kupon_id = s.promotion_id
+                WHERE s.arsiv_id = %(archive)s AND m.musteri_id = %(customer)s
                   AND q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari
-                  AND EXISTS (SELECT 1 FROM vtysp.dmbgn_kaynak_davranislari d
-                              WHERE d.arsiv_id = s.arsiv_id AND d.oturum_id = s.oturum_id
-                                AND d.asama = 'bef' AND d.sira <= 10 AND d.davranis_sirasi < s.toplama_sirasi)
+                  AND EXISTS (SELECT 1 FROM kaynak.dmbgn_ham_davranislar d
+                              WHERE d.arsiv_id = s.arsiv_id AND d.session_id = s.session_id
+                                AND d.type = 'bef' AND d.rk <= 10 AND d.action_time < s.voucher_collect_time)
                   AND NOT EXISTS (SELECT 1 FROM vtysp.atamalar a JOIN vtysp.teklifler t USING (teklif_id)
                                   JOIN vtysp.skorlar x USING (skor_id) JOIN vtysp.parti_satirlari r USING (parti_id,satir_anahtari)
                                   WHERE r.musteri_id = %(customer)s AND r.kupon_id = q.kupon_id)
+                UNION
+                SELECT k.kombinasyon_id, q.kupon_id
+                FROM vtysp.kuponlar q JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
+                JOIN vtysp.kampanyalar c USING (kampanya_id)
+                WHERE q.kaynak_kupon_id ~ '^[0-9]+$' AND q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari
+                  AND EXISTS (SELECT FROM vtysp.model_davranislari WHERE musteri_id=%(customer)s)
+                  AND NOT EXISTS (SELECT FROM vtysp.atamalar a JOIN vtysp.teklifler t USING (teklif_id)
+                                  JOIN vtysp.skorlar x USING (skor_id) JOIN vtysp.parti_satirlari r USING (parti_id,satir_anahtari)
+                                  WHERE r.musteri_id=%(customer)s AND r.kupon_id=q.kupon_id)
             ),
             kombinasyon_sayilari AS (
                 SELECT kombinasyon_id, count(*) AS sayi FROM uygun_kombinasyonlar GROUP BY kombinasyon_id
@@ -129,7 +139,7 @@ def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer="")
                           params).fetchone()["n"]
             rows = query(conn, "uygun_urunler", f"""
                 {cte}
-                SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.marka_id, u.fiyat_seviyesi, u.kaynak,
+                SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.marka_id, u.magaza_id, u.fiyat_seviyesi, u.kaynak,
                        uu.uygun_kupon_sayisi AS kupon_sayisi
                 FROM uygun_urunler uu
                 JOIN vtysp.urunler u USING (urun_id)
@@ -160,7 +170,7 @@ def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer="")
                     FROM vtysp.urun_kombinasyonlari uc JOIN gecerli_kuponlar g USING (kombinasyon_id)
                     GROUP BY uc.urun_id
                 )
-                SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.marka_id, u.fiyat_seviyesi, u.kaynak,
+                SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.marka_id, u.magaza_id, u.fiyat_seviyesi, u.kaynak,
                        coalesce(ks.sayi, 0) AS kupon_sayisi
                 FROM vtysp.urunler u
                 LEFT JOIN kupon_sayilari ks USING (urun_id)
@@ -180,7 +190,7 @@ def product_detail(dsn, product):
         return next((row for row in products(None, limit=100)["urunler"] if row["urun_id"] == product), None)
     with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
         return query(conn, "urun_ayrinti", """
-            SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.marka_id, u.fiyat_seviyesi, u.kaynak,
+            SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.marka_id, u.magaza_id, u.fiyat_seviyesi, u.kaynak,
                    (SELECT count(DISTINCT q.kupon_id) FROM vtysp.urun_kombinasyonlari uc
                     JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
                     JOIN vtysp.kampanyalar c USING (kampanya_id)

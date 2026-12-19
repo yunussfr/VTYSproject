@@ -1,4 +1,4 @@
-"""Sabit arşiv oturumları için CPU üzerinde gerçek DMBGN yeniden puanlama servisi."""
+"""Arşiv ve vitrin davranışlarını aynı DMBGN ağırlıklarıyla puanlar."""
 import hashlib
 import json
 import math
@@ -7,6 +7,7 @@ import threading
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 
 
 RUN = "bebfb57bfab2da18"
@@ -46,6 +47,14 @@ class ReplayModel:
                                [reference[key][name] for name in sorted(reference[key])], rtol=0, atol=1e-9):
                 raise ValueError("Model ön işleme katsayıları arşivle uyuşmuyor.")
         self.ns = namespace
+        # Yeni graflar için arşiv kimliklerinin dışında geçici yer ayır.
+        import torch
+        self.offset = len(namespace["session_ids"]) + 1
+        embeddings = namespace["model"].embedding_dict
+        for field in ("session_id", "hist_sid"):
+            weight = embeddings[field].weight.detach()
+            embeddings[field] = torch.nn.Embedding.from_pretrained(
+                torch.cat([weight, weight.new_zeros((106, weight.shape[1]))]))
         self.lock = threading.Lock()
         self.index = {}
         for split, frame, tensor in (("train", namespace["train"], namespace["x_train"]),
@@ -54,6 +63,68 @@ class ReplayModel:
             for index, row in enumerate(frame.itertuples(index=False)):
                 self.index[str(row.session_id)] = (split, tensor, index, str(row.user_id),
                                                    str(row.promotion_id), int(row.voucher_collect_time))
+
+    def score_live(self, data):
+        import numpy as np
+        ns = self.ns
+        vocab = ns["vocabularies"]
+        offers, profile = data["kuponlar"], data["profil"]
+        if not 1 <= len(offers) <= 100 or len(data["gecmis"]) > ns["SEQUENCE"]:
+            raise ValueError
+        graphs = {}
+
+        def graph(sid, offer, events):
+            if not 1 <= len(events) <= 20:
+                raise ValueError
+            anchor = np.array([int(offer["kaynak_kupon_id"]), sid, offer["minimum_sepet"], offer["indirim"]], dtype=np.int64)
+            views = {}
+            for kind, key in (("sepet", "b_atc"), ("siparis", "b_ord")):
+                nodes = [[e[k] for k in ("urun_kaynak_id", "kategori_id", "marka_id", "fiyat_seviyesi")]
+                         for e in events if e["tur"] == kind][-10:]
+                if nodes:
+                    x, edges = ns["build_graph"](anchor, np.asarray(nodes, dtype=np.int64), True)
+                    views[key] = SimpleNamespace(x=x, edge_index=edges)
+            if not views:
+                raise ValueError
+            graphs[sid] = views
+
+        history = []
+        for i, old in enumerate(data["gecmis"]):
+            sid = self.offset + 100 + i
+            graph(sid, old, old["davranislar"])
+            history.append((old["kampanya_id"], sid, vocab["promotion_id"].get(old["kaynak_kupon_id"], 0)))
+        cases = []
+        for i, offer in enumerate(offers):
+            sid = self.offset + i
+            graph(sid, offer, data["davranislar"])
+            pid = vocab["promotion_id"].get(offer["kaynak_kupon_id"], 0)
+            case = dict(promotion_id=pid, sid=pid, session_id=sid)
+            for field, name in zip(ns["PROFILE"], ("cinsiyet", "yas_seviyesi", "alisveris_seviyesi")):
+                # Eğitimdeki bilinmeyen kategori indeksi. Eksik demografiyi tahmin etme.
+                case[field] = 0 if profile[name] is None else vocab[field].get(profile[name], 0)
+            dense = [offer["minimum_sepet"], offer["indirim"]] + [
+                profile[k] for k in ("siparis_sayisi", "toplam_tutar", "indirimli_siparis_sayisi",
+                                      "en_yuksek_siparis", "ortalama_siparis", "en_dusuk_siparis")]
+            for field, value in zip(ns["DENSE"], dense, strict=True):
+                if not math.isfinite(value) or value < 0:
+                    raise ValueError
+                case[field] = (value - ns["center"][field]) / ns["scale"][field]
+            past = [(s, p) for campaign, s, p in history if campaign != offer["kampanya_id"]]
+            case["keys_length"] = len(past)
+            padded = past + [(0, 0)] * (ns["SEQUENCE"] - len(past))
+            case["hist_sid"], case["hist_promotion_id"] = zip(*padded)
+            cases.append(case)
+        batch = ns["packed"]({key: np.asarray([c[key] for c in cases], dtype=np.float32) for key in cases[0]})
+        with self.lock:
+            ns["graphs"].update(graphs)
+            try:
+                raw = ns["predict_model"](batch)
+            finally:
+                for sid in graphs:
+                    ns["graphs"].pop(sid, None)
+        return {"model_kosu_id": RUN, "skor_zamani": datetime.now(timezone.utc).isoformat(),
+                "tahminler": [{"kupon_id": o["kupon_id"], "skor": float(v)}
+                              for o, v in zip(offers, self.calibrate(raw), strict=True)]}
 
     def score(self, sessions):
         import numpy as np
@@ -67,16 +138,21 @@ class ReplayModel:
         batch = torch.stack([self.index[item][1][self.index[item][2]] for item in sessions])
         with self.lock:
             raw = self.ns["predict_model"](batch)
-        cal = self.ns["recorded"]["calibration"]
-        clipped = np.clip(raw.astype(np.float64), 1e-7, 1 - 1e-7)
-        values = 1 / (1 + np.exp(-(cal["slope"] * np.log(clipped / (1 - clipped)) + cal["intercept"]))) if cal["applied"] else raw
-        if not all(math.isfinite(float(value)) and 0 <= value <= 1 for value in values):
-            raise ValueError("Model sonlu bir olasılık üretmedi.")
+        values = self.calibrate(raw)
         produced = datetime.now(timezone.utc).isoformat()
         return {"model_kosu_id": RUN, "skor_zamani": produced, "tahminler": [
             {"oturum_id": item, "kaynak_musteri_id": self.index[item][3], "kaynak_kupon_id": self.index[item][4],
              "kaynak_toplama_sirasi": self.index[item][5], "veri_bolumu": self.index[item][0], "skor": float(score)}
             for item, score in zip(sessions, values)]}
+
+    def calibrate(self, raw):
+        import numpy as np
+        cal = self.ns["recorded"]["calibration"]
+        clipped = np.clip(raw.astype(np.float64), 1e-7, 1 - 1e-7)
+        values = 1 / (1 + np.exp(-(cal["slope"] * np.log(clipped / (1 - clipped)) + cal["intercept"]))) if cal["applied"] else raw
+        if not all(math.isfinite(float(value)) and 0 <= value <= 1 for value in values):
+            raise ValueError("Model sonlu bir olasılık üretmedi.")
+        return values
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -98,13 +174,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
-            if not 0 < size <= 16000 or self.headers.get_content_type() != "application/json":
+            if not 0 < size <= 256000 or self.headers.get_content_type() != "application/json":
                 raise ValueError("Geçersiz istek.")
             request = json.loads(self.rfile.read(size))
+            if isinstance(request, dict) and set(request) == {"vitrin"}:
+                return self.reply(MODEL.score_live(request["vitrin"]))
             if not isinstance(request, dict) or set(request) != {"oturumlar"}:
                 raise ValueError("Geçersiz istek.")
             return self.reply(MODEL.score(request["oturumlar"]))
-        except (ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError, OverflowError):
             return self.reply({"mesaj": "Model girdisi doğrulanamadı."}, 400)
 
     def log_request(self, code="-", size="-"):

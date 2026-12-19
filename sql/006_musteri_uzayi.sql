@@ -1,16 +1,28 @@
 \set ON_ERROR_STOP on
 BEGIN;
 
--- Mevcut vtysp.kullanicilar tablosuna dokunmadan 3B uzay koordinatlarını tutan yardımcı tablo.
+-- 3NF küme sözlüğü: cluster_id -> (segment_adi, segment_etiketi)
+CREATE TABLE IF NOT EXISTS vtysp.musteri_kumeleri (
+    cluster_id smallint PRIMARY KEY,
+    segment_adi text NOT NULL UNIQUE CHECK (btrim(segment_adi) <> ''),
+    segment_etiketi text NOT NULL CHECK (btrim(segment_etiketi) <> '')
+);
+
+INSERT INTO vtysp.musteri_kumeleri (cluster_id, segment_adi, segment_etiketi)
+VALUES
+    (0, 'Premium', 'Sadık Müşteri Kümesi'),
+    (1, 'Yeni', 'Yeni Müşteri Kümesi'),
+    (2, 'Standart', 'Standart Müşteri Kümesi')
+ON CONFLICT (cluster_id) DO NOTHING;
+
+-- Mevcut vtysp.kullanicilar tablosuna dokunmadan 3B uzay koordinatlarını tutan tablo (3NF).
 CREATE TABLE IF NOT EXISTS vtysp.musteri_uzay_koordinatlari (
     musteri_id vtysp.kimlik PRIMARY KEY REFERENCES vtysp.kullanicilar (musteri_id) ON DELETE CASCADE,
     x double precision NOT NULL,
     y double precision NOT NULL,
     z double precision NOT NULL,
     uniqueness_score numeric(5,4) NOT NULL CHECK (uniqueness_score BETWEEN 0 AND 1),
-    cluster_id smallint NOT NULL CHECK (cluster_id IN (0, 1, 2)),
-    segment_adi text NOT NULL CHECK (segment_adi IN ('Premium', 'Yeni', 'Standart')),
-    segment_etiketi text NOT NULL,
+    cluster_id smallint NOT NULL REFERENCES vtysp.musteri_kumeleri (cluster_id),
     guncelleme_zamani timestamptz NOT NULL DEFAULT now()
 );
 
