@@ -16,7 +16,7 @@ docker compose exec app python -m autokdd --parti b02-gecerli
 
 [Kupon paneli](http://127.0.0.1:8030) yalnızca yerel makineden açılır. PostgreSQL 17 hazır olunca `migrate` şemayı ve örnek kataloğu kurar. `Exited (0)` başarılı kurulum anlamına gelir. Uygulama bundan sonra başlar. İlk CLI çağrısı beş satır ekler. Tekrar denemeleri yeni koşu açar ve sıfır satır ekler.
 
-İlk çalıştırmadan önce isterseniz `.env.example` dosyasını `.env` olarak kopyalayıp portu ve yerel parolayı değiştirin. Varsayılan parola yalnız yerel ders demosu içindir. Veritabanı portu ana makineye açılmaz. `docker compose down` servisleri durdurur ve proje verisini yerel volume içinde korur. Aynı portta ayrıca Python panelini başlatmayın.
+İlk çalıştırmadan önce isterseniz `.env.example` dosyasını `.env` olarak kopyalayıp portları ve yerel parolayı değiştirin. Varsayılan parola yalnız yerel ders demosu içindir. DataGrip için PostgreSQL yalnızca yerel makinede `127.0.0.1:55432` üzerinden erişilebilir (veritabanı ve kullanıcı: `vtys`). `docker compose down` servisleri durdurur ve proje verisini yerel volume içinde korur. Aynı portta ayrıca Python panelini başlatmayın.
 
 ## DMBGN ürünleri
 

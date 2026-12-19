@@ -375,3 +375,5 @@ main.content{padding:var(--space-8);max-width:1280px}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
+.accept-notification{position:fixed;right:var(--space-6);bottom:var(--space-6);z-index:var(--z-dialog);padding:var(--space-3) var(--space-5);border-radius:var(--radius-md);background:var(--color-primary);color:var(--color-on-primary);font-weight:650;box-shadow:var(--shadow-lg)}
+.accept-notification[hidden]{display:none}

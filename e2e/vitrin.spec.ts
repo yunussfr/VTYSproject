@@ -94,19 +94,29 @@ test.describe('Mağaza vitrini', () => {
   test('önerilen kupon indirimli fiyatı gösterir, ret fiyatı geri getirir', async ({ page }) => {
     test.skip(!yazabilir, 'Veritabanına teklif yazar; VTYS_E2E_YAZ=1 ile çalıştırın.');
     await page.goto(`/magaza?musteri=${MUSTERI}`);
-    await page.locator('#store-product-grid .store-card').first().click();
-    await page.locator('#store-start').click();
-    await expect(page.locator('#store-offer .ticket')).toBeVisible({ timeout: 60_000 });
-    await expect(page.locator('#store-offer .ticket')).toContainText('Kupon kodu');
+    // Ürünler kupon sayısına göre sıralı; sepet alt sınırına 99 adetle ulaşılabilen ilk kuponu bul.
     const not = page.locator('#store-price-note');
-    if (await not.isVisible()) await not.getByRole('button').click();
-    await expect(page.locator('#store-price s')).toBeVisible();
+    let bulundu = false;
+    for (let i = 0; i < 10 && !bulundu; i++) {
+      await page.locator('#store-product-grid .store-card').nth(i).click();
+      await expect(page.locator('#store-start').or(page.locator('#store-status').filter({ hasText: /\S/ }))).toBeVisible({ timeout: 15_000 });
+      if (!(await page.locator('#store-start').isVisible())) { await page.goBack(); continue; }
+      await page.locator('#store-start').click();
+      // Önceki koşular bu ürünün kuponlarını tüketmiş olabilir: o zaman sıradaki ürüne geçilir.
+      await expect(page.locator('#store-offer .ticket').or(page.getByText('sunabileceğimiz bir kupon yok'))).toBeVisible({ timeout: 60_000 });
+      if (!(await page.locator('#store-offer .ticket').isVisible())) { await page.goBack(); continue; }
+      await expect(page.locator('#store-offer .ticket')).toContainText('Kupon kodu');
+      if (await not.getByRole('button').isVisible()) await not.getByRole('button').click();
+      bulundu = await page.locator('#store-price s').isVisible();
+      if (!bulundu) await page.goBack();
+    }
+    expect(bulundu).toBe(true);
     await expect(page.locator('#store-price .price-tag')).toHaveText('Kuponu kabul ederseniz');
     while (await page.locator('#store-offer button[data-action="ret"]').isVisible()) {
       await page.locator('#store-offer button[data-action="ret"]').click();
       await page.waitForTimeout(800);
       if (!(await page.locator('#store-offer .ticket').isVisible())) break;
-      if (await not.isVisible()) await not.getByRole('button').click();
+      if (await not.getByRole('button').isVisible()) await not.getByRole('button').click();
     }
     await expect(page.locator('#store-price s')).toHaveCount(0);
   });
