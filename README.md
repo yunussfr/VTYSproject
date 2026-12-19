@@ -1,28 +1,171 @@
-# VTYSproject
-vtys ( data manager system) Our project for the course, in which we use AutoKDD and PostgreSQL
+# Kupon Atölyesi (VTYSproject)
 
-[21 Aralık sunum rehberi ve SQL kanıtları](docs/y07.md) · [Görev durumu](docs/tally.md)
+Veritabanı Yönetim Sistemleri dersi projesi: PostgreSQL üzerinde çalışan, AutoKDD veri sözleşmesiyle beslenen ve DMBGN modeliyle kişiye özel kupon öneren bir kupon modülü ile bu modülü kullanan örnek bir mağaza vitrini.
 
-## Docker Compose ile başlatma
+[21 Aralık sunum rehberi ve SQL kanıtları](docs/y07.md) · [Sunum hesapları](docs/sunum-hesaplari.md) · [Görev durumu](docs/tally.md)
 
-Proje kökünden çalıştırın. Docker Compose v2 veya üstü gerekir.
+## Hızlı başlangıç
+
+Docker Compose v2 gerekir. Proje kökünde:
 
 ```sh
 docker compose up -d --build
 docker compose ps -a
-docker compose exec app python -m autokdd --dosya examples/b02/gecerli.json
-docker compose exec app python -m autokdd --parti b02-gecerli
 ```
 
-[Kupon paneli](http://127.0.0.1:8030) yalnızca yerel makineden açılır. PostgreSQL 17 hazır olunca `migrate` şemayı ve örnek kataloğu kurar. `Exited (0)` başarılı kurulum anlamına gelir. Uygulama bundan sonra başlar. İlk CLI çağrısı beş satır ekler. Tekrar denemeleri yeni koşu açar ve sıfır satır ekler.
+`migrate` servisi şemayı kurar ve `Exited (0)` ile biter; ardından `db`, `app`, `vitrin` ve `dmbgn-model` sağlıklı (`healthy`) görünür. İki uygulama açılır, ikisi de yalnız bu makineden erişilebilir:
 
-İlk çalıştırmadan önce isterseniz `.env.example` dosyasını `.env` olarak kopyalayıp portları ve yerel parolayı değiştirin. Varsayılan parola yalnız yerel ders demosu içindir. DataGrip için PostgreSQL yalnızca yerel makinede `127.0.0.1:55432` üzerinden erişilebilir (veritabanı ve kullanıcı: `vtys`). `docker compose down` servisleri durdurur ve proje verisini yerel volume içinde korur. Aynı portta ayrıca Python panelini başlatmayın.
+| Uygulama | Adres | Kim kullanır |
+|---|---|---|
+| Kupon paneli (kupon modülü) | http://127.0.0.1:8030 | Mağaza personeli |
+| Mağaza vitrini | http://127.0.0.1:8031/magaza | Müşteri |
+
+Model ağırlıkları ve DMBGN arşivi depoda yoktur. Kişiye özel kuponların, müşteri adlarının ve 3B haritanın görünmesi için yeni bir makinede bir kez **Sunum makinesini hazırlama** adımlarını uygulayın.
+
+`docker compose down` servisleri durdurur, veriler yerel volume'da kalır. PostgreSQL DataGrip vb. için yalnız yerel makinede `127.0.0.1:55432` adresindedir (veritabanı ve kullanıcı `vtys`, şifre `local-demo-only`).
+
+## İki tarafa giriş
+
+Panel ve vitrin ayrı uygulamalardır, ayrı oturum açılır. Aynı tarayıcıda ikisi aynı anda açık kalabilir.
+
+### Panel: mağaza personeli
+
+1. http://127.0.0.1:8030 adresini açın; oturum yoksa giriş sayfasına yönlendirilirsiniz.
+2. E-posta `yonetici@kuponatolyesi.test`, şifre `local-demo-only`.
+3. Sol menüde **Müşteriler**, **Genel bakış**, **Kupon girişi**, **Kayıtlı adaylar** ve **Model tahminleri** ekranları açılır. Çıkış sol alttaki **Çıkış** düğmesindedir.
+
+Personel müşteri yerine geçemez: panel modelin tekliflerini önizler, kabul ve ret kararını müşteri vitrinde verir.
+
+### Vitrin: müşteri
+
+http://127.0.0.1:8031/magaza adresinde katalog girişsiz gezilir. Kupon görmek, sepete eklemek ve sipariş vermek için sağ üstteki **Giriş yap** menüsünü kullanın. Giriş ekranında üç sekme vardır:
+
+| Sekme | Ne zaman | Gerekenler |
+|---|---|---|
+| **Giriş** | Hesabı açık müşteri | E-posta ve şifre |
+| **Hesabımı etkinleştir** | DMBGN'den aktarılan, geçmişi olan ama henüz şifresi olmayan müşteri | Müşteri numarası (ör. 9648), e-posta, yeni şifre (en az 8 karakter) |
+| **Yeni üyelik** | Geçmişi olmayan yeni müşteri | Ad soyad, e-posta, şifre |
+
+Etkinleştirme her müşteri için bir kez yapılır; sonra e-posta ve şifreyle girilir. Gerçek üründe bu adım SMS veya e-posta koduyla doğrulanır, demoda kod adımı yoktur. Yeni üyelere ilk alışverişlerinden sonra kupon önerilir.
+
+### Sunum hesapları
+
+Bütün şifreler `local-demo-only`. Ayrıntı ve canlı etkinleştirme için hazır müşteri numaraları: [docs/sunum-hesaplari.md](docs/sunum-hesaplari.md).
+
+| Taraf | E-posta | Müşteri no | Ad soyad |
+|---|---|---|---|
+| Panel | `yonetici@kuponatolyesi.test` | — | Personel |
+| Vitrin | `fatma.ozturk@ornek.test` | 6777 | Fatma Öztürk (panelin varsayılan müşterisi) |
+| Vitrin | `ozlem.celik@ornek.test` | 3912 | Özlem Çelik |
+| Vitrin | `hulya.bulut@ornek.test` | 11420 | Hülya Bulut |
+| Vitrin | `kamil.arslan@ornek.test` | 4875 | Kamil Arslan |
+
+Hesaplar `docker compose up` sırasında kendiliğinden açılır (`VTYS_DEMO_HESAPLARI=1`); elle yeniden açmak için `docker compose exec app python -m autokdd.hesap`.
+
+## Sunum akışı
+
+1. **Panel → Müşteriler → 3B harita**: müşteri kümeleri ve benzerlik bağları; Fatma Öztürk'e tıklayıp bilgi kartını gösterin.
+2. **Vitrin**: Fatma Öztürk olarak girin, **Yalnız bana uygun kuponlu ürünler** süzgeciyle bir ürün açın ve **Kuponu göster**. Kupon, sabit DMBGN ağırlıklarıyla o anda puanlanır.
+3. **Reddet → Başka Teklif İste → Kabul Et**, adedi sepet alt sınırına çıkarın, **Sipariş ver**. Üstü çizili fiyat ve ödenen tutar görünür; **Hesabım** altında Kuponlarım, Sepetim ve Siparişlerim güncellenir.
+4. **Panel → Genel bakış**: aynı müşterinin kabul ettiği kupon ve vitrin hareketleri. **Model tahminleri**: modelin teklif sıralaması ve hangi kuponun gösterildiği.
+5. **Panel → Kupon girişi → Bir müşteri kümesine**: küme teklifi kabul edilir, **Kabul edilen küme teklifleri** listesine düşer.
+6. Yetkilendirme: README'deki iki `curl` örneğiyle mağaza anahtarının yalnız kendi müşterisine eriştiğini (200 / 403) gösterin.
+
+SQL kanıtları ve komut satırı adımları [sunum rehberindedir](docs/y07.md). Sunumdan önce panelde gerçek hareket birikmesi için `python3 scripts/vitrin_oynat.py` dört sunum hesabıyla vitrine girip alışveriş yapar.
+
+## Sunum makinesini hazırlama (bir kez)
+
+Compose çalışırken, sırayla:
+
+1. **Model ve arşiv**: [Drive koşusunu](https://drive.google.com/drive/folders/1FhGqxtz6ZYVibAd4GRibHRFXvhUTycDo) `artifacts/dmbgn/` altına koyun (bkz. **DMBGN ağırlıklarından model skoru**), sonra **DMBGN arşivini PostgreSQL’e aktarma** bölümündeki iki komutu çalıştırın.
+2. **Görünüm verisi**: **Vitrin süs verisi** bölümündeki iki komut (adlar ve internetsiz sunum için ürün görselleri), ardından `docker compose up -d --build app vitrin`.
+3. **3B harita**: `docker compose exec -T app python -m autokdd.uzay --limit 13150`.
+4. İsteğe bağlı: `python3 scripts/vitrin_oynat.py` ile örnek alışveriş hareketleri.
+
+`/dmbgn/durum` (panelde **Kupon girişi** üstündeki durum satırı) arşivin ve modelin hazır olduğunu gösterir.
+
+## Mimari ve yetkilendirme
+
+Kupon modülü gerçek bir mağazaya bağlanacak bir hizmet gibi çalışır. Compose'da üç taraf vardır:
+
+```
+ Müşteri tarayıcısı ──(e-posta+şifre, vitrin_oturum çerezi)──▶ Vitrin :8031  (vitrin/__main__.py)
+                                                                   │  Authorization: Bearer vitrin.<anahtar>
+                                                                   │  X-Musteri-Kimligi: <oturumdaki müşteri>
+                                                                   ▼
+ Personel tarayıcısı ──(e-posta+şifre, kupon_oturum çerezi)──▶ Kupon modülü :8030 (panel/__main__.py) ──▶ PostgreSQL
+```
+
+| Katman | Kim | Nasıl doğrulanır | Neye erişir |
+|---|---|---|---|
+| Panel girişi | Mağaza personeli | `POST /giris`, imzalı HttpOnly çerez (8 saat) | Panelin bütün ekranları ve uçları |
+| Vitrin girişi | Müşteri | Vitrinin kendi `POST /giris` ucu, ayrı sırla imzalı çerez | Yalnız kendi profili, kuponları ve hareketleri |
+| Mağaza anahtarı | Vitrin sunucusu | `Authorization: Bearer <mağaza>.<anahtar>` | Yalnız mağaza uçları: `/urunler`, `/urun`, `/magaza-teklifleri`, `/musteri-profil` (okuma), `/musteri-atamalari`, `/vitrin-sepet`, `/vitrin-siparisleri`, `/vitrin-olay`, `/vitrin-sepetten-cikar`, `/magaza-teklif-uret`, `/teklif`, `/hesabim` |
+
+Anahtar tarayıcıya hiç gitmez; vitrin sunucusu her isteğe oturumdaki müşteriyi kendisi yazar. Kupon modülü ayrıca istekteki her müşteri kimliğinin (sorgu parametresi, gövdedeki `musteri_id`, partinin satırları, `teklif_id`'nin sahibi) `X-Musteri-Kimligi` ile aynı olduğunu denetler; başka müşterinin teklifini kabul etmeye çalışan istek `403` alır. Personel müşteri yerine geçemez: panel teklifleri yalnız önizler (**Önerilen teklifleri göster**), kabul ve ret kararını müşteri vitrinde verir.
+
+Tek tablo yeterlidir: `demo.hesaplar (kullanici_adi, sifre_ozeti, rol, musteri_id)`. `rol` müşteri, personel veya mağazadır; müşteri hesabı `demo.kullanicilar` kaydına bağlıdır. Şifreler ve mağaza anahtarı tuzlu scrypt özetiyle saklanır (Python standart kitaplığı, ek bağımlılık yok); oturumlar sunucuda tutulmaz, HMAC ile imzalanmış çerezdir.
+
+DMBGN'den aktarılan 13 bin müşterinin kaydı, geçmişi ve skorları vardır ama şifresi yoktur; gerçek bir mağazanın eski sistemden taşıdığı müşteriler gibi. Bu yüzden vitrinde **Hesabımı etkinleştir** adımı vardır (bkz. **İki tarafa giriş**).
+
+### Giriş bilgilerini değiştirme
+
+Bütün şifreler, mağaza anahtarı ve çerez sırları `.env` ile değiştirilir (`VTYS_PERSONEL_KULLANICI`, `VTYS_PERSONEL_SIFRE`, `VTYS_MAGAZA_ANAHTARI`, `VTYS_OTURUM_SIRRI`, `VTYS_VITRIN_SIRRI`); varsayılanlar yalnız yerel ders demosu içindir. Hesaplar elle de hazırlanabilir: `docker compose exec app python -m autokdd.hesap`.
+
+Mağaza anahtarıyla doğrudan deneme:
+
+```bash
+curl -H 'Authorization: Bearer vitrin.local-demo-only-vitrin' -H 'X-Musteri-Kimligi: dmbgn-6777' \
+     'http://127.0.0.1:8030/musteri-atamalari?musteri=dmbgn-6777'   # 200
+curl -H 'Authorization: Bearer vitrin.local-demo-only-vitrin' -H 'X-Musteri-Kimligi: dmbgn-6777' \
+     'http://127.0.0.1:8030/musteri-atamalari?musteri=dmbgn-3912'   # 403
+```
+
+Demo kapsamı dışında kalanlar: giriş denemesi sınırlama, oturum iptali (çerez süresi dolana kadar geçerlidir), etkinleştirmede SMS/e-posta doğrulaması ve HTTPS (`Secure` çerez bayrağı).
+
+## Panel ekranları (B03)
+
+Panel Compose ile açılır (http://127.0.0.1:8030). Compose dışında çalıştırmak için Python 3.11+ ile `python -m pip install -r panel/requirements.txt` ve `VTYS_DEMO_DSN='dbname=vtys' python -m panel`. Panelin sol menüsünde **Müşteriler**, **Genel bakış**, **Kupon girişi**, **Kayıtlı adaylar** ve **Model tahminleri** ekranları vardır. Seçili müşteri üst çubukta durur ve adres çubuğunda `?musteri=` olarak saklanır. **Müşteriler** ekranında ad soyad veya müşteri numarasıyla arayın ya da listeyi veya **3B harita** görünümünü kullanın (haritada nokta sayısı 300'er artırılıp azaltılır; boş yere tıklamak seçimi kaldırır). **Yeni müşteri** ve üst çubuktaki **Profili düzenle** profil formunu açar. **Genel bakış** profil alanlarını, DMBGN canlı girdi uyumunu, kabul edilen teklifleri ve vitrin hareketlerini gösterir.
+
+**Kupon girişi** ekranında önce teklif türünü seçin. **Seçili müşteriye** teklifte kupon listesi yalnız müşterinin DMBGN kaynak oturumu ve teklif öncesi davranış verisi bulunan kuponları gösterir (`GET /dmbgn/uygun-kuponlar`); **Yalnız seçili müşteriye uygun kuponu olan ürünler** ürün listesini buna göre süzer. Kuponları **Adaya ekle** ile seçip **Modelle puanla ve teklif al** düğmesine basın: adaylar sabit DMBGN ağırlıklarıyla yeniden puanlanır, kaydedilir (`POST /dmbgn/teklif-uret`) ve en yüksek puanlı kupon teklif edilir. **Bir müşteri kümesine** teklifte ürünün atanabilir kuponları listelenir; teklif, kümedeki kişilerin kayıtlı tahminlerinin ortalamasıyla seçilir ve küme kararı kişilere kupon atamaz (`POST /kume-teklif`); kabul edilen son 100 küme kararı aynı ekranın altında listelenir. Teklif saati Türkiye saatiyle 10.00 olarak alınır. Formda seçilen son geçerli günün ertesi 00.00 değeri sözleşmedeki hariç bitiş zamanıdır. Ekranın üstündeki durum satırı kaynak arşivinin ve model servisinin hazır olup olmadığını gösterir (`GET /dmbgn/durum`).
+
+Puanlamadan sonra aday kartları kullanım olasılığını, **Önerilen teklifleri göster** ise modelin tekliflerini skor sırasıyla ve her birinin durumunu (şu an müşteriye önerilen, sırada, gösterildi, müşteri kabul/ret etti) listeler; personel bu ekranda karar vermez. Kaydedilen partiler **Kayıtlı adaylar** ekranında kalır. Aday kartındaki sayı, aynı kombinasyonun `demo.atamalar` tablosunda kupon atanmış benzersiz müşteri sayısıdır. **Teknik ayrıntılar** altında SQL kanıtı için kimlikler ve **JSON indir** bulunur.
+
+## Mağaza vitrini
+
+[Mağaza vitrini](http://127.0.0.1:8031/magaza) ayrı bir uygulamadır (`vitrin/__main__.py`) ve katalogla açılır; katalog girişsiz gezilir, kupon, sepet ve sipariş giriş ister; giriş sayfası `?giris=1`, ürün sayfası `?urun=`, hesap sayfası `?hesap=1` adresindedir ve tarayıcının geri düğmesi çalışır. Vitrin, bir mağazanın ürün sayfasında mevcut teklif API’siyle kuponu nasıl gösterip müşteri kararını ve alışveriş davranışlarını kaydedebildiğini örnekler. Vitrin yalnız müşterinin göreceği alanları içerir: aranabilir ürün ızgarası (**Yalnız bana uygun kuponlu ürünler** süzgeciyle), ürün kartında **Sepete ekle** / **Sipariş ver** işlemleri, kupon teklifi ve **Hesabım** altında iletişim + demografi bilgileri, **Kuponlarım** (kullanılabilir / kullanıldı / süresi doldu), **Sepetim** ve **Siparişlerim**. Fiyat adet × birim fiyattır; kabul edilen kupon sepet alt sınırına ulaşınca üstü çizili fiyatla uygulanır. Vitrin indirimsiz toplamı gönderir, kupon modülü kuponun bu müşteriye ve ürüne ait, geçerli ve kullanılmamış olduğunu denetleyip indirimi kendisi düşer. Kuponlar üretildikleri gün geçerlidir ve bir kez kullanılır. Model skoru ve teknik kimlikler vitrinde gösterilmez. Hesap değiştirmek için sağ üstteki menüden çıkış yapıp başka hesapla girin. **Bilgilerimi düzenle** yalnız müşteriye açık iletişim ve demografi alanlarını değiştirir (`POST /hesabim`). Üyelik seviyesi ve mağaza notu paneldeki profil düzenleyicide kalır. Sipariş istatistikleri (`ortalama_sepet`, `alisveris_sikligi`, `toplam_siparis`, `indirimli_siparis_sayisi`, `en_yuksek_siparis`, `en_dusuk_siparis`) hiçbir formdan elle yazılmaz; DMBGN kaynak aktarımından ve vitrindeki gerçek sipariş (`siparis_ver`) hareketlerinden otomatik türetilir.
+
+Vitrindeki ürün görüntüleme (`urun_goruntuleme`), sepete ekleme (`sepete_ekle`), sipariş (`siparis_ver`), kupon gösterimi, ret, başka teklif isteği ve kabul `demo.vitrin_olaylari` tablosuna gerçek zamanla yazılır (`POST /vitrin-olay`). Bu hareketler ve profil alanları `contracts/dmbgn-canli-girdi-v1.schema.json` sözleşmesiyle birebir uyumludur; müşterinin sözleşme hazır oluşu `GET /dmbgn/canli-girdi` üzerinden ve panelde görüntülenir. Panelde müşteri seçince **Genel bakış** ekranındaki **Vitrin hareketleri** bölümü son 50 hareketi gösterir (`GET /vitrin-hareketleri`).
+
+## Vitrin süs verisi
+
+DMBGN arşivindeki ürün ve müşteriler anonimdir ("Ürün 123", "Müşteri 45"). `scripts/vitrin_susleme.py` yalnız görünüm alanlarına gerçekçi adlar yazar: ürünlere Open Food Facts Türkiye kataloğundan ad, müşterilere TÜİK sıklıklı ad-soyad, nüfusa göre şehir, maskeli e-posta/telefon ve kaynak oturumlarından ilgi kategorisi. Kimlikler, kupon tutarları ve model girdileri değişmez. Ürün görseli, kategorisi ve fiyatı `panel/katalog.js` dosyasından ürün adına göre gösterilir. DMBGN aktarımlarından sonra çalıştırın:
+
+```bash
+docker compose run --rm -T --no-deps -v "$PWD/scripts:/work/scripts:ro" app python scripts/vitrin_susleme.py
+```
+
+Ürün görsellerini internetsiz sunum için bir kez indirin (yaklaşık 22 MB, `panel/gorseller/`, git'e girmez; yeniden `docker compose up -d --build app` gerekir). İndirilmemişse görseller Open Food Facts'ten yüklenir:
+
+```bash
+python3 scripts/vitrin_susleme.py --gorseller panel/gorseller
+```
+
+DMBGN demografi alanları yalnız kod içerir; ekranda okunur karşılıklar gösterilir ve bunlar varsayımdır: cinsiyet 0 = kadın, 1 = erkek; yaş seviyesi 0 = belirtilmemiş, 1–8 = yaş aralıkları (18 altı … 50 ve üzeri); alışveriş seviyesi 1–10 düşük/orta/yüksek. Veritabanındaki kodlar değişmez.
+
+Sunum öncesi panelde gerçek hareket görünmesi için vitrin akışı otomatik oynatılabilir; betik veritabanına doğrudan yazmaz, vitrinin kullandığı istekleri gönderir (ürün görüntüleme, sepet, kupon kabul/ret, sipariş):
+
+```bash
+python3 scripts/vitrin_oynat.py            # dört sunum hesabıyla vitrine girer; --musteri eposta:kabul ... ile seçilebilir
+```
+
+Kaynaklar ve lisanslar: [scripts/vitrin_veri/KAYNAKLAR.md](scripts/vitrin_veri/KAYNAKLAR.md). `--geri` eski adlara döndürür.
 
 ## DMBGN ürünleri
 
 Compose ilk kurulumda [DMBGN](https://github.com/fengtong-xiao/DMBGN/tree/master/data) `item_df` tablosundaki 164.917 tekil ürünü `demo.urunler` tablosuna yükler (`sql/009_dmbgn_urunler.sql`). Ürün kimliği `dmbgn-urun-<item_id>`, adı `Ürün <item_id>` olur. Kategori, marka ve fiyat seviyesi (1–7) kaynaktan gelir. Ürün, kupon oturumunda sepete eklendiği veya sipariş edildiği kaynak kuponun B01 kombinasyonuna bağlanır. 164.499 ürün en az bir kombinasyona bağlıdır, toplam 655.598 bağ vardır. Vitrin ve panel, yalnız seçili müşteri için kaynak oturumu ve teklif öncesi davranış verisi bulunan kuponları sabit DMBGN ağırlıklarıyla yeniden puanlayarak teklif eder (`tur='sabit_dmbgn'`); uygun kaynak verisi olmayan ürünler için rastgele örnek skor üretilmez. Yükleme bir kez yapılır, sonraki `docker compose up` çalıştırmaları atlar.
 
-Vitrin ürünleri aranabilir ve sayfalı bir ızgarada gösterir (`GET /urunler?ara=&sonra=`; müşteriye uygun kuponlu ürünler için `&musteri=<id>&yalniz_uygun=1`). Görseller ürün kimliğiyle tohumlanan rastgele fotoğraflardır (picsum.photos). İnternet yoksa ürüne özgü renk geçişi görünür. Paneldeki ürün seçimi aramaya göre en fazla 50 ürün listeler.
+Vitrin ürünleri aranabilir ve sayfalı bir ızgarada gösterir (`GET /urunler?ara=&sonra=`; müşteriye uygun kuponlu ürünler için `&musteri=<id>&yalniz_uygun=1`). Ürünler kupon sayısına göre (çoktan aza) sıralanır; sayfa imleci `kupon_sayisi|urun_id` biçimindedir. Görüntü adı, görseli ve fiyatı **Vitrin süs verisi** bölümündeki katalogdan gelir. Paneldeki ürün seçimi aramaya göre en fazla 50 ürün listeler.
 
 `examples/dmbgn/` altındaki CSV dosyaları SHA-256 özeti doğrulanan kaynak arşivden yeniden üretilebilir:
 
@@ -69,6 +212,30 @@ if ($LASTEXITCODE -eq 0) {
 
 Yeniden puanlama 12.480 arşiv test oturumunu doğrular. İki adaylı prova partisinde ürün ve müşteri eşlemesi doğrulanmış skorlar, model koşusu kimliği ve orijinal arşiv kesimi vardır.
 
+## Testler
+
+Birim ve PostgreSQL testleri, Compose içinde ayrı bir `vtys_test` veritabanında:
+
+```sh
+docker compose exec -T db psql -U vtys -d vtys -X -c "DROP DATABASE IF EXISTS vtys_test" -c "CREATE DATABASE vtys_test"
+docker compose run --rm -T -e PGDATABASE=vtys_test migrate
+docker compose run --rm -T --no-deps -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1 \
+  -e VTYS_TEST_DSN="host=db dbname=vtys_test user=vtys password=local-demo-only" app python -m unittest discover -s tests
+node tests/test_offer_card.cjs
+```
+
+### Tarayıcı testleri (Playwright)
+
+`e2e/` klasöründeki testler çalışan Compose yığınına (panel `http://127.0.0.1:8030`, vitrin `http://127.0.0.1:8031`) bağlanır; `e2e/giris.setup.ts` önce personel ve Fatma Öztürk olarak giriş yapar, her test masaüstü ve mobil görünümde koşar:
+
+```bash
+npm install
+npx playwright install chromium   # ilk seferde
+npm run test:e2e
+```
+
+Veritabanına teklif yazan test varsayılan olarak atlanır; `VTYS_E2E_YAZ=1 npm run test:e2e` ile açılır. `.claude/agents/` altındaki Playwright planlayıcı, üretici ve onarıcı ajanları `.mcp.json` içindeki `playwright-test` sunucusunu kullanır; başlangıç testi `e2e/seed.spec.ts`, test planları `specs/` klasörüne yazılır.
+
 ## Yerel proje ekranı
 
 Windows’ta `durum-paneli.cmd` dosyasına çift tıkla. Komut dosyası yeni skorları ve `docs/tally.md` değişikliklerini okuyup `durum.html` dosyasını günceller ve tarayıcıda açar. Terminalden yalnızca HTML’yi yenilemek için `uv --no-cache run --offline --python 3.14 python -B scripts/durum_paneli.py` komutunu kullan. Ekran ek Python paketi veya web sunucusu gerektirmez.
@@ -80,81 +247,17 @@ Windows’ta `durum-paneli.cmd` dosyasına çift tıkla. Komut dosyası yeni sko
 - [O02 PostgreSQL kurulumu ve testleri](sql/README.md)
 - [B02 demo ve hata senaryoları](examples/b02/README.md)
 
-## Kupon giriş paneli (B03)
-
-Python 3.11 veya üstüyle proje kökünde çalıştırın.
-
-```sh
-python -m pip install -r panel/requirements.txt
-python -m panel
-```
-
-[Yerel paneli açın](http://127.0.0.1:8030). Panelin sol menüsünde **Müşteriler**, **Genel bakış**, **Kupon girişi**, **Kayıtlı adaylar** ve **Model tahminleri** ekranları vardır. Seçili müşteri üst çubukta durur ve adres çubuğunda `?musteri=` olarak saklanır. **Müşteriler** ekranında müşteri kodunu arayın ya da listeyi veya **3B harita** görünümünü kullanın. **Yeni müşteri** ve üst çubuktaki **Profili düzenle** profil formunu açar. **Genel bakış** profil alanlarını, DMBGN canlı girdi uyumunu, kabul edilen teklifleri ve vitrin hareketlerini gösterir.
-
-**Kupon girişi** ekranında önce teklif türünü seçin. **Seçili müşteriye** teklifte kupon listesi yalnız müşterinin DMBGN kaynak oturumu ve teklif öncesi davranış verisi bulunan kuponları gösterir (`GET /dmbgn/uygun-kuponlar`); **Yalnız seçili müşteriye uygun kuponu olan ürünler** ürün listesini buna göre süzer. Kuponları **Adaya ekle** ile seçip **Modelle puanla ve teklif al** düğmesine basın: adaylar sabit DMBGN ağırlıklarıyla yeniden puanlanır, kaydedilir (`POST /dmbgn/teklif-uret`) ve en yüksek puanlı kupon teklif edilir. **Bir müşteri kümesine** teklifte ürünün atanabilir kuponları listelenir; teklif, kümedeki kişilerin kayıtlı tahminlerinin ortalamasıyla seçilir ve küme kararı kişilere kupon atamaz (`POST /kume-teklif`). Teklif saati Türkiye saatiyle 10.00 olarak alınır. Formda seçilen son geçerli günün ertesi 00.00 değeri sözleşmedeki hariç bitiş zamanıdır. Ekranın üstündeki durum satırı kaynak arşivinin ve model servisinin hazır olup olmadığını gösterir (`GET /dmbgn/durum`).
-
-Puanlamadan sonra aday kartları kullanım olasılığını, **Teklif** kartı puan sırasını ve teklif akışını gösterir. **Yeniden teklif al** gösterilmemiş sıradaki uygun kuponu açar. Kaydedilen partiler **Kayıtlı adaylar** ekranında kalır ve oradan teklif akışı yeniden açılabilir. Aday kartındaki sayı, aynı kombinasyonun `demo.atamalar` tablosunda kupon atanmış benzersiz müşteri sayısıdır. **Teknik ayrıntılar** altında SQL kanıtı için kimlikler ve **JSON indir** bulunur.
-
-Testler için `python -m unittest discover -s tests` çalıştırın.
-
-PostgreSQL testlerini de Compose içinde ayrı bir `vtys_test` veritabanında çalıştırmak için:
-
-```sh
-docker compose exec -T db psql -U vtys -d vtys -X -c "DROP DATABASE IF EXISTS vtys_test" -c "CREATE DATABASE vtys_test"
-docker compose run --rm -T -e PGDATABASE=vtys_test migrate
-docker compose run --rm -T --no-deps -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1 \
-  -e VTYS_TEST_DSN="host=db dbname=vtys_test user=vtys password=local-demo-only" app python -m unittest discover -s tests
-```
-
-## Mağaza vitrini
-
-[Mağaza vitrini](http://127.0.0.1:8030/magaza) katalogla açılır; ürün sayfası `?urun=`, hesap sayfası `?hesap=1` adresindedir ve tarayıcının geri düğmesi çalışır. Vitrin, bir mağazanın ürün sayfasında mevcut teklif API’siyle kuponu nasıl gösterip müşteri kararını ve alışveriş davranışlarını kaydedebildiğini örnekler. Vitrin yalnız müşterinin göreceği alanları içerir: aranabilir ürün ızgarası (**Yalnız bana uygun kuponlu ürünler** süzgeciyle), ürün kartında **Sepete ekle** / **Sipariş ver** işlemleri, kupon teklifi ve **Hesabım** altında iletişim + demografi bilgileri (`cinsiyet`, `yas_seviyesi`, `alisveris_seviyesi`) ile kabul edilen kuponlar. Model skoru ve teknik kimlikler vitrinde gösterilmez. Hesap değiştirmek için sağ üstteki müşteri adına tıklayıp müşteri kodu girin. **Bilgilerimi düzenle** yalnız müşteriye açık iletişim ve demografi alanlarını değiştirir (`POST /hesabim`). Üyelik seviyesi ve mağaza notu paneldeki profil düzenleyicide kalır. Sipariş istatistikleri (`ortalama_sepet`, `alisveris_sikligi`, `toplam_siparis`, `indirimli_siparis_sayisi`, `en_yuksek_siparis`, `en_dusuk_siparis`) hiçbir formdan elle yazılmaz; DMBGN kaynak aktarımından ve vitrindeki gerçek sipariş (`siparis_ver`) hareketlerinden otomatik türetilir.
-
-Vitrindeki ürün görüntüleme (`urun_goruntuleme`), sepete ekleme (`sepete_ekle`), sipariş (`siparis_ver`), kupon gösterimi, ret, başka teklif isteği ve kabul `demo.vitrin_olaylari` tablosuna gerçek zamanla yazılır (`POST /vitrin-olay`). Bu hareketler ve profil alanları `contracts/dmbgn-canli-girdi-v1.schema.json` sözleşmesiyle birebir uyumludur; müşterinin sözleşme hazır oluşu `GET /dmbgn/canli-girdi` üzerinden ve panelde görüntülenir. Panelde müşteri seçince **Genel bakış** ekranındaki **Vitrin hareketleri** bölümü son 50 hareketi gösterir (`GET /vitrin-hareketleri`).
-
-## Vitrin süs verisi
-
-DMBGN arşivindeki ürün ve müşteriler anonimdir ("Ürün 123", "Müşteri 45"). `scripts/vitrin_susleme.py` yalnız görünüm alanlarına gerçekçi adlar yazar: ürünlere Open Food Facts Türkiye kataloğundan ad, müşterilere TÜİK sıklıklı ad-soyad, nüfusa göre şehir, maskeli e-posta/telefon ve kaynak oturumlarından ilgi kategorisi. Kimlikler, kupon tutarları ve model girdileri değişmez. Ürün görseli, kategorisi ve fiyatı `panel/katalog.js` dosyasından ürün adına göre gösterilir. DMBGN aktarımlarından sonra çalıştırın:
-
-```bash
-docker compose run --rm -T --no-deps -v "$PWD/scripts:/work/scripts:ro" app python scripts/vitrin_susleme.py
-```
-
-Ürün görsellerini internetsiz sunum için bir kez indirin (yaklaşık 22 MB, `panel/gorseller/`, git'e girmez; yeniden `docker compose up -d --build app` gerekir). İndirilmemişse görseller Open Food Facts'ten yüklenir:
-
-```bash
-python3 scripts/vitrin_susleme.py --gorseller panel/gorseller
-```
-
-DMBGN demografi alanları yalnız kod içerir; ekranda okunur karşılıklar gösterilir ve bunlar varsayımdır: cinsiyet 0 = kadın, 1 = erkek; yaş seviyesi 0 = belirtilmemiş, 1–8 = yaş aralıkları (18 altı … 50 ve üzeri); alışveriş seviyesi 1–10 düşük/orta/yüksek. Veritabanındaki kodlar değişmez.
-
-Sunum öncesi panelde gerçek hareket görünmesi için vitrin akışı otomatik oynatılabilir; betik veritabanına doğrudan yazmaz, vitrinin kullandığı istekleri gönderir (ürün görüntüleme, sepet, kupon kabul/ret, sipariş):
-
-```bash
-python3 scripts/vitrin_oynat.py            # dört örnek müşteri; --musteri dmbgn-6777:kabul ... ile seçilebilir
-```
-
-Kaynaklar ve lisanslar: [scripts/vitrin_veri/KAYNAKLAR.md](scripts/vitrin_veri/KAYNAKLAR.md). `--geri` eski adlara döndürür.
-
-## Tarayıcı testleri (Playwright)
-
-`e2e/` klasöründeki testler çalışan Compose yığınına (`http://127.0.0.1:8030`) bağlanır; her test masaüstü ve mobil görünümde koşar:
-
-```bash
-npm install
-npx playwright install chromium   # ilk seferde
-npm run test:e2e
-```
-
-Veritabanına teklif yazan test varsayılan olarak atlanır; `VTYS_E2E_YAZ=1 npm run test:e2e` ile açılır. `.claude/agents/` altındaki Playwright planlayıcı, üretici ve onarıcı ajanları `.mcp.json` içindeki `playwright-test` sunucusunu kullanır; başlangıç testi `e2e/seed.spec.ts`, test planları `specs/` klasörüne yazılır.
-
 ## B04 örnek üretimi
 
 Örnek üretici testler ve prova için `POST /autokdd/uret` üzerinden çalışır. Tohum 42 ve sürüm `b04-v1` ile aynı anonim müşteri için 18 Aralık tarihli iki geçmiş aday ve 21 Aralık tarihli üç kahve seti kuponu üretilir. Skorlar temsilidir.
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8030/autokdd/uret -Method Post -ContentType 'application/json' -Body '{"tohum":42}'
+$s = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+Invoke-RestMethod http://127.0.0.1:8030/giris -Method Post -WebSession $s -ContentType 'application/json' -Body '{"kullanici_adi":"yonetici@kuponatolyesi.test","sifre":"local-demo-only"}'
+Invoke-RestMethod http://127.0.0.1:8030/autokdd/uret -Method Post -WebSession $s -ContentType 'application/json' -Body '{"tohum":42}'
 ```
+
+Panel uçları personel oturumu ister; `python -m autokdd` komut satırı doğrudan veritabanına bağlandığı için girişten etkilenmez.
 
 ### PostgreSQL bağlantısı
 
@@ -173,6 +276,8 @@ psql -X -d vtys -v veri_alani=demo -v parti_id=b04-v1-42-21 -f sql/b04_ozet.sql
 Test için yalnız 001, 002 ve 003 SQL dosyalarının uygulandığı **ayrı, temiz bir test veritabanı** kullanın. `VTYS_TEST_DSN='dbname=vtys_test' python -m unittest discover -s tests` test partileri ekler. Bu değişken verilmezse PostgreSQL testi atlanır.
 
 ## B05 ilk teklif ve karşı teklif
+
+> Panel artık müşteri adına kabul veya ret yapmaz; panelde teklifler yalnız önizlenir. Aşağıdaki B05–B07 karar senaryoları vitrinde müşteri olarak ya da `python scripts/demo_o05.py` ile yürütülür. Teklif ve karşı teklif kuralları değişmedi.
 
 Elle girişte kahve setinin A, B ve C kuponlarını adaylara ekleyip sırasıyla 64, 59 ve 55 örnek tahminlerini girin. **Bu kişiye teklif göster** A kuponunu seçer. **Reddet** mevcut kararı kaydeder. Uygun aday varsa **Başka Teklif İste** ile 250 TL sepete aynı indirimi veren B gösterilir. Her akışta en fazla bir karşı teklif vardır.
 

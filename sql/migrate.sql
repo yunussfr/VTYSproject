@@ -22,4 +22,5 @@ SELECT NOT EXISTS (SELECT FROM demo.urunler WHERE urun_id='b02-urun') AS b02_mis
 \ir 011_dmbgn_kaynak_verileri.sql
 \ir 012_vitrin_model_uyumu.sql
 \ir 013_vitrin_sepet.sql
+\ir 014_hesaplar.sql
 SELECT pg_advisory_unlock(8042026);

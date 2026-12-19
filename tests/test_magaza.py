@@ -9,6 +9,7 @@ from urllib.request import Request, urlopen
 
 import psycopg
 
+from autokdd.hesap import issue_session
 from panel.__main__ import Handler
 
 
@@ -25,16 +26,16 @@ class StorefrontTests(unittest.TestCase):
         self.addCleanup(worker.join, 5)
         self.addCleanup(server.shutdown)
         origin = f"http://127.0.0.1:{server.server_port}"
+        cookie = "kupon_oturum=" + issue_session({"kullanici_adi": "test", "rol": "personel"})
 
         def request(path, payload=None):
             data = json.dumps(payload).encode() if payload is not None else None
-            req = Request(origin + path, data, {"Content-Type": "application/json"})
+            req = Request(origin + path, data, {"Content-Type": "application/json", "Cookie": cookie})
             with urlopen(req, timeout=5) as response:
                 if response.headers.get_content_type() == "application/json":
                     return json.load(response)
                 return response.read().decode()
 
-        self.assertIn('id="store-product-grid"', request("/magaza"))
         batch = request("/autokdd/uret", {"tohum": 1})["partiler"][1]
         customer = batch["satirlar"][0]["musteri_id"]
         first = request("/teklif", dict(islem="ilk", parti_id=batch["parti_id"],

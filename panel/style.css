@@ -375,5 +375,29 @@ main.content{padding:var(--space-8);max-width:1280px}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
+
+/* ---------- Giriş sayfaları (panel personeli ve vitrin müşterisi) ---------- */
+.auth-page{min-height:100vh;display:grid;place-items:center;padding:var(--space-6)}
+.auth-card{width:min(420px,100%);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-lg);box-shadow:var(--shadow-sm);padding:var(--space-8)}
+.auth-brand{margin:0 0 var(--space-4);color:var(--color-primary);font-weight:700;font-size:var(--text-sm);letter-spacing:.02em}
+.auth-card h1{font-size:var(--text-2xl)}
+.auth-lead{margin:var(--space-2) 0 var(--space-6);color:var(--color-text-muted)}
+.auth-form{display:grid;gap:var(--space-4)}
+.auth-form label{display:grid;gap:var(--space-1);font-weight:600;font-size:var(--text-md)}
+.auth-form button{justify-content:center;min-height:44px}
+.auth-error{margin:0;padding:var(--space-2) var(--space-3);border:1px solid var(--color-danger-border);background:var(--color-danger-soft);color:var(--color-danger);border-radius:var(--radius-sm);font-size:var(--text-md)}
+.auth-note{margin:var(--space-6) 0 0;color:var(--color-text-muted);font-size:var(--text-md)}
+.auth-tabs{display:flex;gap:var(--space-1);margin:0 0 var(--space-5);padding:var(--space-1);background:var(--color-surface-2);border-radius:var(--radius-md)}
+.auth-tabs button{flex:1;justify-content:center;min-height:38px;border:0;background:transparent;font-weight:600;color:var(--color-text-muted)}
+.auth-tabs button[aria-selected="true"]{background:var(--color-surface);color:var(--color-text);box-shadow:var(--shadow-sm)}
+.auth-hint{margin:0;color:var(--color-text-muted);font-size:var(--text-sm)}
+.session-user{display:flex;align-items:center;gap:var(--space-2);font-size:var(--text-sm);color:var(--color-text-muted)}
+.offer-ranking ol{margin:var(--space-3) 0 0;padding:0;list-style:none;display:grid;gap:var(--space-2);counter-reset:rank}
+.offer-ranking li{counter-increment:rank;display:grid;grid-template-columns:28px 1fr;column-gap:var(--space-2);padding:var(--space-2) var(--space-3);border:1px solid var(--color-border);border-radius:var(--radius-md)}
+.offer-ranking li::before{content:counter(rank);grid-row:span 2;align-self:center;font-weight:700;color:var(--color-text-subtle)}
+.offer-ranking li span{color:var(--color-text-muted);font-size:var(--text-sm)}
+.offer-ranking li.is-current{border-color:var(--color-primary-border);background:var(--color-primary-soft)}
+.offer-ranking li.is-current::before{color:var(--color-primary)}
+.offer-ranking li.is-shown{opacity:.7}
 .accept-notification{position:fixed;right:var(--space-6);bottom:var(--space-6);z-index:var(--z-dialog);padding:var(--space-3) var(--space-5);border-radius:var(--radius-md);background:var(--color-primary);color:var(--color-on-primary);font-weight:650;box-shadow:var(--shadow-lg)}
 .accept-notification[hidden]{display:none}

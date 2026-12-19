@@ -15,6 +15,7 @@ let customerViewMode = 'list', totalCustomerCount = 0, customerSpace = null, rec
 async function get(path, params = {}) {
   const query = new URLSearchParams(params).toString();
   const response = await fetch(query ? path + '?' + query : path);
+  if (response.status === 401 && path !== '/oturum') location.replace('/giris');
   const data = await response.json();
   if (!response.ok) throw new Error(data.mesaj);
   return data;
@@ -262,11 +263,6 @@ function setCustomerView(mode) {
   if (customerSpace) customerSpace.setVisible(customerViewMode === 'space' && currentRoute() === 'musteriler');
 }
 
-function syncStoreLinks(customer) {
-  const url = customer ? '/magaza?' + new URLSearchParams({musteri: customer}) : '/magaza';
-  $('nav-store').href = url;
-  $('customer-store-link').href = url;
-}
 
 function updateContext(profile) {
   const name = profile?.ad_soyad || selectedCustomer;
@@ -275,7 +271,6 @@ function updateContext(profile) {
   const meta = [customerNumber(selectedCustomer), profile?.uyelik_seviyesi, profile?.sehir].filter(Boolean);
   $('context-meta').textContent = selectedCustomer ? meta.join(' · ') : 'Müşteriler ekranından bir müşteri seçin.';
   $('customer-edit-btn').hidden = !selectedCustomer;
-  $('customer-store-link').hidden = !selectedCustomer;
   $('nav-customer-label').textContent = selectedCustomer ? name : 'Seçili müşteri';
 }
 
@@ -283,7 +278,6 @@ function selectCustomer(customer, {open = false} = {}) {
   const changed = customer !== selectedCustomer;
   selectedCustomer = customer;
   setStoredCustomer(customer);
-  syncStoreLinks(customer);
   highlightCustomers(customer);
   if (customerSpace) customerSpace.setSelected(customer);
   if (changed) {
@@ -417,9 +411,8 @@ function setStorefrontEvents(customer) {
   return get('/vitrin-hareketleri', {musteri:customer}).then(rows => {
     if (rev !== eventsRevision) return;
     if (!rows.length) {
-      const link = el('a', {class:'btn btn-sm', href:'/magaza?' + new URLSearchParams({musteri:customer}), text:'Vitrinde aç'});
       target.replaceChildren(el('div', {class:'card-body'}, emptyState('Vitrinde hareket yok',
-        'Müşteri vitrinde ürün gezdiğinde veya kupon kararı verdiğinde burada görünür.', link)));
+        'Müşteri vitrinde kendi hesabıyla ürün gezdiğinde veya kupon kararı verdiğinde burada görünür.')));
       return;
     }
     target.replaceChildren(table(['Zaman', 'Hareket', 'Ürün', 'Tutar / kupon'], rows.map(row => [
@@ -513,9 +506,9 @@ function renderSavedManualBatches(batches) {
     }));
     let action;
     if (batch.skorlu_sayisi > 0) {
-      action = el('button', {type:'button', class:'btn-sm', text:'Teklif akışını aç'});
+      action = el('button', {type:'button', class:'btn-sm', text:'Önerilen teklifleri aç'});
       action.onclick = () => {
-        const card = el('div', {class:'card card-pad'}, el('h2', {text:'Teklif akışı · ' + batch.urun_adi}));
+        const card = el('div', {class:'card card-pad'}, el('h2', {text:'Önerilen teklifler · ' + batch.urun_adi}));
         offerHost.replaceChildren(card);
         offerFlow(card, {parti_id: batch.parti_id, kaynak: 'elle', satirlar: batch.satirlar},
           {kosu_id: batch.kosu_id, kaydedildi: true, urun_adi: batch.urun_adi},
@@ -1196,3 +1189,10 @@ loadProductOptions('').then(data => {
   if (!data.urunler.length) return show('Katalogda ürün bulunamadı.');
   return couponPicker.restart();
 }).catch(() => show('Ürün kataloğu alınamadı. Sayfayı yenileyin.'));
+
+// Personel oturumu: ad gösterilir; oturum düşerse giriş sayfasına dönülür.
+get('/oturum').then(session => { $('session-user').textContent = session.kullanici_adi; }).catch(() => {});
+$('logout-btn').onclick = async () => {
+  await fetch('/cikis', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+  location.replace('/giris');
+};
