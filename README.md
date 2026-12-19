@@ -18,17 +18,15 @@ docker compose ps -a
 | Uygulama | Adres | Kim kullanır |
 |---|---|---|
 | Kupon paneli (kupon modülü) | http://127.0.0.1:8030 | Yönetici / personel |
-| Mağaza vitrini (simülasyon) | http://127.0.0.1:8030/magaza | Yönetici (müşteri canlandırma) |
-
-Mağaza vitrini ayrı bir servis olarak `8031` portunda çalışır, ancak `app` servisi `/magaza` ve `/vitrin-web/*` isteklerini iç ağdan `vitrin:8031` adresine ilettiği için hem panel hem vitrin tek porttan (`8030`) açılabilir; doğrudan `http://127.0.0.1:8031/magaza` adresi de çalışmaya devam eder.
+| Mağaza vitrini (simülasyon) | http://127.0.0.1:8031/magaza | Yönetici (müşteri canlandırma) |
 
 Model ağırlıkları ve DMBGN arşivi depoda yoktur. Kişiye özel kuponların, müşteri adlarının ve 3B haritanın görünmesi için yeni bir makinede bir kez **Sunum makinesini hazırlama** adımlarını uygulayın.
 
-`docker compose down` servisleri durdurur, veriler yerel volume'da kalır. PostgreSQL DataGrip vb. için yalnız yerel makinede `127.0.0.1:55432` adresindedir (veritabanı ve kullanıcı `vtys`, şifre `local-demo-only`). Port çakışması olursa `.env` dosyasından `VTYS_PORT`, `VTYS_VITRIN_PORT` ve `VTYS_DB_PORT` değerleri değiştirilebilir (bkz. **Portlar ve ortak port yönlendirmesi**).
+`docker compose down` servisleri durdurur, veriler yerel volume'da kalır. PostgreSQL DataGrip vb. için yalnız yerel makinede `127.0.0.1:55432` adresindedir (veritabanı ve kullanıcı `vtys`, şifre `local-demo-only`). Port çakışması olursa `.env` dosyasından `VTYS_PORT`, `VTYS_VITRIN_PORT` ve `VTYS_DB_PORT` değerleri değiştirilebilir (bkz. **Portlar**).
 
 ## İki tarafa giriş
 
-Panel ve vitrin ayrı uygulamalardır ve ayrı oturum çerezleri (`kupon_oturum` / `vitrin_oturum`) kullanır. Panel, vitrin isteklerini aynı port (`8030`) üzerinden iç ağdaki vitrin servisine ters vekil olarak aktardığı için tek portla iki taraf da açılabilir; istenirse doğrudan `http://127.0.0.1:8031/magaza` adresi de kullanılabilir. Aynı tarayıcıda ikisi aynı anda açık kalabilir.
+Panel (`:8030`) ve vitrin (`:8031`) ayrı portlarda çalışan iki bağımsız uygulamadır ve ayrı oturum çerezleri (`kupon_oturum` / `vitrin_oturum`) kullanır. Paneldeki `http://127.0.0.1:8030/magaza` bağlantısı da tarayıcıyı doğrudan `http://127.0.0.1:8031/magaza` adresine yönlendirir (`302`). Aynı tarayıcıda ikisi aynı anda açık kalabilir.
 
 ### Panel: mağaza personeli
 
@@ -38,7 +36,7 @@ Panel ve vitrin ayrı uygulamalardır ve ayrı oturum çerezleri (`kupon_oturum`
 
 ### Vitrin: yönetici simülasyonu
 
-http://127.0.0.1:8030/magaza giriş ekranı herkese açıktır; ancak içeriye yalnızca PostgreSQL `vtysp.hesaplar` tablosunda `personel` rolünde kayıtlı yöneticiler girebilir. Müşteri numarasıyla herkese açık etkinleştirme kapalıdır.
+http://127.0.0.1:8031/magaza giriş ekranı herkese açıktır; ancak içeriye yalnızca PostgreSQL `vtysp.hesaplar` tablosunda `personel` rolünde kayıtlı yöneticiler girebilir. Müşteri numarasıyla herkese açık etkinleştirme kapalıdır.
 
 - Giriş sonrası yönetici, üst çubuktaki **Müşteri değiştir / Veri yükle** ekranından mevcut bir müşteriyi canlandırabilir, yeni simülasyon müşterisi oluşturabilir veya JSON dosyasıyla davranış verisi (`urun_goruntuleme`, `sepete_ekle`, `siparis_ver`) yükleyebilir.
 - Her giriş ve müşteri değişimi PostgreSQL'de yeni bir `vtysp.vitrin_oturumlari` kaydı açar; yapılan hareketler (`vtysp.vitrin_olaylari`), profil değişiklikleri (`vtysp.oturum_profil_degisiklikleri`) ve canlı model girdileri (`vtysp.vitrin_model_girdileri`) bu oturuma bağlanır.
@@ -84,28 +82,25 @@ Compose çalışırken, sırayla:
 Kupon modülü gerçek bir mağazaya bağlanacak bir hizmet gibi çalışır. Compose'da panel (`app`), vitrin (`vitrin`), model servisi (`dmbgn-model`) ve PostgreSQL (`db`) ayrı konteynerlerdedir:
 
 ```
- Tarayıcı (vitrin_oturum çerezi)
-   ├─ /magaza, /vitrin-web/* ──▶ Kupon modülü :8030 (ters vekil) ──▶ Vitrin :8031 (vitrin/__main__.py)
-   └─ doğrudan :8031/magaza  ──────────────────────────────────────▶     │  Authorization: Bearer vitrin.<anahtar>
-                                                                         │  X-Musteri-Kimligi: <oturumdaki müşteri>
-                                                                         ▼
- Personel tarayıcısı (kupon_oturum çerezi) ────────────────────────▶ Kupon modülü :8030 (panel/__main__.py) ──▶ PostgreSQL :5432
-                                                                         │
-                                                                         └─(iç ağ)──▶ dmbgn-model :8040
+ Vitrin tarayıcısı ──(e-posta+şifre, vitrin_oturum çerezi)──▶ Vitrin :8031 (vitrin/__main__.py)
+                                                                  │  Authorization: Bearer vitrin.<anahtar>
+                                                                  │  X-Musteri-Kimligi: <oturumdaki müşteri>
+                                                                  ▼
+ Personel tarayıcısı ─(e-posta+şifre, kupon_oturum çerezi)──▶ Kupon modülü :8030 (panel/__main__.py) ──▶ PostgreSQL :5432
+                                                                  │
+                                                                  └─(iç ağ)──▶ dmbgn-model :8040
 ```
 
-### Portlar ve ortak port yönlendirmesi
+### Portlar
 
 | Servis | Konteyner portu | Yerel makine portu (`.env`) | Erişim ve kullanım |
 |---|---|---|---|
-| `app` (kupon paneli) | `8030` | `127.0.0.1:${VTYS_PORT:-8030}` | Panel (`/`), API uçları ve ters vekille vitrin (`/magaza`, `/vitrin-web/*`) |
-| `vitrin` (mağaza vitrini) | `8031` | `127.0.0.1:${VTYS_VITRIN_PORT:-8031}` | Doğrudan vitrin erişimi (`/magaza`); Playwright testleri ve `vitrin_oynat.py` de bu portu kullanır |
+| `app` (kupon paneli) | `8030` | `127.0.0.1:${VTYS_PORT:-8030}` | Panel (`/`), kupon API uçları; `/magaza` isteği `VTYS_VITRIN_URL` adresine `302` ile yönlendirir |
+| `vitrin` (mağaza vitrini) | `8031` | `127.0.0.1:${VTYS_VITRIN_PORT:-8031}` | Mağaza vitrini (`/magaza`); kupon modülüne Docker iç ağından `http://app:8030` üzerinden bağlanır |
 | `db` (PostgreSQL) | `5432` | `127.0.0.1:${VTYS_DB_PORT:-55432}` | Yalnız yerel makineden DataGrip / `psql` bağlantısı |
 | `dmbgn-model` (DMBGN) | `8040` | Dışarıya kapalı | Yalnız Docker iç ağında `http://dmbgn-model:8040` (`VTYS_DMBGN_URL`) |
 
-- **Tek portta panel + vitrin (`:8030`)**: `panel/__main__.py`, `/magaza` ve `/vitrin-web/*` isteklerini `302` ile yönlendirmek yerine Docker iç ağından `VTYS_VITRIN_INTERNAL_URL` (`http://vitrin:8031`) servisine ters vekil (`storefront_proxy`) olarak iletir. Böylece tek portla (veya tek port yönlendirmesiyle) hem panele hem vitrine erişilebilir.
-- **Yol çakışmasını önleme (`/vitrin-web/*`)**: Vitrin ön yüzü statik dosyaları ve API çağrılarını `/vitrin-web/` önekiyle gönderir; böylece ortak `8030` portunda panel uçlarıyla (`/giris`, `/teklif`, `/urunler` vb.) çakışmaz. `vitrin/__main__.py` bu öneki gelen istekte temizlediği için doğrudan `http://127.0.0.1:8031/magaza` adresi de aynı şekilde çalışır.
-- **Ayrı oturumlar ve yerel port özelleştirme**: İki uygulama aynı porttan açılsa bile farklı HttpOnly çerezler (`kupon_oturum` ve `vitrin_oturum`) kullandığından oturumlar birbirine karışmaz. Varsayılan portlar makinede doluysa `.env.example` temel alınarak `.env` dosyasında `VTYS_PORT`, `VTYS_VITRIN_PORT` veya `VTYS_DB_PORT` değiştirilebilir.
+Varsayılan portlar makinede doluysa `.env.example` temel alınarak `.env` dosyasında `VTYS_PORT`, `VTYS_VITRIN_PORT` veya `VTYS_DB_PORT` değiştirilebilir.
 
 ### Yetkilendirme
 
@@ -146,7 +141,7 @@ Puanlamadan sonra aday kartları kullanım olasılığını, **Önerilen teklifl
 
 ## Mağaza vitrini
 
-[Mağaza vitrini](http://127.0.0.1:8030/magaza) ayrı bir uygulamadır (`vitrin/__main__.py`); varsayılan olarak panelle aynı `8030` portundan ters vekille sunulur, istenirse doğrudan [http://127.0.0.1:8031/magaza](http://127.0.0.1:8031/magaza) adresinden de açılabilir. Katalogla açılır; katalog girişsiz gezilir, kupon, sepet ve sipariş giriş ister; giriş sayfası `?giris=1`, ürün sayfası `?urun=`, hesap sayfası `?hesap=1` adresindedir ve tarayıcının geri düğmesi çalışır. Vitrin, bir mağazanın ürün sayfasında mevcut teklif API’siyle kuponu nasıl gösterip müşteri kararını ve alışveriş davranışlarını kaydedebildiğini örnekler. Vitrin yalnız müşterinin göreceği alanları içerir: aranabilir ürün ızgarası (**Yalnız bana uygun kuponlu ürünler** süzgeciyle), ürün kartında **Sepete ekle** / **Sipariş ver** işlemleri, kupon teklifi ve **Hesabım** altında iletişim + demografi bilgileri, **Kuponlarım** (kullanılabilir / kullanıldı / süresi doldu), **Sepetim** ve **Siparişlerim**. Fiyat adet × birim fiyattır; kabul edilen kupon sepet alt sınırına ulaşınca üstü çizili fiyatla uygulanır. Vitrin indirimsiz toplamı gönderir, kupon modülü kuponun bu müşteriye ve ürüne ait, geçerli ve kullanılmamış olduğunu denetleyip indirimi kendisi düşer. Kuponlar üretildikleri gün geçerlidir ve bir kez kullanılır. Model skoru ve teknik kimlikler vitrinde gösterilmez. Hesap değiştirmek için sağ üstteki menüden çıkış yapıp başka hesapla girin. **Bilgilerimi düzenle** yalnız müşteriye açık iletişim ve demografi alanlarını değiştirir (`POST /hesabim`). Üyelik seviyesi ve mağaza notu paneldeki profil düzenleyicide kalır. Sipariş istatistikleri (`ortalama_sepet`, `alisveris_sikligi`, `toplam_siparis`, `indirimli_siparis_sayisi`, `en_yuksek_siparis`, `en_dusuk_siparis`) hiçbir formdan elle yazılmaz; DMBGN kaynak aktarımından ve vitrindeki gerçek sipariş (`siparis_ver`) hareketlerinden otomatik türetilir.
+[Mağaza vitrini](http://127.0.0.1:8031/magaza) ayrı bir uygulamadır (`vitrin/__main__.py`) ve katalogla açılır; katalog girişsiz gezilir, kupon, sepet ve sipariş giriş ister; giriş sayfası `?giris=1`, ürün sayfası `?urun=`, hesap sayfası `?hesap=1` adresindedir ve tarayıcının geri düğmesi çalışır. Vitrin, bir mağazanın ürün sayfasında mevcut teklif API’siyle kuponu nasıl gösterip müşteri kararını ve alışveriş davranışlarını kaydedebildiğini örnekler. Vitrin yalnız müşterinin göreceği alanları içerir: aranabilir ürün ızgarası (**Yalnız bana uygun kuponlu ürünler** süzgeciyle), ürün kartında **Sepete ekle** / **Sipariş ver** işlemleri, kupon teklifi ve **Hesabım** altında iletişim + demografi bilgileri, **Kuponlarım** (kullanılabilir / kullanıldı / süresi doldu), **Sepetim** ve **Siparişlerim**. Fiyat adet × birim fiyattır; kabul edilen kupon sepet alt sınırına ulaşınca üstü çizili fiyatla uygulanır. Vitrin indirimsiz toplamı gönderir, kupon modülü kuponun bu müşteriye ve ürüne ait, geçerli ve kullanılmamış olduğunu denetleyip indirimi kendisi düşer. Kuponlar üretildikleri gün geçerlidir ve bir kez kullanılır. Model skoru ve teknik kimlikler vitrinde gösterilmez. Hesap değiştirmek için sağ üstteki menüden çıkış yapıp başka hesapla girin. **Bilgilerimi düzenle** yalnız müşteriye açık iletişim ve demografi alanlarını değiştirir (`POST /hesabim`). Üyelik seviyesi ve mağaza notu paneldeki profil düzenleyicide kalır. Sipariş istatistikleri (`ortalama_sepet`, `alisveris_sikligi`, `toplam_siparis`, `indirimli_siparis_sayisi`, `en_yuksek_siparis`, `en_dusuk_siparis`) hiçbir formdan elle yazılmaz; DMBGN kaynak aktarımından ve vitrindeki gerçek sipariş (`siparis_ver`) hareketlerinden otomatik türetilir.
 
 Vitrindeki ürün görüntüleme (`urun_goruntuleme`), sepete ekleme (`sepete_ekle`), sipariş (`siparis_ver`), kupon gösterimi, ret, başka teklif isteği ve kabul `vtysp.vitrin_olaylari` tablosuna gerçek zamanla yazılır (`POST /vitrin-olay`). Bu hareketler ve profil alanları `contracts/dmbgn-canli-girdi-v1.schema.json` sözleşmesiyle birebir uyumludur; müşterinin sözleşme hazır oluşu `GET /dmbgn/canli-girdi` üzerinden ve panelde görüntülenir. Panelde müşteri seçince **Genel bakış** ekranındaki **Vitrin hareketleri** bölümü son 50 hareketi gösterir (`GET /vitrin-hareketleri`).
 
