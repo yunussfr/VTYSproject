@@ -38,9 +38,9 @@ STATIC = {"/magaza": ("magaza.html", "text/html"), "/style.css": ("style.css", "
           "/magaza.css": ("magaza.css", "text/css"), "/offer.js": ("offer.js", "text/javascript"),
           "/magaza.js": ("magaza.js", "text/javascript"), "/katalog.js": ("katalog.js", "text/javascript")}
 # Kupon modülünde mağazaya açık uçlar.
-PROXY_GET = {"/urunler", "/urun", "/magaza-teklifleri", "/musteri-profil", "/musteri-atamalari",
+PROXY_GET = {"/tanimli-kuponlar", "/urunler", "/urun", "/magaza-teklifleri", "/musteri-profil", "/musteri-atamalari",
              "/vitrin-sepet", "/vitrin-siparisleri"}
-PROXY_POST = {"/vitrin-olay", "/magaza-teklif-uret", "/teklif", "/hesabim", "/vitrin-sepetten-cikar"}
+PROXY_POST = {"/tanimli-kuponlar", "/vitrin-olay", "/magaza-teklif-uret", "/teklif", "/hesabim", "/vitrin-sepetten-cikar"}
 
 
 def coupon_module(method, path, customer, body=None):
@@ -242,7 +242,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({"mesaj": str(exc)}, status=400)
         except psycopg.Error:
             return self.reply({"mesaj": "Hesap işlemi şu an yapılamıyor."}, status=503)
-        if path in ("/vitrin-olay", "/magaza-teklif-uret", "/hesabim"):
+        if path in ("/vitrin-olay", "/magaza-teklif-uret", "/hesabim", "/tanimli-kuponlar"):
             body["oturum_id"] = session["oturum_id"]
         if "musteri_id" in body or path != "/teklif":
             body["musteri_id"] = session["musteri_id"]

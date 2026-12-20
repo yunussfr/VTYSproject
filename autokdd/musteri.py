@@ -655,6 +655,8 @@ def storefront_offer_source(dsn, customer_id, product_id=""):
         return dict(kaynak_turu="vitrin", parti=None, urun_id=product_id, uygun_kupon_sayisi=len(eligible))
     # 1) Önce müşterinin bu ürün için kaydedilmiş gerçek/panel skorlu partilerine bak
     batches = customer_manual_batches(dsn, customer_id, limit=15)
+    # Puan ve küme teklifleri kendi karar listesindedir, model kartında ikinci kez sunulmaz.
+    batches = [b for b in batches if not b["parti_id"].startswith(("puan-", "kume-"))]
     for batch in batches:
         if product_id and batch["urun_id"] != product_id:
             continue

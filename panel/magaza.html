@@ -46,6 +46,39 @@
       <span class="store-sim-chip"><strong>Yönetici:</strong> <span id="sim-bar-admin">—</span></span>
       <span class="store-sim-chip"><strong>Canlandırılan müşteri:</strong> <span id="sim-bar-customer">—</span></span>
       <span class="store-sim-chip" id="sim-bar-session-wrap"><strong>Oturum:</strong> <code id="sim-bar-session">—</code></span>
+      <details class="store-points-menu" id="store-points-widget" hidden>
+        <summary class="store-points-pill" id="store-points-pill" aria-label="Canlı puan sayacı ve kurallar">
+          <span class="live-dot" aria-hidden="true"></span>
+          <strong id="live-points-total">— puan</strong>
+          <span class="live-timer" id="live-points-timer">00:00</span>
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-down"/></svg>
+        </summary>
+        <div class="store-points-panel" id="store-points-panel">
+          <div class="points-head">
+            <div>
+              <strong>Canlı Vitrin Puanı</strong>
+              <small id="live-points-threshold" class="muted"></small>
+            </div>
+            <span class="points-big" id="live-points-big">—</span>
+          </div>
+          <div class="points-progress-wrap">
+            <div class="points-progress-meta">
+              <span id="live-points-clock">Aktif süre: 00:00</span>
+              <span id="live-points-next-min">+1 puan: 60 sn</span>
+            </div>
+            <div class="points-progress" aria-hidden="true"><span id="live-points-bar" style="width:0%"></span></div>
+          </div>
+          <div class="points-breakdown" id="live-points-breakdown"></div>
+          <div class="points-section">
+            <h3>Otomatik Puan Kuralları</h3>
+            <ul class="points-rules" id="live-points-rules"></ul>
+          </div>
+          <div class="points-section">
+            <h3>Son Otomatik Kayıtlar</h3>
+            <ul class="points-ledger" id="live-points-ledger"></ul>
+          </div>
+        </div>
+      </details>
       <a class="btn btn-sm" href="/magaza?simulasyon=1" data-nav="simulasyon">Müşteri değiştir / Veri yükle</a>
     </div>
   </div>
@@ -80,7 +113,9 @@
         <h1 id="product-title">Ürün</h1>
         <div class="store-price" id="store-price" aria-live="polite"></div>
         <p class="store-price-note" id="store-price-note" hidden></p>
+        <label id="applied-label" hidden>Kullanılacak kupon<select id="applied-coupon"></select></label>
         <p class="store-product-meta" id="store-product-meta"></p>
+        <button type="button" id="like-product" aria-pressed="false">♡ Ürünü beğen</button>
         <div class="store-shopping-actions">
           <form id="store-order-form" class="store-order-form">
             <div class="store-qty" role="group" aria-labelledby="store-qty-label">
@@ -96,6 +131,11 @@
           <button type="button" id="store-add-cart">Sepete ekle</button>
         </div>
         <p id="store-action-status" class="store-action-status" role="status"></p>
+        <section class="store-coupon">
+          <h2>Tanımlanan kuponlar</h2>
+          <div id="product-coupons" aria-live="polite"></div>
+          <button type="button" class="primary" id="store-example">Puanımla örnek teklif ekle</button>
+        </section>
         <section class="store-coupon" aria-labelledby="coupon-title">
           <div class="store-coupon-head"><svg class="icon" aria-hidden="true"><use href="#i-ticket"/></svg><h2 id="coupon-title">Kişiye özel kupon</h2></div>
           <p class="store-coupon-lead" id="store-coupon-lead">Aktif müşterinin vitrin veya DMBGN davranışlarına göre model kupon önerir.</p>
@@ -217,6 +257,11 @@
   <div class="store-view store-account" data-store-view="hesap" hidden>
     <a class="store-back" href="/magaza" data-nav="katalog"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-back"/></svg>Alışverişe dön</a>
     <h1 id="account-title">Müşteri profili ve hareketleri</h1>
+    <section class="card card-pad coupon-inbox">
+      <h2>Tanımlanan kuponlar</h2>
+      <div id="account-coupons" aria-live="polite"></div>
+      <a class="btn btn-sm" href="/magaza" data-nav="katalog">Ürün seç ve teklif al</a>
+    </section>
     <div class="store-account-grid">
       <section class="card card-pad" aria-labelledby="profile-title">
         <div class="store-section-head">

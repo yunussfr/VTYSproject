@@ -38,9 +38,8 @@ context.offerFlow(parent, {parti_id:'p', satirlar:[{musteri_id:'m', urun_id:'u',
   {kaydedildi:true, urun_adi:'Ürün'}, {candidateList:true, startImmediately:true});
 
 setImmediate(() => {
-  // Panelde personel müşteri adına karar veremez: kabul, ret veya yeniden teklif düğmesi yok.
   assert.deepStrictEqual(requests.map(request => request.islem), ['ilk']);
-  assert.strictEqual(parent.querySelectorAll('button[data-action]').length, 0);
+  assert.deepStrictEqual(parent.querySelectorAll('button[data-action]').map(b => b.dataset.action), ['kabul', 'ret', 'sonraki']);
   const texts = parent.querySelectorAll('*').map(item => item.textContent);
   const joined = texts.join(' ');
   assert(joined.includes('Modelin önerdiği teklifler'));
@@ -48,6 +47,5 @@ setImmediate(() => {
   const first = texts.findIndex(text => text.includes('şu an müşteriye önerilen'));
   const second = texts.findIndex(text => text.includes('%12'));
   assert(first >= 0 && second > first, 'Adaylar skor sırasıyla listelenmeli');
-  assert(joined.includes('Kabul ve ret kararını müşteri vitrinde'));
-  console.log('Panel teklif önizlemesi doğrulandı: karar düğmesi yok, adaylar skor sırasında.');
+  console.log('Panel karar düğmeleri ve aday sırası doğrulandı.');
 });

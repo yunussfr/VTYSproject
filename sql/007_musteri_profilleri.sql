@@ -15,7 +15,28 @@ CREATE TABLE IF NOT EXISTS vtysp.musteri_profilleri (
     alisveris_sikligi integer NOT NULL DEFAULT 0 CHECK (alisveris_sikligi >= 0),
     notlar text,
     olusturma_zamani timestamptz NOT NULL DEFAULT now(),
-    guncelleme_zamani timestamptz NOT NULL DEFAULT now()
+    guncelleme_zamani timestamptz NOT NULL DEFAULT now(),
+
+    -- DMBGN modelinin kullandığı profil ve sipariş bilgileri.
+    cinsiyet text,
+    yas_seviyesi smallint,
+    alisveris_seviyesi smallint,
+    toplam_siparis numeric(14,2) NOT NULL DEFAULT 0.00,
+    indirimli_siparis_sayisi integer NOT NULL DEFAULT 0,
+    en_yuksek_siparis numeric(12,2) NOT NULL DEFAULT 0.00,
+    en_dusuk_siparis numeric(12,2) NOT NULL DEFAULT 0.00,
+    profil_kaynagi text NOT NULL DEFAULT 'panel',
+    CONSTRAINT musteri_profilleri_cinsiyet_chk
+        CHECK (cinsiyet IS NULL OR cinsiyet IN ('0', '1', 'default')),
+    CONSTRAINT musteri_profilleri_yas_chk
+        CHECK (yas_seviyesi IS NULL OR yas_seviyesi BETWEEN 0 AND 8),
+    CONSTRAINT musteri_profilleri_alisveris_chk
+        CHECK (alisveris_seviyesi IS NULL OR alisveris_seviyesi IN (-1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)),
+    CONSTRAINT musteri_profilleri_tutar_chk
+        CHECK (toplam_siparis >= 0 AND indirimli_siparis_sayisi >= 0
+               AND en_yuksek_siparis >= 0 AND en_dusuk_siparis >= 0),
+    CONSTRAINT musteri_profilleri_kaynak_chk
+        CHECK (profil_kaynagi IN ('panel', 'vitrin', 'dmbgn'))
 );
 
 -- Örnek demo müşterileri için başlangıç profilleri (varsa üzerine yazmaz).

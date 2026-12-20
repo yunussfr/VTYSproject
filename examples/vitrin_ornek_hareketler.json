@@ -1,0 +1,24 @@
+[
+  {
+    "olay_turu": "urun_goruntuleme",
+    "urun_id": "dmbgn-urun-0"
+  },
+  {
+    "olay_turu": "sepete_ekle",
+    "urun_id": "dmbgn-urun-0"
+  },
+  {
+    "olay_turu": "urun_goruntuleme",
+    "urun_id": "dmbgn-urun-1"
+  },
+  {
+    "olay_turu": "sepete_ekle",
+    "urun_id": "dmbgn-urun-1"
+  },
+  {
+    "olay_turu": "siparis_ver",
+    "urun_id": "dmbgn-urun-0",
+    "siparis_tutari": 145.5,
+    "adet": 2
+  }
+]
