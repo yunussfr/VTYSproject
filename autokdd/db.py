@@ -1,4 +1,5 @@
 """Merkezi PostgreSQL bağlantı havuzu (psycopg_pool.ConnectionPool)."""
+import atexit
 from contextlib import contextmanager
 import logging
 import os
@@ -81,3 +82,7 @@ def close_pools() -> None:
     for pool in pools:
         if not pool.closed:
             pool.close()
+
+
+# CLI gibi uygulama yaşam döngüsü olmayan süreçlerde de havuzları kapat.
+atexit.register(close_pools)
