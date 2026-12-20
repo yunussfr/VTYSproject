@@ -1,5 +1,12 @@
 # O02 PostgreSQL kurulumu
 
+Müşteri profili ve vitrin olayları için model alanları artık doğrudan
+[`007`](007_musteri_profilleri.sql) ve [`008`](008_vitrin_olaylari.sql) içinde tanımlanır.
+Boş veritabanlarında ve 012'nin uygulandığı kurulumlarda `sql/migrate.sql` yeterlidir.
+Bu tabloları içeren ancak 012'yi hiç çalıştırmamış eski bir veritabanını yükseltirken
+önce 012'yi içeren önceki sürümün `sql/migrate.sql` dosyasını çalıştırın.
+`CREATE TABLE IF NOT EXISTS` mevcut tablolara eksik sütunları eklemez.
+
 Mağaza sepeti için mevcut demo veritabanına `sql/013_vitrin_sepet.sql` uygulanmalıdır;
 `sql/migrate.sql` bu adımı içerir. Önceki sepet hareketleri sepetin güncel durumunu
 göstermediğinden yeni tabloya otomatik aktarılmaz. Her sipariş tek ürün içindir ve
