@@ -63,8 +63,7 @@ class LiveCatalogTests(unittest.TestCase):
         next_page = coupon_page(DSN, "demo-urun-001", first_page["sonraki"], "")
         self.assertEqual(len({record["kupon_id"] for record in first_page["kuponlar"] + next_page["kuponlar"]}), 40)
         unassignable = coupon_page(DSN, "demo-urun-001", "", "demo-kupon-436")["kuponlar"]
-        self.assertEqual([(record["kupon_id"], record["atanabilir"]) for record in unassignable],
-                         [("demo-kupon-436", False)])
+        self.assertEqual(unassignable, [])
         initial_count = coupon["atanan_musteri"]
         batch = read("examples/b02/gecerli.json")
         batch["parti_id"] = "test-b03-katalog"

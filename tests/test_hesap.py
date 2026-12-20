@@ -1,18 +1,15 @@
-"""Hesaplar ve yetki sınırları: panel personeli, vitrin müşterisi ve mağaza anahtarı."""
+"""Hesaplar ve yetki sınırları: panel personeli, vitrin müşterisi, mağaza anahtarı ve iptal edilebilir oturumlar."""
 import json
 import os
 import time
 import unittest
-from http.server import ThreadingHTTPServer
-from threading import Thread
-from unittest.mock import patch
-from urllib.error import HTTPError
-from urllib.request import Request, urlopen
 
+from fastapi.testclient import TestClient
 import psycopg
 
 from autokdd import hesap
-from panel.__main__ import Handler
+from panel.app import create_app
+from panel.middleware import SlidingWindowRateLimiter
 
 DSN = os.environ.get("VTYS_TEST_DSN")
 STORE = "Bearer vitrin-test.anahtar-123456"
@@ -47,51 +44,63 @@ class AccessTests(unittest.TestCase):
                 conn.execute("INSERT INTO vtysp.kullanicilar (musteri_id) VALUES (%s) ON CONFLICT DO NOTHING", (customer,))
             hesap.upsert_account(conn, "vitrin-test", "anahtar-123456", "magaza")
             hesap.upsert_account(conn, "personel@test.local", "personel-sifre", "personel")
-        self.enterContext(patch("panel.__main__.DSN", DSN))
-        server = self.enterContext(ThreadingHTTPServer(("127.0.0.1", 0), Handler))
-        Thread(target=server.serve_forever, daemon=True).start()
-        self.addCleanup(server.shutdown)
-        self.origin = f"http://127.0.0.1:{server.server_port}"
-
-    def call(self, path, body=None, **headers):
-        data = json.dumps(body).encode() if body is not None else None
-        if data:
-            headers["Content-Type"] = "application/json"
-        try:
-            with urlopen(Request(self.origin + path, data, headers), timeout=5) as response:
-                return response.status, response.headers, response.read()
-        except HTTPError as error:
-            return error.code, error.headers, error.read()
+        app = create_app(
+            rate_limiter=SlidingWindowRateLimiter(general_per_min=0, login_per_min=0),
+            dsn_override=DSN,
+        )
+        self.client = TestClient(app, raise_server_exceptions=False)
 
     def test_panel_requires_staff_login(self):
-        status, _, page = self.call("/")  # urllib 303 yönlendirmesini izler
-        self.assertEqual(status, 200)
-        self.assertIn("Personel girişi", page.decode())
-        self.assertNotIn("space-canvas", page.decode())
-        self.assertEqual(self.call("/musteriler")[0], 401)
-        self.assertEqual(self.call("/giris", {"kullanici_adi": "personel@test.local", "sifre": "yanlış"})[0], 401)
-        status, headers, _ = self.call("/giris", {"kullanici_adi": "Personel@Test.Local", "sifre": "personel-sifre"})
-        self.assertEqual(status, 200)
-        cookie = headers["Set-Cookie"].split(";")[0]
-        self.assertIn("HttpOnly", headers["Set-Cookie"])
-        self.assertEqual(self.call("/musteriler", Cookie=cookie)[0], 200)
+        resp = self.client.get("/", follow_redirects=True)
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("Personel girişi", resp.text)
+        self.assertNotIn("space-canvas", resp.text)
+        self.assertEqual(self.client.get("/musteriler").status_code, 401)
+        self.assertEqual(
+            self.client.post("/giris", json={"kullanici_adi": "personel@test.local", "sifre": "yanlış"}).status_code,
+            401,
+        )
+        login_resp = self.client.post(
+            "/giris", json={"kullanici_adi": "Personel@Test.Local", "sifre": "personel-sifre"}
+        )
+        self.assertEqual(login_resp.status_code, 200)
+        set_cookies = login_resp.headers.get_list("set-cookie")
+        self.assertTrue(any("kupon_oturum=" in c and "HttpOnly" in c for c in set_cookies))
+        self.assertTrue(any("kupon_csrf=" in c for c in set_cookies))
+        self.assertEqual(self.client.get("/musteriler").status_code, 200)
 
     def test_store_key_is_limited_to_its_customer(self):
         own = {"Authorization": STORE, "X-Musteri-Kimligi": "test-a"}
-        self.assertEqual(self.call("/musteri-profil?musteri=test-a", **own)[0], 200)
-        self.assertEqual(self.call("/musteri-profil?musteri=test-b", **own)[0], 403)
-        self.assertEqual(self.call("/musteriler", **own)[0], 403, "panel uçları mağazaya kapalı")
-        self.assertEqual(self.call("/kabul-edilen-kume-teklifleri", **own)[0], 403)
-        self.assertEqual(self.call("/vitrin-sepet?musteri=test-a", **own)[0], 200)
-        self.assertEqual(self.call("/vitrin-sepet?musteri=test-b", **own)[0], 403)
-        self.assertEqual(self.call("/vitrin-siparisleri?musteri=test-b", **own)[0], 403)
-        self.assertEqual(self.call("/vitrin-sepetten-cikar", {"musteri_id": "test-b", "urun_id": "b02-urun"}, **own)[0], 403)
-        self.assertEqual(self.call("/musteri-profil?musteri=test-a", Authorization="Bearer vitrin-test.yanlis",
-                                   **{"X-Musteri-Kimligi": "test-a"})[0], 401)
+        self.assertEqual(self.client.get("/musteri-profil?musteri=test-a", headers=own).status_code, 200)
+        self.assertEqual(self.client.get("/musteri-profil?musteri=test-b", headers=own).status_code, 403)
+        self.assertEqual(self.client.get("/musteriler", headers=own).status_code, 403, "panel uçları mağazaya kapalı")
+        self.assertEqual(self.client.get("/kabul-edilen-kume-teklifleri", headers=own).status_code, 403)
+        self.assertEqual(self.client.get("/kupon-gecmisi", headers=own).status_code, 403)
+        self.assertEqual(self.client.post("/kuponlar/hazirla?urun=x&kume=0", headers=own).status_code, 403)
+        self.assertEqual(self.client.get("/vitrin-sepet?musteri=test-a", headers=own).status_code, 200)
+        self.assertEqual(self.client.get("/vitrin-sepet?musteri=test-b", headers=own).status_code, 403)
+        self.assertEqual(self.client.get("/vitrin-siparisleri?musteri=test-b", headers=own).status_code, 403)
+        self.assertEqual(
+            self.client.post("/vitrin-sepetten-cikar", json={"musteri_id": "test-b", "urun_id": "b02-urun"}, headers=own).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get(
+                "/musteri-profil?musteri=test-a",
+                headers={"Authorization": "Bearer vitrin-test.yanlis", "X-Musteri-Kimligi": "test-a"},
+            ).status_code,
+            401,
+        )
         event = {"musteri_id": "test-b", "olay_turu": "urun_goruntuleme", "urun_id": "b02-urun"}
-        self.assertEqual(self.call("/vitrin-olay", event, **own)[0], 403)
-        self.assertEqual(self.call("/vitrin-olay", dict(event, musteri_id="test-a"), **own)[0], 200)
-        self.assertEqual(self.call("/urunler?limit=2", Authorization=STORE)[0], 200, "katalog müşterisiz gezilebilir")
+        self.assertEqual(self.client.post("/vitrin-olay", json=event, headers=own).status_code, 403)
+        self.assertEqual(
+            self.client.post("/vitrin-olay", json=dict(event, musteri_id="test-a"), headers=own).status_code, 200
+        )
+        self.assertEqual(
+            self.client.get("/urunler?limit=2", headers={"Authorization": STORE}).status_code,
+            200,
+            "katalog müşterisiz gezilebilir",
+        )
 
     def test_activation_and_registration(self):
         account = hesap.activate_customer(DSN, "test-a", "Ayse@Ornek.Test", "uzun-sifre")

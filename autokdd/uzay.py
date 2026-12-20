@@ -5,6 +5,7 @@ import os
 import random
 
 import psycopg
+from autokdd.db import connect as db_connect
 from psycopg.rows import dict_row
 
 from .queries import query
@@ -188,7 +189,7 @@ def generate_synthetic_space(customer_ids, seed=42):
 def seed_customer_space(dsn, limit=900, seed=42):
     """PostgreSQL'deki iki yardımcı uzay tablosunu sentetik verilerle doldurur."""
     limit = int(_clamp(limit, 10, 5000))
-    with psycopg.connect(dsn, connect_timeout=10) as conn:
+    with db_connect(dsn) as conn:
         customer_ids = _pick_customers(conn, limit)
         if not customer_ids:
             return {"musteri_sayisi": 0, "bag_sayisi": 0}
@@ -255,7 +256,7 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
     search = (search or "").strip()
     selected = (selected or "").strip()
 
-    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+    with db_connect(dsn, row_factory=dict_row) as conn:
         total_customers = query(
             conn, "uzay_toplam_musteri", "SELECT count(*) AS n FROM vtysp.kullanicilar", ()
         ).fetchone()["n"]

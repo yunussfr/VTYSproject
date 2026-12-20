@@ -6,6 +6,7 @@ from threading import Lock
 from uuid import uuid4
 
 import psycopg
+from autokdd.db import connect as db_connect
 from .queries import query
 from psycopg.rows import dict_row
 
@@ -193,7 +194,7 @@ def serial(row):
 def archive_options(dsn, customer="demo-musteri-001"):
     if not dsn or not customer:
         return None
-    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+    with db_connect(dsn, row_factory=dict_row) as conn:
         archive = query(conn, "dmbgn_partisi", """
             SELECT p.parti_id, a.kosu_id, r.urun_id
             FROM vtysp.veri_partileri p
@@ -218,7 +219,7 @@ def archive_options(dsn, customer="demo-musteri-001"):
 def customer_page(dsn, after, search=""):
     if not dsn:
         return dict(toplam=0, musteriler=[], sonraki=None)
-    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+    with db_connect(dsn, row_factory=dict_row) as conn:
         filter_sql = """
             strpos(lower(k.musteri_id), lower(%(search)s)) > 0
             OR strpos(lower(k.kaynak_kullanici_id), lower(%(search)s)) > 0
@@ -243,7 +244,7 @@ def customer_page(dsn, after, search=""):
 def accepted_offers(dsn, customer):
     if not dsn or not customer:
         return []
-    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+    with db_connect(dsn, row_factory=dict_row) as conn:
         rows = query(conn, "musteri_kabul_gecmisi", """
             SELECT r.kupon_id, r.urun_id, u.ad AS urun_adi, k.indirim_tutari, k.minimum_sepet_tutari,
                    r.gecerlilik_baslangici, r.gecerlilik_bitisi,
@@ -299,7 +300,7 @@ def handle(request, dsn=None):
         raise OfferError("Geçersiz teklif isteği.")
     details = {}
     if dsn:
-        with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+        with db_connect(dsn, row_factory=dict_row) as conn:
             offer = stored(conn, action, request)
             key = offer["teklif_id"] if offer else request.get("teklif_id")
             if key:

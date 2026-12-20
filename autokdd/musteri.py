@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from jsonschema import Draft202012Validator, FormatChecker
 import psycopg
+from autokdd.db import connect as db_connect
 from psycopg.rows import dict_row
 
 from .demo import process
@@ -232,7 +233,7 @@ def customer_profile(dsn, customer_id):
             },
         }
 
-    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+    with db_connect(dsn, row_factory=dict_row) as conn:
         row = query(
             conn,
             "musteri_profil_oku",
@@ -431,7 +432,7 @@ def save_customer_profile(dsn, raw_payload, kapsam="magaza", oturum_id=None, yon
     source_tag = "vitrin" if kapsam == "musteri" else "panel"
     reason = "profil_guncelleme" if kapsam == "musteri" else "panel_guncelleme"
 
-    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn, conn.transaction():
+    with db_connect(dsn, row_factory=dict_row) as conn, conn.transaction():
         inserted = query(
             conn,
             "musteri_hesap_ekle",
@@ -499,7 +500,7 @@ def save_customer_profile(dsn, raw_payload, kapsam="magaza", oturum_id=None, yon
 def customer_manual_batches(dsn, customer_id, limit=25):
     if not dsn or not customer_id:
         return []
-    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+    with db_connect(dsn, row_factory=dict_row) as conn:
         rows = query(
             conn,
             "musteri_elle_partileri",
@@ -584,7 +585,7 @@ def customer_predictions(dsn, customer_id):
         return {"dmbgn": None, "ornek_dmbgn_musteriler": [], "elle_partiler": []}
 
     dmbgn = archive_options(dsn, customer_id)
-    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+    with db_connect(dsn, row_factory=dict_row) as conn:
         if dmbgn and dmbgn.get("adaylar"):
             adaylar = dmbgn["adaylar"]
             combo_ids = list({a["kombinasyon_id"] for a in adaylar})

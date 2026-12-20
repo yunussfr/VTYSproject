@@ -1,13 +1,38 @@
+// Tarayıcıda aynı kökene giden değiştirici (POST/PUT/PATCH/DELETE) isteklere CSRF belirtecini otomatik ekler.
+if (typeof window !== 'undefined' && typeof window.fetch === 'function' && typeof document !== 'undefined') {
+  const _origFetch = window.fetch.bind(window);
+  const _readCsrf = () => {
+    const panel = document.getElementById('target-mode');
+    for (const name of panel ? ['kupon_csrf'] : ['vitrin_csrf', 'kupon_csrf']) {
+      const m = document.cookie.match(new RegExp('(?:^|;\\s*)' + name + '=([^;]*)'));
+      if (m && m[1]) return decodeURIComponent(m[1]);
+    }
+    return '';
+  };
+  window.fetch = (input, init) => {
+    const method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+    if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+      const csrf = _readCsrf();
+      if (csrf) {
+        const headers = new Headers((init && init.headers) || (input && input.headers) || {});
+        if (!headers.has('X-CSRF-Token')) headers.set('X-CSRF-Token', csrf);
+        init = Object.assign({}, init || {}, { headers });
+      }
+    }
+    return _origFetch(input, init);
+  };
+}
+
 function customerName(id) {
   return id.startsWith('dmbgn-') ? 'Müşteri ' + id.slice(6) : 'Müşteri';
 }
 
 // Kampanya kimlikleri veride kalır; vitrin ve panelde okunur adlarıyla gösterilir.
-const CAMPAIGN_LABELS = {'demo-c0':'Kış Fırsatları', 'demo-c1':'Haftanın İndirimleri', 'demo-c2':'Kahvaltı Şöleni',
+const CAMPAIGN_LABELS = {'genel-sepet':'Sepet İndirimi', 'demo-c0':'Kış Fırsatları', 'demo-c1':'Haftanın İndirimleri', 'demo-c2':'Kahvaltı Şöleni',
   'demo-c3':'Büyük Sepet Kampanyası', 'b02-standart':'Hoş Geldin İndirimi', 'b02-puan':'Sadakat Puanı'};
 const campaignName = id => CAMPAIGN_LABELS[id] || id;
 // Kupon kimliği veride kalır; müşteriye ve panelde kampanyaya göre okunur bir kod gösterilir.
-const CAMPAIGN_CODES = {'demo-c0':'KIS', 'demo-c1':'HAFTA', 'demo-c2':'KAHVALTI', 'demo-c3':'SEPET',
+const CAMPAIGN_CODES = {'genel-sepet':'GENEL', 'demo-c0':'KIS', 'demo-c1':'HAFTA', 'demo-c2':'KAHVALTI', 'demo-c3':'SEPET',
   'b02-standart':'HOSGELDIN', 'b02-puan':'SADAKAT'};
 function couponCode(id, campaign) {
   if (String(id).startsWith('puan-')) return 'PUAN' + String(id).split('-').at(-1);

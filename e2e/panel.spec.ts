@@ -4,7 +4,7 @@ import { test, expect, type Page } from '@playwright/test';
 const yazabilir = process.env.VTYS_E2E_YAZ === '1';
 
 // Kaynak oturumu olan ama kayıtlı skoru olmayan müşteri ve hiç kaynak verisi olmayan müşteri.
-const KAYNAKLI = 'dmbgn-0';
+const KAYNAKLI = 'dmbgn-10918';
 const KAYNAKSIZ = 'b02-musteri';
 
 function hatalariTopla(page: Page) {
@@ -115,8 +115,29 @@ test.describe('Kupon girişi yönlendirmesi', () => {
     await expect(page.locator('#product-results')).toBeHidden();
   });
 
+  test('doğrudan tanımda en az iki uygun kupon ve müşterinin kendi kümesi görünür', async ({ page }) => {
+    await page.goto('/?musteri=dmbgn-10007#/kupon-girisi');
+    await expect(page.locator('#target-mode')).toHaveValue('manual');
+    await expect(page.locator('#coupon-picker li button:enabled').nth(1)).toBeVisible({timeout:15000});
+    await expect(page.locator('#coupon-picker')).not.toContainText(/Atanamaz|Kampanya pasif/);
+    const group = await (await page.request.get('/kupon-gecmisi?musteri=dmbgn-10007')).json();
+    await expect(page.locator('#history-hint')).toContainText(group.kume.segment_adi);
+    await page.locator('#target-mode').selectOption('member');
+    await expect(page.locator('#submit')).toContainText(group.kume.segment_adi);
+    await expect(page.locator('#coupon-picker li button:enabled').nth(1)).toBeVisible({timeout:15000});
+    await page.locator('#history-scope').selectOption('kume');
+    await expect(page.locator('#history-hint')).toContainText('dmbgn-10007');
+    await page.locator('#history-scope').selectOption('tum');
+    await expect(page.locator('#history-hint')).toContainText('Tüm müşteriler');
+    await expect(page.locator('#target-mode')).toHaveValue('member');
+    const history = await (await page.request.get('/kupon-gecmisi')).json();
+    await expect(page.locator('#accepted-cluster-offers tbody tr')).toHaveCount(history.kayitlar.length);
+    await yatayTasmaYok(page);
+  });
+
   test('kaynak verisi olan müşteride uygun ürün ve kuponlar kendiliğinden gelir', async ({ page }) => {
     await page.goto(`/?musteri=${KAYNAKLI}#/kupon-girisi`);
+    await page.locator('#target-mode').selectOption('person');
     await expect(page.locator('#product-only-eligible')).toBeChecked();
     await expect(page.locator('#coupon-picker [data-list] li').first()).toBeVisible();
     await expect(page.locator('#coupon-picker [data-status]')).toContainText('uygun kupon gösteriliyor');
@@ -132,6 +153,8 @@ test.describe('Kupon girişi yönlendirmesi', () => {
 
   test('kaynak verisi olmayan müşteride açıklama ve kümeye geçiş gösterilir', async ({ page }) => {
     await page.goto(`/?musteri=${KAYNAKSIZ}#/kupon-girisi`);
+    await expect(page.locator('#coupon-picker li button:enabled').nth(1)).toBeVisible({timeout:15000});
+    await page.locator('#target-mode').selectOption('person');
     const kutu = page.locator('#person-unavailable');
     await expect(kutu).toContainText('kişiye özel model teklifi yapılamıyor');
     await kutu.getByRole('button', { name: 'Kümeye teklif yap' }).click();
@@ -143,6 +166,7 @@ test.describe('Kupon girişi yönlendirmesi', () => {
 
   test('aday eklemeden gönderim ne yapılacağını söyler', async ({ page }) => {
     await page.goto(`/?musteri=${KAYNAKLI}#/kupon-girisi`);
+    await page.locator('#target-mode').selectOption('person');
     await page.getByRole('button', { name: 'Modelle puanla ve teklif al' }).click();
     await expect(page.locator('#result')).toContainText('En az bir kupon adayı ekleyin');
   });
@@ -152,6 +176,7 @@ test.describe('Kupon girişi yönlendirmesi', () => {
     const durum = await (await request.get('/dmbgn/durum')).json();
     test.skip(!durum.hazir, 'Model servisi veya kaynak arşivi hazır değil.');
     await page.goto(`/?musteri=${KAYNAKLI}#/kupon-girisi`);
+    await page.locator('#target-mode').selectOption('person');
     await page.locator('#coupon-picker [data-list] li button:not([disabled])').first().click();
     await page.getByRole('button', { name: 'Modelle puanla ve teklif al' }).click();
     const sonuc = page.locator('#offer-result');

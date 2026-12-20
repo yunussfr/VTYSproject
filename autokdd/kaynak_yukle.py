@@ -12,6 +12,7 @@ from zipfile import ZipFile
 
 import pandas as pd
 import psycopg
+from autokdd.db import connect as db_connect
 
 DATA_HASH = "664496193144557f9260bf68caf3ebf8fe712c4c1800addfc2d1542cb600ba82"
 ARCHIVE_ID = "dmbgn-kdd-" + DATA_HASH[:16]
@@ -162,7 +163,7 @@ def main():
     if not dsn:
         parser.error("VTYS_DEMO_DSN gerekli")
     (logs, events, items), digest, filename = read_archive(args.dosya)
-    with psycopg.connect(dsn, connect_timeout=4) as conn:
+    with db_connect(dsn) as conn:
         print(import_raw_frames(conn, logs, events, items, digest=digest, filename=filename), flush=True)
 
 

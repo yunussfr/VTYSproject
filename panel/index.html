@@ -184,7 +184,7 @@
       <div class="page-head">
         <div>
           <h1 id="h-kupon">Kupon girişi</h1>
-          <p>Müşteri seçili değilken doğrudan müşteri kümelerine kupon tanımlayabilirsiniz. Seçili müşteri varken kişiye özel kupon tanımlayabilir veya modelden öneri alabilirsiniz.</p>
+          <p>Kuponu bir kişiye veya bir kümenin tüm üyelerine tanımlayın. Model önerisi için müşterinin geçmiş davranışları kullanılır.</p>
         </div>
       </div>
       <p class="service-status" id="dmbgn-service-status" role="status">Model servisi denetleniyor…</p>
@@ -193,7 +193,12 @@
           <li>
             <div class="step-head"><span class="step-num">1</span><h2>Teklif hedefi, ürün ve gün</h2></div>
             <div class="settings settings-target" style="margin-top:var(--space-4)">
-              <label>Teklif türü<select id="target-mode"><option value="person">Seçili müşteriye</option><option value="manual">Müşteriye kupon tanımla</option><option value="cluster">Bir müşteri kümesine</option></select></label>
+              <label>Teklif türü<select id="target-mode">
+                <option value="manual">Yalnız seçili müşteriye</option>
+                <option value="member" disabled>Seçili müşterinin kümesine</option>
+                <option value="cluster">Bir müşteri kümesine</option>
+                <option value="person">Seçili müşteriye model önerisi</option>
+              </select></label>
               <label id="cluster-label" hidden>Küme<select id="target-cluster"><option value="0">Premium · Sadık Müşteri Kümesi</option><option value="1">Yeni Müşteri Kümesi</option><option value="2">Standart Müşteri Kümesi</option></select></label>
             </div>
             <div id="cluster-clear-notice" style="margin-top:var(--space-4)" hidden></div>
@@ -208,7 +213,7 @@
             </div>
             <label class="inline-check" id="only-eligible-label"><input id="product-only-eligible" type="checkbox" checked> Yalnız seçili müşteriye uygun kuponu olan ürünler</label>
             <button type="button" id="panel-example" hidden>Puanla örnek teklif ekle</button>
-            <p class="muted step-note">Ürünler kupon sayısına göre sıralanır. Süzgeç kapalıyken sayılar veri kümesindeki bütün kuponlara dayanır; seçili müşteriye uygun olanlar daha az olabilir.</p>
+            <p class="muted step-note">Ürünler katalogdaki kupon sayısına göre sıralanır. Aşağıda yalnız seçilen hedefe uygun kuponlar görünür.</p>
           </li>
           <li id="coupon-picker">
             <div class="step-head"><span class="step-num">2</span><h2>Uygun kuponları seçin</h2></div>
@@ -226,7 +231,7 @@
           </li>
           <li>
             <div class="step-head"><span class="step-num">3</span><h2>Kupon adayları</h2><span class="badge badge-primary" id="count">0</span></div>
-            <p class="muted step-note">Teklif yalnız bu adaylar arasından seçilir.</p>
+            <p class="muted step-note" id="candidate-note">Her kupon için geçerlilik tarihlerini kontrol edin.</p>
             <div id="rows"></div>
             <div class="empty" id="rows-empty"><b>Henüz aday yok</b>Yukarıdaki katalogdan “Adaya ekle” ile kupon seçin.</div>
           </li>
@@ -246,8 +251,17 @@
         <div id="offer-box"></div>
       </section>
       <section class="card" id="accepted-cluster-section" aria-labelledby="accepted-cluster-title" style="margin-top:var(--space-6)">
-        <div class="card-head"><div><h2 id="accepted-cluster-title">Tanımlanan ve kabul edilen küme kuponları</h2>
-          <p>Son 100 küme kuponu. İlgili kümedeki müşteriler hesaplarında bu kuponları görür; onaylayanlar siparişte kullanabilir, reddedenler kullanamaz.</p></div></div>
+        <div class="card-head"><div><h2 id="accepted-cluster-title">Kupon tanımları ve kararlar</h2>
+          <p id="history-hint"></p></div>
+          <div class="history-controls">
+            <label>Göster<select id="history-scope">
+              <option value="">Kişisel ve küme</option><option value="kisi">Yalnız kişisel</option>
+              <option value="kume">Yalnız küme</option>
+              <option value="tum" hidden>Tüm müşteriler</option>
+            </select></label>
+            <button id="history-refresh" type="button" class="btn-sm">Yenile</button>
+          </div>
+        </div>
         <div id="accepted-cluster-offers" aria-live="polite"><p class="card-body muted">Teklifler yükleniyor…</p></div>
       </section>
     </section>

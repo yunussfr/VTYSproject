@@ -972,9 +972,16 @@ function productFacts(row) {
   return entry ? [entry.kategori, entry.miktar].filter(Boolean).join(' · ') : '';
 }
 
+function unitPriceFor(row) {
+  const dbPrice = Number(row?.birim_fiyat);
+  if (Number.isFinite(dbPrice) && dbPrice > 0) return dbPrice;
+  const entry = catalogEntry(row?.urun_adi);
+  return entry ? Number(entry.fiyat) : null;
+}
+
 function priceText(row) {
-  const entry = catalogEntry(row.urun_adi);
-  return entry ? formatTL(entry.fiyat) : '';
+  const price = unitPriceFor(row);
+  return price != null ? formatTL(price) : '';
 }
 
 function quantity() {
@@ -989,12 +996,13 @@ function setQuantity(value) {
 
 // Kuponlar sepet tutarına göredir: tutar alt sınırı geçince indirimli fiyat üstü çizili fiyatla gösterilir.
 function orderTotals() {
-  const entry = catalogEntry(activeProduct.urun_adi);
-  if (!entry) return null;
-  const total = Math.round(entry.fiyat * quantity() * 100) / 100;
+  const unitPrice = unitPriceFor(activeProduct);
+  if (unitPrice == null) return null;
+  const entry = catalogEntry(activeProduct.urun_adi) || { fiyat: unitPrice };
+  const total = Math.round(unitPrice * quantity() * 100) / 100;
   const coupon = activeCoupon;
   const applies = Boolean(coupon) && total >= coupon.min;
-  return { entry, total, coupon, applies, final: applies ? Math.max(0, total - coupon.indirim) : total };
+  return { entry: { ...entry, fiyat: unitPrice }, total, coupon, applies, final: applies ? Math.max(0, total - coupon.indirim) : total };
 }
 
 function renderPrice() {
@@ -1200,8 +1208,7 @@ orderForm.onsubmit = async event => {
     urun_id: activeProduct.urun_id,
     olay_turu: 'siparis_ver',
     adet: quantity(),
-    // Sunucu kuponu doğrular ve indirimi kendisi düşer; istemci indirimsiz toplamı gönderir.
-    siparis_tutari: totals.total,
+    // Tutar sunucuda vtysp.urunler.birim_fiyat * adet olarak hesaplanır; tarayıcı tutar göndermez.
   };
   if (matchedOffer?.teklif_id) {
     payload.teklif_id = matchedOffer.teklif_id;
