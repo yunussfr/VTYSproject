@@ -184,11 +184,11 @@
       <div class="page-head">
         <div>
           <h1 id="h-kupon">Kupon girişi</h1>
-          <p>Teklif türünden “Müşteriye kupon tanımla” seçeneğini kullanabilir veya modelden öneri alabilirsiniz.</p>
+          <p>Müşteri seçili değilken doğrudan müşteri kümelerine kupon tanımlayabilirsiniz. Seçili müşteri varken kişiye özel kupon tanımlayabilir veya modelden öneri alabilirsiniz.</p>
         </div>
       </div>
       <p class="service-status" id="dmbgn-service-status" role="status">Model servisi denetleniyor…</p>
-      <form id="form" class="card" data-needs-customer novalidate>
+      <form id="form" class="card" novalidate>
         <ol class="steps card-body">
           <li>
             <div class="step-head"><span class="step-num">1</span><h2>Teklif hedefi, ürün ve gün</h2></div>
@@ -196,6 +196,7 @@
               <label>Teklif türü<select id="target-mode"><option value="person">Seçili müşteriye</option><option value="manual">Müşteriye kupon tanımla</option><option value="cluster">Bir müşteri kümesine</option></select></label>
               <label id="cluster-label" hidden>Küme<select id="target-cluster"><option value="0">Premium · Sadık Müşteri Kümesi</option><option value="1">Yeni Müşteri Kümesi</option><option value="2">Standart Müşteri Kümesi</option></select></label>
             </div>
+            <div id="cluster-clear-notice" style="margin-top:var(--space-4)" hidden></div>
             <div class="settings settings-product" style="margin-top:var(--space-4)">
               <div class="product-picker">
                 <label for="product-search">Ürün ara ve seç</label>
@@ -232,7 +233,10 @@
         </ol>
         <div class="submit-bar">
           <p id="submit-hint">Adaylar modelle puanlanır, kaydedilir ve en yüksek puanlı kupon teklif edilir.</p>
-          <button class="primary btn-lg" id="submit" type="submit">Modelle puanla ve teklif al</button>
+          <div class="submit-actions">
+            <button class="btn-lg" id="cluster-eval" type="button" hidden>Kayıtlı skorlarla değerlendir</button>
+            <button class="primary btn-lg" id="submit" type="submit">Modelle puanla ve teklif al</button>
+          </div>
         </div>
       </form>
       <section id="result" class="notice" role="status" style="margin-top:var(--space-6)" hidden></section>
@@ -242,8 +246,8 @@
         <div id="offer-box"></div>
       </section>
       <section class="card" id="accepted-cluster-section" aria-labelledby="accepted-cluster-title" style="margin-top:var(--space-6)">
-        <div class="card-head"><div><h2 id="accepted-cluster-title">Kabul edilen küme teklifleri</h2>
-          <p>Son 100 küme kararı. Bu kararlar kişilere otomatik kupon atamaz.</p></div></div>
+        <div class="card-head"><div><h2 id="accepted-cluster-title">Tanımlanan ve kabul edilen küme kuponları</h2>
+          <p>Son 100 küme kuponu. İlgili kümedeki müşteriler hesaplarında bu kuponları görür; onaylayanlar siparişte kullanabilir, reddedenler kullanamaz.</p></div></div>
         <div id="accepted-cluster-offers" aria-live="polite"><p class="card-body muted">Teklifler yükleniyor…</p></div>
       </section>
     </section>

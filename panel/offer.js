@@ -296,26 +296,37 @@ async function showInbox(root, customer, product = '', result = {}) {
     }
     if (!data.kuponlar.length) cards.append(node('p', 'Karar bekleyen geçerli kupon yok.', 'muted'));
     for (const row of data.kuponlar) {
+      const isCluster = Boolean(row.kume_teklif_id);
       const next = result.skor_id === row.skor_id || result.parti_id === row.parti_id;
-      const card = node('article', '', 'coupon-choice' + (next ? ' is-next' : ''));
+      const card = node('article', '', 'coupon-choice' + (next ? ' is-next' : '') + (isCluster ? ' is-cluster' : ''));
       const title = node(store && !product ? 'a' : 'b', row.urun_adi);
       if (store && !product) title.href = '/magaza?urun=' + encodeURIComponent(row.urun_id);
       const actions = node('div', '', 'coupon-actions');
       const unit = row.para_birimi;
       const expiry = new Date(new Date(row.gecerlilik_bitisi).getTime()-1).toLocaleString('tr-TR',
         {timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'});
+      if (isCluster) {
+        card.append(node('span', 'Küme kuponu · ' + (row.kume_adi || ('Küme ' + row.cluster_id)), 'badge badge-primary'));
+      }
       card.append(title, node('strong', couponMoney(row.indirim_tutari, unit) + ' indirim'),
         node('span', couponMoney(row.minimum_sepet_tutari, unit) + ' ve üzeri sepette'),
         node('small', couponCode(row.kupon_id, row.kampanya_id) + ' · ' + expiry + ' tarihine kadar' +
-          (row.teklif_puani != null ? ' · ' + row.teklif_puani + ' puanla tanımlandı' : ''), 'muted'), actions);
-      for (const [action,label] of [['kabul','Kabul et'],['ret','Reddet'],['yeni','Yenisini iste']]) {
+          (isCluster ? ' · Onaylarsanız siparişte kullanabilirsiniz'
+            : row.teklif_puani != null ? ' · ' + row.teklif_puani + ' puanla tanımlandı' : ''), 'muted'), actions);
+      const choices = isCluster
+        ? [['kabul', 'Onayla'], ['ret', 'Reddet']]
+        : [['kabul', 'Kabul et'], ['ret', 'Reddet'], ['yeni', 'Yenisini iste']];
+      for (const [action, label] of choices) {
         const btn = node('button', label, action === 'kabul' ? 'primary' : '');
         btn.type = 'button';
         btn.onclick = async () => {
           const buttons = cards.querySelectorAll('button');
           buttons.forEach(b => b.disabled = true);
           try {
-            const response = await couponAction(customer, action, {urun_id:row.urun_id, skor_id:row.skor_id});
+            const extra = isCluster
+              ? {urun_id: row.urun_id, kume_teklif_id: row.kume_teklif_id}
+              : {urun_id: row.urun_id, skor_id: row.skor_id};
+            const response = await couponAction(customer, action, extra);
             if (request !== root.inboxRequest) return;
             document.dispatchEvent(new CustomEvent('kupon-karari', {detail:{customer, action, row, response}}));
             await showInbox(root, customer, product, response);

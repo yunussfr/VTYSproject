@@ -261,6 +261,8 @@ main.content{padding:var(--space-8);max-width:1280px}
 .coupon-choice strong{font-size:18px;color:var(--color-primary)}
 .coupon-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .coupon-actions button{height:auto;min-height:36px;padding:8px 10px;white-space:normal}
+.submit-actions{display:flex;gap:var(--space-3);flex-wrap:wrap;align-items:center}
+.coupon-choice .badge{justify-self:start}
 #panel-example,#like-product{margin:12px 0}
 #like-product[aria-pressed=true]{color:var(--color-primary);background:#e5f4eb}
 .catalog-list{list-style:none;margin:var(--space-4) 0 0;padding:0;display:grid;gap:var(--space-3);grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr))}

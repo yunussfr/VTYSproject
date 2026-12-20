@@ -162,6 +162,7 @@ button.store-menu-link{width:100%;border:0;background:transparent;font:inherit;f
 .store-sim-upload-bar{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-bottom:var(--space-3)}
 .store-sim-actions{display:flex;flex-wrap:wrap;gap:var(--space-3);align-items:center}
 #sim-json-input{width:100%;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px}
+.store-sim-grid > *{min-width:0}
 @media (max-width:860px){
-  .store-sim-grid,.store-sim-row{grid-template-columns:1fr}
+  .store-sim-grid,.store-sim-row{grid-template-columns:minmax(0,1fr)}
 }

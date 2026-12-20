@@ -50,3 +50,81 @@ class ClusterOfferTests(unittest.TestCase):
             cluster_offer(DSN, dict(request, kuponlar=[coupon("demo-kupon-344"), coupon("demo-kupon-344")]))
         with self.assertRaises(ValueError):
             cluster_offer(DSN, dict(request, teklif_kesimi="2026-12-21T10:00:00+03:00"))
+
+    def test_direct_cluster_coupon_visibility_approve_and_reject(self):
+        from datetime import datetime, timedelta, timezone
+        from uuid import uuid4
+        from autokdd import puan, vitrin
+
+        u_approve = "kume-onay-" + uuid4().hex[:8]
+        u_reject = "kume-ret-" + uuid4().hex[:8]
+        u_other = "kume-diger-" + uuid4().hex[:8]
+        with psycopg.connect(DSN) as conn:
+            for cid, cl in ((u_approve, 1), (u_reject, 1), (u_other, 0)):
+                conn.execute("INSERT INTO vtysp.kullanicilar (musteri_id) VALUES (%s) ON CONFLICT DO NOTHING", (cid,))
+                conn.execute("""
+                    INSERT INTO vtysp.musteri_uzay_koordinatlari (musteri_id, x, y, z, uniqueness_score, cluster_id)
+                    VALUES (%s, 0, 0, 0, 0.5, %s)
+                    ON CONFLICT (musteri_id) DO UPDATE SET cluster_id = EXCLUDED.cluster_id
+                """, (cid, cl))
+            prod_row = conn.execute("""
+                SELECT u.urun_id, q.kupon_id
+                FROM vtysp.urunler u
+                JOIN vtysp.urun_kombinasyonlari uc USING (urun_id)
+                JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
+                JOIN vtysp.kampanyalar c USING (kampanya_id)
+                JOIN vtysp.kuponlar q USING (kombinasyon_id)
+                WHERE q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari
+                  AND c.kampanya_id NOT LIKE 'puan-%%'
+                  AND NOT EXISTS (
+                      SELECT 1 FROM vtysp.kume_teklifleri kt
+                      WHERE kt.cluster_id=1 AND kt.urun_id=u.urun_id AND kt.kupon_id=q.kupon_id
+                        AND kt.karar='kabul' AND kt.gecerlilik_bitisi > now()
+                  )
+                LIMIT 1
+            """).fetchone()
+        self.assertIsNotNone(prod_row)
+        urun_id, kupon_id = prod_row
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+        defined = cluster_offer(DSN, dict(
+            islem="tanimla", kume=1, urun=urun_id,
+            teklif_kesimi=now.isoformat(),
+            kuponlar=[dict(
+                kupon_id=kupon_id,
+                gecerlilik_baslangici=(now - timedelta(hours=1)).isoformat(),
+                gecerlilik_bitisi=(now + timedelta(days=3)).isoformat(),
+            )],
+        ))
+        self.assertEqual(defined["tanimlanan"], 1)
+        kt_id = defined["teklifler"][0]["teklif_id"]
+        try:
+            # Küme 1 üyeleri görür; küme 0 üyesi görmez
+            inbox_approve = puan.inbox(DSN, u_approve, urun_id)
+            inbox_reject = puan.inbox(DSN, u_reject, urun_id)
+            inbox_other = puan.inbox(DSN, u_other, urun_id)
+            self.assertTrue(any(r.get("kume_teklif_id") == kt_id for r in inbox_approve["kuponlar"]))
+            self.assertTrue(any(r.get("kume_teklif_id") == kt_id for r in inbox_reject["kuponlar"]))
+            self.assertFalse(any(r.get("kume_teklif_id") == kt_id for r in inbox_other["kuponlar"]))
+
+            # Onaylayan kullanıcı için teklif/atama oluşur ve siparişte kullanılabilir
+            approved = puan.decide(DSN, {"islem": "kabul", "musteri_id": u_approve, "urun_id": urun_id, "kume_teklif_id": kt_id}, store=True)
+            self.assertTrue(approved["teklif_id"])
+            self.assertFalse(any(r.get("kume_teklif_id") == kt_id for r in puan.inbox(DSN, u_approve, urun_id)["kuponlar"]))
+            order_res = vitrin.record_event(DSN, {
+                "musteri_id": u_approve, "urun_id": urun_id, "olay_turu": "siparis_ver",
+                "siparis_tutari": 9999, "adet": 1, "teklif_id": approved["teklif_id"], "indirimli": True,
+            })
+            self.assertTrue(order_res["olay_id"])
+
+            # Reddeden kullanıcı reddeder, atama oluşmaz ve kullanamaz
+            rejected = puan.decide(DSN, {"islem": "ret", "musteri_id": u_reject, "urun_id": urun_id, "kume_teklif_id": kt_id}, store=True)
+            self.assertEqual(rejected["karar"], "ret")
+            self.assertNotIn("teklif_id", rejected)
+            self.assertFalse(any(r.get("kume_teklif_id") == kt_id for r in puan.inbox(DSN, u_reject, urun_id)["kuponlar"]))
+
+            # Kabul edilen küme teklifleri özeti 1 onay · 1 ret gösterir
+            summary_row = next(r for r in accepted_cluster_offers(DSN) if r["teklif_id"] == kt_id)
+            self.assertEqual((summary_row["onaylayan_sayisi"], summary_row["reddeden_sayisi"]), (1, 1))
+        finally:
+            with psycopg.connect(DSN) as conn:
+                conn.execute("DELETE FROM vtysp.kume_teklifleri WHERE teklif_id=%s", (kt_id,))

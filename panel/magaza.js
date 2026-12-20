@@ -355,7 +355,7 @@ document.addEventListener('kupon-karari', async ({detail}) => {
   const {customer, row, action, response} = detail;
   if (customer !== activeCustomer) return;
   const event = {kabul:'kupon_kabul_edildi',ret:'kupon_reddedildi',yeni:'baska_teklif_istendi'}[action];
-  await logEvent(event, {teklif_id:response.teklif_id});
+  if (response?.teklif_id) await logEvent(event, {teklif_id:response.teklif_id});
   refreshPoints();
   couponArea.replaceChildren();
   if (action === 'kabul') await loadAcceptedForStore(customer);

@@ -6,7 +6,7 @@
       "type": "object", "additionalProperties": false,
       "required": ["islem", "kume", "urun", "kuponlar", "teklif_kesimi"],
       "properties": {
-        "islem": {"const": "olustur"},
+        "islem": {"enum": ["olustur", "tanimla"]},
         "kume": {"type": "integer", "enum": [0, 1, 2]},
         "urun": {"type": "string", "minLength": 1, "maxLength": 128},
         "teklif_kesimi": {"type": "string", "format": "date-time"},
