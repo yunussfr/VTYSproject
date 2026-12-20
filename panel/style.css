@@ -241,6 +241,28 @@ main.content{padding:var(--space-8);max-width:1280px}
 .step-head{display:flex;align-items:center;gap:var(--space-3)}
 .step-num{display:grid;place-items:center;width:28px;height:28px;flex:none;border-radius:50%;background:var(--color-primary-soft);color:var(--color-primary-hover);font-size:var(--text-sm);font-weight:700}
 .settings{display:grid;gap:var(--space-4);grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 200px;align-items:end}
+.settings-product{grid-template-columns:minmax(0,1fr) 200px}
+.product-picker{position:relative;min-width:0}
+.product-picker label{display:block}
+.product-picker input{width:100%}
+.product-results{position:absolute;top:100%;left:0;right:0;z-index:20;max-height:260px;overflow:auto;background:var(--color-surface);border:1px solid var(--color-border-strong);border-radius:var(--radius-sm);box-shadow:0 4px 12px #0002}
+.product-results button{display:flex;width:100%;height:auto;min-height:40px;justify-content:flex-start;padding:10px 12px;border:0;border-radius:0;text-align:left;white-space:normal}
+.product-results p{margin:0;padding:12px}
+.coupon-inbox{margin-bottom:var(--space-4)}
+.coupon-balance{color:var(--color-primary);font-weight:600;margin:8px 0}
+.points-ledger-box{margin-top:10px;padding:10px 12px;border:1px solid var(--color-border);border-radius:10px;background:var(--color-surface-2);font-size:13px}
+.points-ledger-box summary{cursor:pointer;font-weight:600;color:var(--color-text)}
+.points-ledger-box ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.points-ledger-box li{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.points-ledger-box li strong{color:var(--color-primary);font-variant-numeric:tabular-nums}
+.coupon-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:12px;margin:12px 0}
+.coupon-choice{padding:16px;border:1px solid var(--color-border);border-radius:12px;display:grid;align-content:start;gap:6px;overflow-wrap:anywhere}
+.coupon-choice.is-next{border-color:var(--color-primary);background:#f1faf6}
+.coupon-choice strong{font-size:18px;color:var(--color-primary)}
+.coupon-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.coupon-actions button{height:auto;min-height:36px;padding:8px 10px;white-space:normal}
+#panel-example,#like-product{margin:12px 0}
+#like-product[aria-pressed=true]{color:var(--color-primary);background:#e5f4eb}
 .catalog-list{list-style:none;margin:var(--space-4) 0 0;padding:0;display:grid;gap:var(--space-3);grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr))}
 .catalog-list li{display:flex;flex-direction:column;gap:var(--space-1);padding:var(--space-4);border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);overflow-wrap:anywhere}
 .catalog-list li b{font-size:var(--text-md)}

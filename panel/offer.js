@@ -10,6 +10,7 @@ const campaignName = id => CAMPAIGN_LABELS[id] || id;
 const CAMPAIGN_CODES = {'demo-c0':'KIS', 'demo-c1':'HAFTA', 'demo-c2':'KAHVALTI', 'demo-c3':'SEPET',
   'b02-standart':'HOSGELDIN', 'b02-puan':'SADAKAT'};
 function couponCode(id, campaign) {
+  if (String(id).startsWith('puan-')) return 'PUAN' + String(id).split('-').at(-1);
   const digits = String(id || '').match(/(\d+)$/);
   const prefix = CAMPAIGN_CODES[campaign] || 'KUPON';
   return digits ? prefix + digits[1].padStart(3, '0') : String(id || '');
@@ -93,8 +94,6 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
     }
     technicalDetails(decisions, ids);
   }
-  // Panel: personel müşteri adına karar vermez. Modelin bu müşteri ve ürün için önerdiği teklifler
-  // skor sırasıyla listelenir; kabul ve ret kararını müşteri vitrinde verir.
   function renderRanking(data, t) {
     const ranked = [...(data.adaylar || [])].sort((a, b) => (b.skor ?? -1) - (a.skor ?? -1));
     const list = add(box, 'div', null, 'analysis offer-ranking');
@@ -111,9 +110,9 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
       add(item, 'span', money(row.minimum_sepet_tutari) + ' ve üzeri · ' + score(row) + ' · ' + state);
       if (!current && row.gosterildi) item.classList.add('is-shown');
     }
-    const status = {reddedildi:'Müşteri bu teklifi vitrinde reddetti.', kabul_edildi:'Müşteri bu teklifi vitrinde kabul etti.',
+    const status = {reddedildi:'Teklif reddedildi.', kabul_edildi:'Teklif kabul edildi.',
       aday_yok:'Seçilen adaylar arasında gösterilebilecek kupon kalmadı.'}[data.durum];
-    add(box, 'p', status || 'Kabul ve ret kararını müşteri vitrinde kendi hesabıyla verir.', 'muted');
+    if (status) add(box, 'p', status, 'muted');
   }
   function render(data, action) {
     box.replaceChildren();
@@ -146,7 +145,7 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
       }
       active = t;
     }
-    if (!customerView) return renderRanking(data, t);
+    if (!customerView) renderRanking(data, t);
     const controls = add(box, 'div', null, 'decisions');
     const noCounter = customerView ? 'Şu an size sunabileceğimiz başka bir kupon yok.' : 'Şu anda sunabileceğimiz başka bir teklif bulunmuyor.';
     if (data.durum === 'teklif') {
@@ -162,7 +161,7 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
       add(controls, 'b', customerView ? 'Şu an size sunabileceğimiz bir kupon yok.' : action === 'ilk' ? 'Seçilen adaylar arasında gösterilebilecek kupon kalmadı.' :
         'Karşı teklif artık uygun değil. Akış tamamlandı.');
     }
-    if (customerView) {
+    if (customerView || !candidateList) {
       if (t?.sira === 1 && ['teklif','reddedildi'].includes(data.durum)) {
         if (data.karsi_teklif_var) button(controls, 'Başka Teklif İste', 'yeni');
         else if (data.durum === 'reddedildi' && !(candidateList && data.sonraki_teklif_var)) add(box, 'p', noCounter);
@@ -177,14 +176,6 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
         unavailable.type = 'button';
         unavailable.disabled = true;
         add(box, 'p', 'Seçilen kuponlar arasında gösterilebilecek başka teklif kalmadı. Yeni teklif için farklı kuponlar seçip değerlendirin.');
-      }
-    } else if (!candidateList && t?.sira === 1 && ['teklif','reddedildi'].includes(data.durum)) {
-      if (data.karsi_teklif_var) button(controls, 'Yeniden Teklif Al', 'yeni');
-      else {
-        const unavailable = add(controls, 'button', 'Yeniden Teklif Al');
-        unavailable.type = 'button';
-        unavailable.disabled = true;
-        add(box, 'p', noCounter);
       }
     }
   }
@@ -224,6 +215,124 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
   if (startImmediately) send('ilk');
 }
 
+async function couponAction(customer, islem, extra = {}) {
+  const res = await fetch('/tanimli-kuponlar', {method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({musteri_id:customer, islem, ...extra})});
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.mesaj || 'İşlem tamamlanamadı.');
+  return data;
+}
+
+function paintPoints(root, data) {
+  const balance = root.querySelector('.coupon-balance');
+  if (!balance || !data) return;
+  const parts = [
+    data.puan + ' puan',
+    data.urun_sayisi + ' ürün',
+    data.begeni_sayisi + ' beğeni',
+  ];
+  if (data.sepet_sayisi != null) parts.push(data.sepet_sayisi + ' sepet');
+  if (data.siparis_sayisi != null) parts.push(data.siparis_sayisi + ' sipariş');
+  parts.push(Math.floor((data.aktif_saniye || 0) / 60) + ' dk');
+  if (data.sonraki_esik) parts.push('Sonraki teklif eşiği ' + data.sonraki_esik + ' puan');
+  balance.textContent = parts.join(' · ');
+}
+
+function renderLedgerBox(entries) {
+  const box = document.createElement('details');
+  box.className = 'points-ledger-box';
+  const sum = document.createElement('summary');
+  sum.textContent = 'Son otomatik puan kayıtları (' + entries.length + ')';
+  const list = document.createElement('ul');
+  const sourceLabels = { vitrin: 'Vitrin', yukleme: 'JSON yükleme', panel: 'Panel', sistem: 'Otomatik' };
+  for (const item of entries) {
+    const li = document.createElement('li');
+    const left = document.createElement('span');
+    const when = new Date(item.olusturma_zamani).toLocaleString('tr-TR', {
+      timeZone: 'Europe/Istanbul', dateStyle: 'short', timeStyle: 'short',
+    });
+    left.textContent = item.kural_adi + (item.urun_adi ? ' · ' + item.urun_adi : '') +
+      ' (' + (sourceLabels[item.kaynak] || item.kaynak) + ', ' + when + ')';
+    const right = document.createElement('strong');
+    right.textContent = '+' + item.puan + ' puan';
+    li.append(left, right);
+    list.append(li);
+  }
+  box.append(sum, list);
+  return box;
+}
+
+async function showInbox(root, customer, product = '', result = {}) {
+  const request = Symbol();
+  root.inboxRequest = request;
+  const store = document.body.classList.contains('store');
+  const node = (tag, text, className = '') => Object.assign(document.createElement(tag), {textContent:text, className});
+  if (root.dataset.customer !== customer || root.dataset.product !== product) {
+    root.replaceChildren();
+    root.dataset.customer = customer;
+    root.dataset.product = product;
+  }
+  if (!customer) return;
+  try {
+    const res = await fetch('/tanimli-kuponlar?' + new URLSearchParams({musteri:customer, urun:product}));
+    const data = await res.json();
+    if (root.inboxRequest !== request) return;
+    if (!res.ok) throw new Error(data.mesaj);
+    document.dispatchEvent(new CustomEvent('puan-guncellendi', { detail: data }));
+    const status = node('p', result.mesaj || '');
+    const cards = node('div', '', 'coupon-choices');
+    root.replaceChildren(node('p', '', 'coupon-balance'),
+      node('small', 'Otomatik puan kuralları: Aktif dk +1 · Ürün +2 · Sepet +4 · Beğeni +5 · Kupon kabul +3 · Sipariş +10 (+5 kuponlu). Teklif almak puan düşürmez.', 'muted'),
+      status, cards);
+    paintPoints(root, data);
+    if (!store && Array.isArray(data.son_hareketler) && data.son_hareketler.length) {
+      root.append(renderLedgerBox(data.son_hareketler));
+    }
+    if (store && product) {
+      const like = document.getElementById('like-product');
+      like.disabled = data.begenildi;
+      like.setAttribute('aria-pressed', String(data.begenildi));
+      like.textContent = data.begenildi ? '♥ Beğendiniz' : '♡ Ürünü beğen';
+    }
+    if (!data.kuponlar.length) cards.append(node('p', 'Karar bekleyen geçerli kupon yok.', 'muted'));
+    for (const row of data.kuponlar) {
+      const next = result.skor_id === row.skor_id || result.parti_id === row.parti_id;
+      const card = node('article', '', 'coupon-choice' + (next ? ' is-next' : ''));
+      const title = node(store && !product ? 'a' : 'b', row.urun_adi);
+      if (store && !product) title.href = '/magaza?urun=' + encodeURIComponent(row.urun_id);
+      const actions = node('div', '', 'coupon-actions');
+      const unit = row.para_birimi;
+      const expiry = new Date(new Date(row.gecerlilik_bitisi).getTime()-1).toLocaleString('tr-TR',
+        {timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'});
+      card.append(title, node('strong', couponMoney(row.indirim_tutari, unit) + ' indirim'),
+        node('span', couponMoney(row.minimum_sepet_tutari, unit) + ' ve üzeri sepette'),
+        node('small', couponCode(row.kupon_id, row.kampanya_id) + ' · ' + expiry + ' tarihine kadar' +
+          (row.teklif_puani != null ? ' · ' + row.teklif_puani + ' puanla tanımlandı' : ''), 'muted'), actions);
+      for (const [action,label] of [['kabul','Kabul et'],['ret','Reddet'],['yeni','Yenisini iste']]) {
+        const btn = node('button', label, action === 'kabul' ? 'primary' : '');
+        btn.type = 'button';
+        btn.onclick = async () => {
+          const buttons = cards.querySelectorAll('button');
+          buttons.forEach(b => b.disabled = true);
+          try {
+            const response = await couponAction(customer, action, {urun_id:row.urun_id, skor_id:row.skor_id});
+            if (request !== root.inboxRequest) return;
+            document.dispatchEvent(new CustomEvent('kupon-karari', {detail:{customer, action, row, response}}));
+            await showInbox(root, customer, product, response);
+          } catch (err) {
+            status.textContent = err.message;
+            buttons.forEach(b => b.disabled = false);
+          }
+        };
+        actions.append(btn);
+      }
+      if (next) cards.prepend(card); else cards.append(card);
+    }
+  } catch (err) {
+    if (root.inboxRequest === request) root.textContent = err.message || 'Kuponlar alınamadı.';
+  }
+}
+
 const ACTIVE_CUSTOMER_KEY = 'vtys_aktif_musteri';
 
 function getStoredCustomer() {
@@ -237,6 +346,7 @@ function getStoredCustomer() {
 function setStoredCustomer(id) {
   try {
     if (id) localStorage.setItem(ACTIVE_CUSTOMER_KEY, id);
+    else localStorage.removeItem(ACTIVE_CUSTOMER_KEY);
   } catch {
     // Depolama kapalıysa sessiz geç
   }

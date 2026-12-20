@@ -4,6 +4,7 @@ import { OTURUM, VITRIN } from './ortam';
 // Panel ve vitrin yönetici oturumları bir kez açılır; çerezler (kupon_oturum, vitrin_oturum) testlerde paylaşılır.
 
 setup('yönetici girişi', async ({ page }) => {
+  await page.route('https://fonts.googleapis.com/**', route => route.fulfill({contentType:'text/css', body:''}));
   await page.goto('/');
   await expect(page).toHaveURL(/\/giris/);
   await page.getByLabel('E-posta').fill(process.env.VTYS_PERSONEL_KULLANICI ?? 'yonetici@kuponatolyesi.test');

@@ -319,6 +319,11 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
                 LEFT JOIN odak_komsular ok ON ok.komsu_id = u.musteri_id
                 WHERE (%(cluster_id)s::smallint IS NULL OR u.cluster_id = %(cluster_id)s::smallint)
                    OR (%(selected)s <> '' AND u.musteri_id = %(selected)s)
+                   OR (%(search)s <> '' AND (
+                       strpos(lower(u.musteri_id), lower(%(search)s)) > 0
+                       OR strpos(lower(coalesce(k.kaynak_kullanici_id, '')), lower(%(search)s)) > 0
+                       OR strpos(lower(coalesce(p.ad_soyad, '')), lower(%(search)s)) > 0
+                   ))
             )
             SELECT musteri_id, x, y, z, uniqueness_score, cluster_id, segment_adi, segment_etiketi, ad_soyad
             FROM sirali

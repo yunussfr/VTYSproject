@@ -42,6 +42,15 @@ test.describe('Panel gezintisi', () => {
     await satir.click();
     await expect(page).toHaveURL(new RegExp(`musteri=${kod}.*#/genel`));
     await expect(page.locator('#context-meta')).toContainText(kod!.replace(/^dmbgn-/, 'No. '));
+    await page.getByRole('link', { name: 'Müşterilere geri dön' }).click();
+    await expect(page).toHaveURL(/#\/musteriler$/);
+    await expect(page.getByRole('heading', { name: 'Müşteriler', level: 1 })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Müşterilere geri dön' })).toBeHidden();
+    await expect(page.locator('#current-customer')).toHaveText('Müşteri seçilmedi');
+    await expect(page).not.toHaveURL(/musteri=/);
+    await expect(satir).toHaveAttribute('aria-pressed', 'false');
+    await page.reload();
+    await expect(page.locator('#current-customer')).toHaveText('Müşteri seçilmedi');
   });
 
   test('müşteri listesi ad ve şehir gösterir, adla aranır', async ({ page }) => {
@@ -51,6 +60,31 @@ test.describe('Panel gezintisi', () => {
     const ad = (await ilk.locator('b').innerText()).split(' ')[0];
     await page.locator('#customer-search').fill(ad);
     await expect(page.locator('#customer-picker [data-customer] b').first()).toContainText(ad);
+  });
+
+  test('haritada ilk yüklemede olmayan müşteri adıyla bulunur ve bilgileri gösterilir', async ({ page }) => {
+    const dugum = (id: string, ad: string) => ({
+      id, ad, x: 0.2, y: 0.1, z: 0.3, cluster_id: 0, segment: 'Premium',
+      segment_etiketi: 'Sadık Müşteri Kümesi', uniqueness_score: 0.8, bag_sayisi: 2,
+      en_guclu_bag: null,
+    });
+    await page.route('**/musteri-uzayi?*', async route => {
+      const query = new URL(route.request().url()).searchParams.get('ara');
+      const nodes = query === 'Ali Gül' ? [dugum('dmbgn-98765', 'Ali Gül')] :
+        query ? [] : [dugum('demo-musteri-001', 'Örnek Müşteri')];
+      await route.fulfill({json: {toplam_musteri: 500, uzay_toplam: 500,
+        filtre_toplam: 500, daha_fazla_var: true, dugumler: nodes, baglar: []}});
+    });
+    await page.goto('/?musteri=demo-musteri-001#/musteriler');
+    await page.getByRole('tab', {name: '3B harita'}).click();
+    await page.locator('#customer-search').fill('Ali Gül');
+    await expect(page.locator('#callout-title')).toHaveText('Ali Gül · seçili');
+    await expect(page.locator('#callout-segment')).toContainText('Sadık Müşteri Kümesi');
+    await expect(page.locator('#callout-edges')).toContainText('2');
+    await expect(page).toHaveURL(/musteri=dmbgn-98765/);
+    await page.locator('#customer-search').fill('Eşleşmeyen kişi');
+    await expect(page.locator('#space-empty')).toContainText('eşleşen harita konumu bulunamadı');
+    await expect(page.locator('#space-callout')).toBeHidden();
   });
 
   test('profil düzenleme penceresi açılır ve Escape ile kapanır', async ({ page }) => {
@@ -65,6 +99,22 @@ test.describe('Panel gezintisi', () => {
 });
 
 test.describe('Kupon girişi yönlendirmesi', () => {
+  test('ürün tek alanda aranıp seçilir', async ({ page }) => {
+    await page.route('**/urunler?*', async route => {
+      const query = new URL(route.request().url()).searchParams.get('ara');
+      if (query === 'deneme ürünü') {
+        await route.fulfill({json: {urunler: [{urun_id: 'deneme-urun', urun_adi: 'Deneme ürünü', kupon_sayisi: 2}]}});
+      } else await route.continue();
+    });
+    await page.goto(`/?musteri=${KAYNAKLI}#/kupon-girisi`);
+    const arama = page.getByRole('combobox', {name: 'Ürün ara ve seç'});
+    await arama.fill('deneme ürünü');
+    await page.getByRole('option', {name: 'Deneme ürünü · 2 kupon'}).click();
+    await expect(arama).toHaveValue('Deneme ürünü · 2 kupon');
+    await expect(page.locator('#product')).toHaveValue('deneme-urun');
+    await expect(page.locator('#product-results')).toBeHidden();
+  });
+
   test('kaynak verisi olan müşteride uygun ürün ve kuponlar kendiliğinden gelir', async ({ page }) => {
     await page.goto(`/?musteri=${KAYNAKLI}#/kupon-girisi`);
     await expect(page.locator('#product-only-eligible')).toBeChecked();

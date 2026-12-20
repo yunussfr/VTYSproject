@@ -43,14 +43,23 @@ def import_events(dsn, session, rows):
     """Yüklenen simülasyon hareketlerini sırayla, tek işlemde uygula."""
     if not isinstance(rows, list) or not 1 <= len(rows) <= 100:
         raise StorefrontEventError("1 ile 100 hareket içeren bir JSON listesi seçin.")
+    from autokdd.puan import summary as point_summary
     with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+        before = point_summary(conn, session["musteri_id"])["puan"]
         for idx, item in enumerate(rows, 1):
             if (not isinstance(item, dict) or set(item) - {"olay_turu", "urun_id", "siparis_tutari", "adet"}
                     or item.get("olay_turu") not in tuple(PRODUCT_EVENT_TYPES) or not item.get("urun_id")):
                 raise StorefrontEventError(f"{idx}. hareketin türü, ürünü veya alanları geçersiz.")
             record_event(dsn, dict(item, musteri_id=session["musteri_id"], oturum_id=session["oturum_id"]),
                          connection=conn)
-    return {"kaydedilen": len(rows)}
+        after = point_summary(conn, session["musteri_id"])
+    return {
+        "kaydedilen": len(rows),
+        "onceki_puan": before,
+        "yeni_puan": after["puan"],
+        "kazanilan_puan": after["puan"] - before,
+        "puan_ozeti": after,
+    }
 
 
 def _parse_quantity(raw_qty):
@@ -104,16 +113,17 @@ def record_event(dsn, raw, connection=None):
             if not vrow:
                 raise StorefrontEventError("Oturum sona erdi.")
             visit_admin = vrow["yonetici"]
+        uploaded = connection is not None
         if kind in ("urun_goruntuleme", "sepete_ekle"):
             product = str(raw.get("urun_id") or "").strip()
             query(conn, "vitrin_musteri_ekle",
                   "INSERT INTO vtysp.kullanicilar (musteri_id) VALUES (%s) ON CONFLICT DO NOTHING",
                   (customer,))
             row = query(conn, "vitrin_urun_olayi", """
-                INSERT INTO vtysp.vitrin_olaylari (musteri_id, urun_id, olay_turu)
-                SELECT %s, urun_id, %s FROM vtysp.urunler WHERE urun_id=%s
+                INSERT INTO vtysp.vitrin_olaylari (musteri_id, urun_id, olay_turu, oturum_id, yuklendi)
+                SELECT %s, urun_id, %s, %s, %s FROM vtysp.urunler WHERE urun_id=%s
                 RETURNING olay_id
-            """, (customer, kind, product)).fetchone()
+            """, (customer, kind, visit, uploaded, product)).fetchone()
             if row is None:
                 raise StorefrontEventError("Ürün bulunamadı.")
             if kind == "sepete_ekle":
@@ -152,25 +162,25 @@ def record_event(dsn, raw, connection=None):
                     raise StorefrontEventError("İndirim sonrası sipariş tutarı sıfırdan büyük olmalıdır.")
                 row = query(conn, "vitrin_indirimli_siparis", """
                     INSERT INTO vtysp.vitrin_olaylari
-                        (musteri_id, urun_id, olay_turu, teklif_id, siparis_tutari, indirimli, adet)
-                    SELECT r.musteri_id, r.urun_id, 'siparis_ver', t.teklif_id, %s, true, %s
+                        (musteri_id, urun_id, olay_turu, teklif_id, siparis_tutari, indirimli, adet, oturum_id, yuklendi)
+                    SELECT r.musteri_id, r.urun_id, 'siparis_ver', t.teklif_id, %s, true, %s, %s, %s
                     FROM vtysp.atamalar a
                     JOIN vtysp.teklifler t USING (teklif_id)
                     JOIN vtysp.skorlar s USING (skor_id)
                     JOIN vtysp.parti_satirlari r USING (parti_id, satir_anahtari)
                     WHERE t.teklif_id=%s AND r.musteri_id=%s AND (%s = '' OR r.urun_id=%s)
                     RETURNING olay_id
-                """, (amount, quantity, str(offer), customer, product, product)).fetchone()
+                """, (amount, quantity, visit, uploaded, str(offer), customer, product, product)).fetchone()
                 discounted = True
             else:
                 if discounted:
                     raise StorefrontEventError("İndirimli sipariş için kabul edilmiş kupon gereklidir.")
                 row = query(conn, "vitrin_siparis", """
                     INSERT INTO vtysp.vitrin_olaylari
-                        (musteri_id, urun_id, olay_turu, siparis_tutari, indirimli, adet)
-                    SELECT %s, urun_id, 'siparis_ver', %s, %s, %s FROM vtysp.urunler WHERE urun_id=%s
+                        (musteri_id, urun_id, olay_turu, siparis_tutari, indirimli, adet, oturum_id, yuklendi)
+                    SELECT %s, urun_id, 'siparis_ver', %s, %s, %s, %s, %s FROM vtysp.urunler WHERE urun_id=%s
                     RETURNING olay_id
-                """, (customer, amount, discounted, quantity, product)).fetchone()
+                """, (customer, amount, discounted, quantity, visit, uploaded, product)).fetchone()
             if row is not None:
                 # Sipariş edilen adet kadar sepetten düşülür; kalan yoksa satır silinir.
                 cart_row = query(conn, "vitrin_sepet_siparis_kilitle", """
@@ -234,17 +244,14 @@ def record_event(dsn, raw, connection=None):
         else:
             # Ürün ve müşteri istemciden değil, teklifin kendi satırından alınır.
             row = query(conn, "vitrin_kupon_olayi", """
-                INSERT INTO vtysp.vitrin_olaylari (musteri_id, urun_id, olay_turu, teklif_id)
-                SELECT r.musteri_id, r.urun_id, %s, t.teklif_id
+                INSERT INTO vtysp.vitrin_olaylari (musteri_id, urun_id, olay_turu, teklif_id, oturum_id, yuklendi)
+                SELECT r.musteri_id, r.urun_id, %s, t.teklif_id, %s, %s
                 FROM vtysp.teklifler t
                 JOIN vtysp.skorlar s USING (skor_id)
                 JOIN vtysp.parti_satirlari r USING (parti_id, satir_anahtari)
                 WHERE t.teklif_id=%s AND r.musteri_id=%s
                 RETURNING olay_id
-            """, (kind, str(offer), customer)).fetchone()
-        if row and visit:
-            conn.execute("""UPDATE vtysp.vitrin_olaylari SET oturum_id=%s, yuklendi=%s
-                            WHERE olay_id=%s""", (visit, connection is not None, row["olay_id"]))
+            """, (kind, visit, uploaded, str(offer), customer)).fetchone()
     if row is None:
         raise StorefrontEventError("Ürün veya teklif bu müşteriyle eşleşmiyor.")
     result = {"olay_id": row["olay_id"]}

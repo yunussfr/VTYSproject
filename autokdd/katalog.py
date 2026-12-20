@@ -23,6 +23,7 @@ def catalog_rows(conn, products, after="", search="", limit=None, only_assignabl
             JOIN vtysp.kampanyalar c USING (kampanya_id)
             JOIN vtysp.kuponlar q USING (kombinasyon_id)
             WHERE (NOT %(only_assignable)s OR q.atanabilir)
+              AND c.kampanya_id NOT LIKE 'puan-%%'
               AND u.urun_id = ANY(%(products)s)
               AND q.kupon_id > %(after)s
               AND (strpos(lower(q.kupon_id), lower(%(search)s)) > 0
@@ -162,7 +163,7 @@ def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer="")
                     FROM vtysp.kuponlar q
                     JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
                     JOIN vtysp.kampanyalar c USING (kampanya_id)
-                    WHERE q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari
+                    WHERE q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari AND c.kampanya_id NOT LIKE 'puan-%%'
                     GROUP BY q.kombinasyon_id
                 ),
                 kupon_sayilari AS (
@@ -195,7 +196,7 @@ def product_detail(dsn, product):
                     JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
                     JOIN vtysp.kampanyalar c USING (kampanya_id)
                     JOIN vtysp.kuponlar q USING (kombinasyon_id)
-                    WHERE uc.urun_id = u.urun_id AND q.atanabilir AND c.aktif
+                    WHERE uc.urun_id = u.urun_id AND q.atanabilir AND c.aktif AND c.kampanya_id NOT LIKE 'puan-%%'
                       AND c.butce >= k.indirim_tutari) AS kupon_sayisi
             FROM vtysp.urunler u WHERE u.urun_id = %s
         """, (product,)).fetchone()

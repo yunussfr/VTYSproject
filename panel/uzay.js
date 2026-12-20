@@ -147,6 +147,7 @@
       hoveredId: null,
       loading: false,
       fetchVersion: 0,
+      pendingSearchFocus: false,
 
       // Veri
       totalCustomers: 0,
@@ -324,12 +325,18 @@
         state.edges = data.baglar || [];
         state.nodeMap = new Map(state.nodes.map(n => [n.id, n]));
         buildAdjacency();
-
         if (!state.nodes.length) {
           elEmpty.hidden = false;
           elEmpty.textContent = 'Haritada gösterilecek müşteri konumu yok.';
         } else {
           elEmpty.hidden = true;
+        }
+        if (state.pendingSearchFocus && state.visible) {
+          state.pendingSearchFocus = false;
+          focusSearchMatch();
+        } else if (state.selectedId && state.nodeMap.has(state.selectedId) && state.focusAfterLoad) {
+          state.focusAfterLoad = false;
+          focusNode(state.selectedId);
         }
       } catch {
         if (version === state.fetchVersion && !state.nodes.length) {
@@ -552,7 +559,8 @@
         const baseRadius = (1.6 + node.uniqueness_score * 3.4) * (p.scale / 138) * densityScale;
         const isSelected = node.id === state.selectedId;
         const isHovered = node.id === state.hoveredId;
-        const isMatch = query ? node.id.toLowerCase().includes(query) : false;
+        const isMatch = query ? node.id.toLocaleLowerCase('tr').includes(query.toLocaleLowerCase('tr'))
+          || (node.ad || '').toLocaleLowerCase('tr').includes(query.toLocaleLowerCase('tr')) : false;
 
         const item = {
           node,
@@ -960,6 +968,33 @@
       state.targetPanY = 0;
       state.targetZoom = Math.max(state.targetZoom, 1.24);
       state.targetRotY = -Math.atan2(node.x, node.z + 0.001) * 0.45;
+      const [x, y, z] = worldPos(node);
+      const p = projectPoint(x, y, z, Math.cos(state.targetRotY), Math.sin(state.targetRotY),
+        Math.cos(state.targetRotX), Math.sin(state.targetRotX), 0, 0,
+        Math.min(state.width, state.height) * 0.70 * state.targetZoom);
+      if (p) {
+        state.targetPanX = -p.sx;
+        state.targetPanY = -p.sy;
+      }
+    }
+
+    function focusSearchMatch() {
+      const q = state.search.toLocaleLowerCase('tr');
+      if (!q) return;
+      const matches = n => n.id.toLocaleLowerCase('tr').includes(q)
+        || (n.ad || '').toLocaleLowerCase('tr').includes(q);
+      const exact = state.nodes.find(n => n.id.toLocaleLowerCase('tr') === q || (n.ad || '').toLocaleLowerCase('tr') === q);
+      const match = exact || state.nodes.find(matches);
+      if (match) {
+        state.selectedId = match.id;
+        focusNode(match.id);
+        if (onSelect) onSelect(match.id);
+        elEmpty.hidden = true;
+      } else {
+        state.selectedId = null;
+        elEmpty.hidden = false;
+        elEmpty.textContent = 'Aramayla eşleşen harita konumu bulunamadı. Konumu olmayan müşterileri listede görebilirsiniz.';
+      }
     }
 
     // Başlat
@@ -979,6 +1014,7 @@
         if (state.nodeMap.has(id)) {
           if (changed) focusNode(id);
         } else if (changed || !state.loading) {
+          state.focusAfterLoad = true;
           fetchSpace();
         }
       },
@@ -986,18 +1022,13 @@
         const clean = (query || '').trim();
         if (clean === state.search) return;
         state.search = clean;
+        state.pendingSearchFocus = Boolean(clean) && state.visible;
+        if (!clean) elEmpty.hidden = true;
         fetchSpace();
       },
       focusSearchMatch() {
-        const q = state.search.toLowerCase();
-        if (!q) return;
-        const exact = state.nodes.find(n => n.id.toLowerCase() === q || (n.ad || '').toLocaleLowerCase('tr') === q);
-        const partial = exact || state.nodes.find(n => n.id.toLowerCase().includes(q) || (n.ad || '').toLocaleLowerCase('tr').includes(q));
-        if (partial) {
-          state.selectedId = partial.id;
-          focusNode(partial.id);
-          if (onSelect) onSelect(partial.id);
-        }
+        if (state.loading) state.pendingSearchFocus = true;
+        else focusSearchMatch();
       },
       setVisible(visible) {
         state.visible = Boolean(visible);
@@ -1005,6 +1036,10 @@
           state.frames = 0;
           state.fpsTime = performance.now();
           resize();
+          if (state.search) {
+            if (state.loading) state.pendingSearchFocus = true;
+            else focusSearchMatch();
+          }
         } else {
           elCallout.hidden = true;
           elHoverTip.hidden = true;

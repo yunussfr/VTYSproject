@@ -32,6 +32,7 @@ from autokdd.musteri import (
 from autokdd.uretici import generate
 from autokdd.vitrin import StorefrontEventError, customer_events, record_event, customer_cart, customer_orders, remove_cart_item
 from autokdd.teklif import OfferError, accepted_offers, archive_options, customer_page, handle
+from autokdd.puan import inbox, decide
 from autokdd.uzay import customer_space
 from autokdd.hesap import (
     AccountError, EMAIL, authenticate, batch_owners, check_store_key, cookie_value, ensure_service_accounts,
@@ -49,9 +50,9 @@ SESSION_COOKIE = "kupon_oturum"
 # Yetki: personel oturumu her şeyi kullanır. Vitrin sunucusu yalnız aşağıdaki uçlara, mağaza
 # anahtarı (Authorization: Bearer) ve adına istek yaptığı müşteriyle (X-Musteri-Kimligi) erişir.
 PUBLIC_GET = {"/durum", "/giris", "/oturum", "/magaza"}
-STORE_GET = {"/urunler", "/urun", "/magaza-teklifleri", "/musteri-profil", "/musteri-atamalari",
+STORE_GET = {"/tanimli-kuponlar", "/urunler", "/urun", "/magaza-teklifleri", "/musteri-profil", "/musteri-atamalari",
              "/vitrin-sepet", "/vitrin-siparisleri"}
-STORE_POST = {"/vitrin-olay", "/magaza-teklif-uret", "/teklif", "/hesabim", "/vitrin-sepetten-cikar"}
+STORE_POST = {"/tanimli-kuponlar", "/vitrin-olay", "/magaza-teklif-uret", "/teklif", "/hesabim", "/vitrin-sepetten-cikar"}
 ASSETS = {"/style.css": "text/css", "/magaza.css": "text/css", "/app.js": "text/javascript",
           "/offer.js": "text/javascript", "/magaza.js": "text/javascript", "/uzay.js": "text/javascript",
           "/katalog.js": "text/javascript"}
@@ -164,6 +165,7 @@ class Handler(BaseHTTPRequestHandler):
             "/musteri-tahminleri",
             "/magaza-teklifleri",
             "/musteri-atamalari",
+            "/tanimli-kuponlar",
             "/kabul-edilen-kume-teklifleri",
             "/vitrin-hareketleri",
             "/vitrin-sepet", "/vitrin-siparisleri",
@@ -203,6 +205,8 @@ class Handler(BaseHTTPRequestHandler):
                         return self.reply(storefront_offer_source(DSN, customer, params.get("urun", [""])[0]))
                     if url.path == "/musteri-atamalari":
                         return self.reply(accepted_offers(DSN, customer))
+                    if url.path == "/tanimli-kuponlar":
+                        return self.reply(inbox(DSN, customer, params.get("urun", [""])[0]))
                     if url.path == "/kabul-edilen-kume-teklifleri":
                         return self.reply(accepted_cluster_offers(DSN))
                     if url.path == "/vitrin-hareketleri":
@@ -255,7 +259,7 @@ class Handler(BaseHTTPRequestHandler):
     @trace()
     def do_POST(self):
         if self.path not in (
-            "/autokdd/dogrula", "/autokdd/uret", "/dmbgn/teklif-uret",
+            "/autokdd/dogrula", "/autokdd/uret", "/dmbgn/teklif-uret", "/tanimli-kuponlar",
             "/teklif", "/musteri-profil", "/hesabim", "/vitrin-olay",
             "/magaza-teklif-uret", "/kume-teklif", "/vitrin-sepetten-cikar", "/giris", "/cikis",
         ):
@@ -281,6 +285,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if self.path == "/dmbgn/teklif-uret":
                 return self.reply(score_batch(DSN, batch))
+            if self.path == "/tanimli-kuponlar":
+                return self.reply(decide(DSN, batch, bool(self.headers.get("Authorization"))))
             if self.path == "/kume-teklif":
                 try:
                     return self.reply(cluster_offer(DSN, batch))
