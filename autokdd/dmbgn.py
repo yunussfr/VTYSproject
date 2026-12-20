@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 import psycopg
+from autokdd.db import connect as db_connect
 from psycopg.types.json import Jsonb
 
 from .elle import read, ROOT
@@ -45,7 +46,7 @@ def main():
     if not dsn:
         parser.error("VTYS_DEMO_DSN PostgreSQL bağlantısı gerekli.")
     data = json.loads(args.dosya.read_text(encoding="utf-8-sig"))
-    with psycopg.connect(dsn, connect_timeout=4) as conn:
+    with db_connect(dsn) as conn:
         result = import_archive(conn, data)
     print(json.dumps(result))
 

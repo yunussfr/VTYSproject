@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import psycopg
+from autokdd.db import connect as db_connect
 from psycopg.rows import dict_row, tuple_row
 
 from .demo import persist
@@ -146,7 +147,7 @@ def cluster_pending(conn, customer, product=""):
 def inbox(dsn, customer, product=""):
     if not dsn:
         return {"kuponlar": [], "puan": 0}
-    with psycopg.connect(dsn, row_factory=dict_row) as conn:
+    with db_connect(dsn, row_factory=dict_row) as conn:
         rows = list(cluster_pending(conn, customer, product)) + list(pending(conn, customer, product))
         return dict(summary(conn, customer, product), kuponlar=list(map(serial, rows)))
 
@@ -335,7 +336,7 @@ def decide(dsn, body, store=False):
     product = body.get("urun_id", "")
     if not dsn or not isinstance(customer, str) or not isinstance(product, str):
         raise OfferError("Müşteri ve veritabanı gerekli.")
-    with psycopg.connect(dsn, row_factory=dict_row) as conn:
+    with db_connect(dsn, row_factory=dict_row) as conn:
         if store and action in ("begen", "sure", "dur"):
             return activity(conn, customer, body.get("oturum_id"), action, product)
         conn.execute("SELECT 1 FROM vtysp.kullanicilar WHERE musteri_id=%s FOR UPDATE", (customer,))

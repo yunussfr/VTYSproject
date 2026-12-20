@@ -6,6 +6,7 @@ from hashlib import sha256
 from uuid import uuid4
 
 import psycopg
+from autokdd.db import connect as db_connect
 from .queries import query
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
@@ -164,7 +165,7 @@ def process(batches, dsn=None, live_scores=None):
     if not dsn:
         return [validate(batch) for batch in batches]
     try:
-        with psycopg.connect(dsn, connect_timeout=4) as conn, conn.transaction():
+        with db_connect(dsn) as conn, conn.transaction():
             catalog = validation_catalog(conn, {
                 row["urun_id"] for batch in batches if isinstance(batch, dict) and isinstance(batch.get("satirlar"), list)
                 for row in batch["satirlar"] if isinstance(row, dict) and isinstance(row.get("urun_id"), str)
@@ -174,7 +175,7 @@ def process(batches, dsn=None, live_scores=None):
     except BatchConflict as exc:
         # The group rolled back. Record just the failed retry against the original batch.
         result = exc.result
-        with psycopg.connect(dsn, connect_timeout=4) as conn:
+        with db_connect(dsn) as conn:
             query(conn, "cakisma_kosusu", """
                 INSERT INTO vtysp.autokdd_kosulari
                   (kosu_id,parti_id,durum,bitis,satir_sayisi,hata_ozeti)

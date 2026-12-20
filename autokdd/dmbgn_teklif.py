@@ -9,6 +9,7 @@ from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 import psycopg
+from autokdd.db import connect as db_connect
 from psycopg.rows import dict_row
 
 from .demo import process
@@ -71,7 +72,7 @@ def model_status(dsn, timeout=None):
     """PostgreSQL kaynak arşivi ve sabit ağırlıklı DMBGN servisinin durumunu döndürür."""
     archive = None
     if dsn:
-        with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+        with db_connect(dsn, row_factory=dict_row) as conn:
             archive = conn.execute("""
                 SELECT arsiv_id,
                        oturum_satir_sayisi AS oturum_sayisi,
@@ -100,7 +101,7 @@ def model_status(dsn, timeout=None):
 def eligible_coupons(dsn, customer, product, after="", search="", coupons=None, limit=21):
     if not dsn or not customer or not product:
         return []
-    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+    with db_connect(dsn, row_factory=dict_row) as conn:
         return conn.execute("""
           SELECT uc.urun_id, u.ad AS urun_adi, k.kampanya_id, k.kombinasyon_id, q.kupon_id,
                  k.indirim_tutari::text, k.minimum_sepet_tutari::text, c.para_birimi,
@@ -150,7 +151,7 @@ def eligible_samples(dsn, product="demo-urun-001", limit=6):
     if not dsn:
         return []
     product = (product or "demo-urun-001").strip()
-    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+    with db_connect(dsn, row_factory=dict_row) as conn:
         rows = conn.execute("""
             SELECT m.musteri_id, count(DISTINCT q.kupon_id) AS uygun_kupon_sayisi
             FROM vtysp.urun_kombinasyonlari uc
@@ -209,7 +210,7 @@ def score_batch(dsn, batch, scorer=score_sessions, visit=None):
     if not 1 <= len(rows) <= 100 or any(not isinstance(row, dict) or "skor_bilgisi" in row or "dmbgn_esleme" in row for row in rows):
         raise ModelOfferError("Yalnız seçilen kaynak kuponlar değerlendirilebilir.")
     requested_products = {row["urun_id"] for row in rows if isinstance(row.get("urun_id"), str)}
-    with psycopg.connect(dsn, connect_timeout=4) as conn:
+    with db_connect(dsn) as conn:
         checked = validate(batch, validation_catalog(conn, requested_products))
     if checked["durum"] != "dogrulandi":
         raise ModelOfferError("Kupon bilgileri veya geçerlilik tarihleri geçersiz.")
@@ -287,7 +288,7 @@ def live_input_readiness(dsn, customer_id, product_id="", coupon_id=""):
     customer_id = customer_id.strip()
     product_id = (product_id or "").strip()
     coupon_id = (coupon_id or "").strip()
-    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+    with db_connect(dsn, row_factory=dict_row) as conn:
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         cutoff = conn.execute("SELECT now() AS an").fetchone()["an"]
         profile = conn.execute("""

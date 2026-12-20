@@ -5,6 +5,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import psycopg
+from autokdd.db import connect as db_connect
 from jsonschema import Draft202012Validator, FormatChecker
 from psycopg.rows import dict_row
 
@@ -15,7 +16,7 @@ VALIDATOR = Draft202012Validator(SCHEMA, format_checker=FormatChecker())
 def accepted_cluster_offers(dsn):
     if not dsn:
         raise ValueError("Küme teklifleri için PostgreSQL bağlantısı gerekli.")
-    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+    with db_connect(dsn, row_factory=dict_row) as conn:
         return conn.execute("""
             SELECT t.teklif_id::text, t.cluster_id, m.segment_adi AS kume_adi, t.kupon_id,
                    u.ad AS urun_adi, k.indirim_tutari::text, k.minimum_sepet_tutari::text,
@@ -45,7 +46,7 @@ def cluster_offer(dsn, payload):
     if not dsn:
         raise ValueError("Küme teklifleri için PostgreSQL bağlantısı gerekli.")
     if payload["islem"] in ("kabul", "ret"):
-        with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+        with db_connect(dsn, row_factory=dict_row) as conn:
             offer = conn.execute("SELECT * FROM vtysp.kume_teklifleri WHERE teklif_id=%s FOR UPDATE", (payload["teklif_id"],)).fetchone()
             if not offer:
                 raise ValueError("Küme teklifi bulunamadı.")
@@ -81,7 +82,7 @@ def cluster_offer(dsn, payload):
         now = datetime.now(timezone.utc)
         if any(end <= now for _, end in periods.values()):
             raise ValueError("Geçerlilik süresi bitmiş kupon kümeye tanımlanamaz.")
-        with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+        with db_connect(dsn, row_factory=dict_row) as conn:
             members = conn.execute(
                 "SELECT count(*) AS sayi FROM vtysp.kullanicilar WHERE vtysp.musteri_kumesi(musteri_id)=%s",
                 (cluster,),
@@ -128,7 +129,7 @@ def cluster_offer(dsn, payload):
             "teklifler": created,
             "mesaj": f"{len(created)} kupon seçilen kümeye tanımlandı. Kümedeki müşteriler hesaplarında görüp onaylayabilir veya reddedebilir.",
         }
-    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+    with db_connect(dsn, row_factory=dict_row) as conn:
         members = conn.execute("SELECT count(*) AS sayi FROM vtysp.musteri_uzay_koordinatlari WHERE cluster_id=%s", (cluster,)).fetchone()["sayi"]
         rows = conn.execute("""
             WITH scores AS (

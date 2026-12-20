@@ -3,6 +3,7 @@ import argparse
 import os
 
 import psycopg
+from autokdd.db import connect as db_connect
 
 from .kaynak_yukle import (
     ARCHIVE_ID,
@@ -105,7 +106,7 @@ def main():
     if not dsn:
         parser.error("VTYS_DEMO_DSN gerekli")
     frames = read_archive(args.dosya)
-    with psycopg.connect(dsn, connect_timeout=4) as conn:
+    with db_connect(dsn) as conn:
         print(import_frames(conn, *frames), flush=True)
 
 
