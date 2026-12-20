@@ -1,14 +1,13 @@
-import json
 import os
 import unittest
-from http.server import ThreadingHTTPServer
-from threading import Thread
-from unittest.mock import patch
-from urllib.request import Request, urlopen
 
+from fastapi.testclient import TestClient
+import psycopg
+
+from autokdd import hesap
 from autokdd.uzay import customer_space, generate_synthetic_space, seed_customer_space
-from autokdd.hesap import issue_session
-from panel.__main__ import Handler
+from panel.app import create_app
+from panel.middleware import SlidingWindowRateLimiter
 
 DSN = os.environ.get("VTYS_TEST_DSN")
 
@@ -43,21 +42,28 @@ class SpaceDatabaseTests(unittest.TestCase):
         self.assertGreaterEqual(data["toplam_musteri"], data["uzay_toplam"])
         self.assertGreater(len(data["dugumler"]), 0)
 
-        self.enterContext(patch("panel.__main__.DSN", DSN))
-        server = self.enterContext(ThreadingHTTPServer(("127.0.0.1", 0), Handler))
-        worker = Thread(target=server.serve_forever, daemon=True)
-        worker.start()
-        self.addCleanup(worker.join, 5)
-        self.addCleanup(server.shutdown)
-        origin = f"http://127.0.0.1:{server.server_port}"
-        cookie = {"Cookie": "kupon_oturum=" + issue_session({"kullanici_adi": "test", "rol": "personel"})}
+        with psycopg.connect(DSN) as conn:
+            hesap.upsert_account(conn, "uzay-test@kuponatolyesi.test", "test-sifre-1234", "personel")
 
-        with urlopen(Request(origin + "/musteri-uzayi?limit=25&min_weight=0.60", headers=cookie), timeout=5) as resp:
-            payload = json.load(resp)
+        app = create_app(
+            rate_limiter=SlidingWindowRateLimiter(general_per_min=0, login_per_min=0),
+            dsn_override=DSN,
+        )
+        client = TestClient(app, raise_server_exceptions=False)
+        self.assertEqual(
+            client.post("/giris", json={"kullanici_adi": "uzay-test@kuponatolyesi.test", "sifre": "test-sifre-1234"}).status_code,
+            200,
+        )
+
+        resp = client.get("/musteri-uzayi?limit=25&min_weight=0.60")
+        self.assertEqual(resp.status_code, 200)
+        payload = resp.json()
         self.assertIn("dugumler", payload)
         self.assertIn("baglar", payload)
-        with urlopen(Request(origin + "/", headers=cookie), timeout=5) as resp:
-            html = resp.read().decode("utf-8")
+
+        page = client.get("/")
+        self.assertEqual(page.status_code, 200)
+        html = page.text
         self.assertIn('id="space-canvas"', html)
         self.assertIn("3B harita", html)
         self.assertIn("Liste</button>", html)

@@ -1,3 +1,27 @@
+// Tarayıcıda aynı kökene giden değiştirici (POST/PUT/PATCH/DELETE) isteklere CSRF belirtecini otomatik ekler.
+if (typeof window !== 'undefined' && typeof window.fetch === 'function' && typeof document !== 'undefined') {
+  const _origFetch = window.fetch.bind(window);
+  const _readCsrf = () => {
+    for (const name of ['vitrin_csrf', 'kupon_csrf']) {
+      const m = document.cookie.match(new RegExp('(?:^|;\\s*)' + name + '=([^;]*)'));
+      if (m && m[1]) return decodeURIComponent(m[1]);
+    }
+    return '';
+  };
+  window.fetch = (input, init) => {
+    const method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+    if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+      const csrf = _readCsrf();
+      if (csrf) {
+        const headers = new Headers((init && init.headers) || (input && input.headers) || {});
+        if (!headers.has('X-CSRF-Token')) headers.set('X-CSRF-Token', csrf);
+        init = Object.assign({}, init || {}, { headers });
+      }
+    }
+    return _origFetch(input, init);
+  };
+}
+
 function customerName(id) {
   return id.startsWith('dmbgn-') ? 'Müşteri ' + id.slice(6) : 'Müşteri';
 }
