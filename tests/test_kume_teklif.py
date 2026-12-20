@@ -110,9 +110,18 @@ class ClusterOfferTests(unittest.TestCase):
             approved = puan.decide(DSN, {"islem": "kabul", "musteri_id": u_approve, "urun_id": urun_id, "kume_teklif_id": kt_id}, store=True)
             self.assertTrue(approved["teklif_id"])
             self.assertFalse(any(r.get("kume_teklif_id") == kt_id for r in puan.inbox(DSN, u_approve, urun_id)["kuponlar"]))
+            with psycopg.connect(DSN) as conn:
+                unit_p, min_sp = conn.execute("""
+                    SELECT u.birim_fiyat, k.minimum_sepet_tutari
+                    FROM vtysp.urunler u, vtysp.kuponlar q
+                    JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
+                    WHERE u.urun_id=%s AND q.kupon_id=%s
+                """, (urun_id, kupon_id)).fetchone()
+            import math
+            needed_qty = min(99, max(1, math.ceil(float(min_sp) / float(unit_p))))
             order_res = vitrin.record_event(DSN, {
                 "musteri_id": u_approve, "urun_id": urun_id, "olay_turu": "siparis_ver",
-                "siparis_tutari": 9999, "adet": 1, "teklif_id": approved["teklif_id"], "indirimli": True,
+                "adet": needed_qty, "teklif_id": approved["teklif_id"], "indirimli": True,
             })
             self.assertTrue(order_res["olay_id"])
 

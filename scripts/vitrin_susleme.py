@@ -58,6 +58,7 @@ def assign_categories(conn, catalog):
 
 def decorate_products(conn, catalog, only_defaults=False):
     mapping, by_category = assign_categories(conn, catalog)
+    price_by_name = {item["ad"]: round(float(item["fiyat"]), 2) for item in catalog if item.get("fiyat")}
     rows = conn.execute("""
         SELECT urun_id, coalesce(kategori_id, '-'), kaynak, ad FROM vtysp.urunler ORDER BY urun_id
     """).fetchall()
@@ -68,16 +69,18 @@ def decorate_products(conn, catalog, only_defaults=False):
         if urun_id in FIXED_PRODUCTS:
             names = sorted(by_category[FIXED_PRODUCTS[urun_id]])
             if not only_defaults or old_name in ("Demo ürünü", "Örnek kahve seti"):
-                updates.append((urun_id, names[stable(urun_id) % len(names)]))
+                chosen = names[stable(urun_id) % len(names)]
+                updates.append((urun_id, chosen, price_by_name.get(chosen, 100.00)))
         elif source == "dmbgn":
             # Listede yan yana gelen aynı kategorideki ürünler sırayla farklı katalog ürünü alır.
             if category_id not in sorted_names:
                 sorted_names[category_id] = sorted(by_category[mapping[category_id]], key=lambda name: stable(category_id, name))
             names = sorted_names[category_id]
             if not only_defaults or old_name == "Ürün " + urun_id.removeprefix("dmbgn-urun-"):
-                updates.append((urun_id, names[position[category_id] % len(names)]))
+                chosen = names[position[category_id] % len(names)]
+                updates.append((urun_id, chosen, price_by_name.get(chosen, 100.00)))
             position[category_id] += 1
-    write(conn, "urunler", "urun_id", ["ad"], updates)
+    write(conn, "urunler", "urun_id", ["ad", "birim_fiyat"], updates)
     return mapping, len(updates)
 
 

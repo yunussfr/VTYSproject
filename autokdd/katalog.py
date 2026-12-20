@@ -1,7 +1,7 @@
 """PostgreSQL catalog and assignment counts used by the manual entry form."""
-import psycopg
 from psycopg.rows import dict_row
 
+from .db import connect as db_connect
 from .elle import CATALOG, FIELDS
 from .dmbgn_kaynak import ARCHIVE_ID
 from .queries import query
@@ -55,7 +55,7 @@ def form_catalog(dsn, products):
         names = {"b02-urun": "Örnek kahve seti", "demo-urun-001": "Demo ürünü"}
         return [dict(row, urun_adi=names[row["urun_id"]], atanan_musteri=None, aktif=True, atanabilir=True)
                 for row in CATALOG.values() if products is None or row["urun_id"] in products]
-    with psycopg.connect(dsn, connect_timeout=4) as conn:
+    with db_connect(dsn) as conn:
         counts = assignment_counts(conn)
         rows = catalog_rows(conn, products)
     return [dict(row, atanan_musteri=counts.get(row["kombinasyon_id"], 0)) for row in rows if row["aktif"]]
@@ -78,7 +78,7 @@ def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer="")
         catalog = form_catalog(None, None)
         names = {row["urun_id"]: row["urun_adi"] for row in catalog}
         rows = [dict(urun_id=key, urun_adi=value, kategori_id=None, marka_id=None, magaza_id=None, fiyat_seviyesi=None,
-                     kaynak=None, kupon_sayisi=sum(row["urun_id"] == key for row in catalog))
+                     birim_fiyat=100.0, kaynak=None, kupon_sayisi=sum(row["urun_id"] == key for row in catalog))
                 for key, value in names.items() if search.lower() in (key + " " + value).lower()]
         rows.sort(key=lambda row: (-row["kupon_sayisi"], row["urun_id"]))
         total = len(rows)
@@ -134,13 +134,14 @@ def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer="")
                 GROUP BY uc.urun_id
             )
         """
-        with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+        with db_connect(dsn, row_factory=dict_row) as conn:
             total = query(conn, "uygun_urun_sayisi",
                           f"{cte} SELECT count(*) AS n FROM uygun_urunler uu JOIN vtysp.urunler u USING (urun_id) WHERE {where}",
                           params).fetchone()["n"]
             rows = query(conn, "uygun_urunler", f"""
                 {cte}
-                SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.marka_id, u.magaza_id, u.fiyat_seviyesi, u.kaynak,
+                SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.marka_id, u.magaza_id, u.fiyat_seviyesi,
+                       u.birim_fiyat::float8 AS birim_fiyat, u.kaynak,
                        uu.uygun_kupon_sayisi AS kupon_sayisi
                 FROM uygun_urunler uu
                 JOIN vtysp.urunler u USING (urun_id)
@@ -151,7 +152,7 @@ def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer="")
                 LIMIT %(limit)s
             """, params).fetchall()
     else:
-        with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+        with db_connect(dsn, row_factory=dict_row) as conn:
             total = query(conn, "urun_sayisi", f"SELECT count(*) AS n FROM vtysp.urunler u WHERE {where}",
                           params).fetchone()["n"]
             rows = query(conn, "urunler", f"""
@@ -171,7 +172,8 @@ def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer="")
                     FROM vtysp.urun_kombinasyonlari uc JOIN gecerli_kuponlar g USING (kombinasyon_id)
                     GROUP BY uc.urun_id
                 )
-                SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.marka_id, u.magaza_id, u.fiyat_seviyesi, u.kaynak,
+                SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.marka_id, u.magaza_id, u.fiyat_seviyesi,
+                       u.birim_fiyat::float8 AS birim_fiyat, u.kaynak,
                        coalesce(ks.sayi, 0) AS kupon_sayisi
                 FROM vtysp.urunler u
                 LEFT JOIN kupon_sayilari ks USING (urun_id)
@@ -189,9 +191,10 @@ def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer="")
 def product_detail(dsn, product):
     if not dsn:
         return next((row for row in products(None, limit=100)["urunler"] if row["urun_id"] == product), None)
-    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=4) as conn:
+    with db_connect(dsn, row_factory=dict_row) as conn:
         return query(conn, "urun_ayrinti", """
-            SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.marka_id, u.magaza_id, u.fiyat_seviyesi, u.kaynak,
+            SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.marka_id, u.magaza_id, u.fiyat_seviyesi,
+                   u.birim_fiyat::float8 AS birim_fiyat, u.kaynak,
                    (SELECT count(DISTINCT q.kupon_id) FROM vtysp.urun_kombinasyonlari uc
                     JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
                     JOIN vtysp.kampanyalar c USING (kampanya_id)
@@ -208,7 +211,7 @@ def coupon_page(dsn, product, after, search):
                        and search.lower() in (row["kupon_id"] + " " + row["kampanya_id"]).lower()),
                       key=lambda row: row["kupon_id"])
     else:
-        with psycopg.connect(dsn, connect_timeout=4) as conn:
+        with db_connect(dsn) as conn:
             rows = catalog_rows(conn, product, after, search, 21, only_assignable=False)
             counts = assignment_counts(conn)
         for row in rows:
