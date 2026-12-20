@@ -2,7 +2,8 @@
 if (typeof window !== 'undefined' && typeof window.fetch === 'function' && typeof document !== 'undefined') {
   const _origFetch = window.fetch.bind(window);
   const _readCsrf = () => {
-    for (const name of ['vitrin_csrf', 'kupon_csrf']) {
+    const panel = document.getElementById('target-mode');
+    for (const name of panel ? ['kupon_csrf'] : ['vitrin_csrf', 'kupon_csrf']) {
       const m = document.cookie.match(new RegExp('(?:^|;\\s*)' + name + '=([^;]*)'));
       if (m && m[1]) return decodeURIComponent(m[1]);
     }
@@ -27,11 +28,11 @@ function customerName(id) {
 }
 
 // Kampanya kimlikleri veride kalır; vitrin ve panelde okunur adlarıyla gösterilir.
-const CAMPAIGN_LABELS = {'demo-c0':'Kış Fırsatları', 'demo-c1':'Haftanın İndirimleri', 'demo-c2':'Kahvaltı Şöleni',
+const CAMPAIGN_LABELS = {'genel-sepet':'Sepet İndirimi', 'demo-c0':'Kış Fırsatları', 'demo-c1':'Haftanın İndirimleri', 'demo-c2':'Kahvaltı Şöleni',
   'demo-c3':'Büyük Sepet Kampanyası', 'b02-standart':'Hoş Geldin İndirimi', 'b02-puan':'Sadakat Puanı'};
 const campaignName = id => CAMPAIGN_LABELS[id] || id;
 // Kupon kimliği veride kalır; müşteriye ve panelde kampanyaya göre okunur bir kod gösterilir.
-const CAMPAIGN_CODES = {'demo-c0':'KIS', 'demo-c1':'HAFTA', 'demo-c2':'KAHVALTI', 'demo-c3':'SEPET',
+const CAMPAIGN_CODES = {'genel-sepet':'GENEL', 'demo-c0':'KIS', 'demo-c1':'HAFTA', 'demo-c2':'KAHVALTI', 'demo-c3':'SEPET',
   'b02-standart':'HOSGELDIN', 'b02-puan':'SADAKAT'};
 function couponCode(id, campaign) {
   if (String(id).startsWith('puan-')) return 'PUAN' + String(id).split('-').at(-1);

@@ -11,6 +11,40 @@ from psycopg.rows import dict_row
 
 SCHEMA = json.loads((Path(__file__).resolve().parents[1] / "contracts/kume-teklif-v1.schema.json").read_text(encoding="utf-8"))
 VALIDATOR = Draft202012Validator(SCHEMA, format_checker=FormatChecker())
+HISTORY = (Path(__file__).resolve().parents[1] / "sql/kupon_gecmisi.sql").read_text(encoding="utf-8")
+
+
+def coupon_history(dsn, customer="", scope=""):
+    if not dsn:
+        return dict(kume=None, kayitlar=[])
+    with db_connect(dsn, row_factory=dict_row) as conn:
+        group = None
+        if customer:
+            group = conn.execute("""
+                SELECT m.cluster_id, m.segment_adi FROM vtysp.kullanicilar u
+                JOIN vtysp.musteri_kumeleri m ON m.cluster_id=vtysp.musteri_kumesi(u.musteri_id)
+                WHERE u.musteri_id=%s
+            """, (customer,)).fetchone()
+            if not group:
+                raise ValueError("Müşteri bulunamadı.")
+        rows = conn.execute(HISTORY, dict(musteri="" if scope == "tum" else customer, kapsam=scope,
+                                          kume=group["cluster_id"] if group else None)).fetchall()
+        return dict(kume=group, kayitlar=rows)
+
+
+def check_target(conn, cluster, customer, product, coupons):
+    # Aynı kümede iki eşzamanlı yayının mükerrer kayıt oluşturmasını önle.
+    conn.execute("SELECT 1 FROM vtysp.musteri_kumeleri WHERE cluster_id=%s FOR NO KEY UPDATE", (cluster,))
+    if customer and not conn.execute("""
+        SELECT 1 FROM vtysp.kullanicilar WHERE musteri_id=%s AND vtysp.musteri_kumesi(musteri_id)=%s
+    """, (customer, cluster)).fetchone():
+        raise ValueError("Müşterinin kümesi değişti. Kupon girişini yenileyin.")
+    if conn.execute("""
+        SELECT 1 FROM vtysp.kume_teklifleri
+        WHERE cluster_id=%s AND urun_id=%s AND kupon_id=ANY(%s)
+          AND karar='kabul' AND gecerlilik_bitisi>now() LIMIT 1
+    """, (cluster, product, coupons)).fetchone():
+        raise ValueError("Seçtiğiniz kuponlardan biri bu küme için zaten aktif olarak tanımlı.")
 
 
 def accepted_cluster_offers(dsn):
@@ -54,6 +88,7 @@ def cluster_offer(dsn, payload):
                 raise ValueError("Küme teklifi daha önce karara bağlandı.")
             if not offer["karar"]:
                 if payload["islem"] == "kabul":
+                    check_target(conn, offer["cluster_id"], None, offer["urun_id"], [offer["kupon_id"]])
                     eligible = conn.execute("""
                         SELECT 1 FROM vtysp.kuponlar q JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
                         JOIN vtysp.kampanyalar c USING (kampanya_id)
@@ -83,6 +118,7 @@ def cluster_offer(dsn, payload):
         if any(end <= now for _, end in periods.values()):
             raise ValueError("Geçerlilik süresi bitmiş kupon kümeye tanımlanamaz.")
         with db_connect(dsn, row_factory=dict_row) as conn:
+            check_target(conn, cluster, payload.get("musteri"), product, coupons)
             members = conn.execute(
                 "SELECT count(*) AS sayi FROM vtysp.kullanicilar WHERE vtysp.musteri_kumesi(musteri_id)=%s",
                 (cluster,),
@@ -97,28 +133,21 @@ def cluster_offer(dsn, payload):
                     JOIN vtysp.urun_kombinasyonlari uk USING (kombinasyon_id)
                     JOIN vtysp.urunler u USING (urun_id)
                     WHERE q.kupon_id=%s AND u.urun_id=%s AND q.atanabilir AND c.aktif
-                      AND c.butce >= k.indirim_tutari FOR SHARE OF q, k, c
+                      AND c.butce >= k.indirim_tutari AND c.kampanya_id NOT LIKE 'puan-%%' FOR SHARE OF q, k, c
                 """, (cid, product)).fetchone()
                 if not terms:
                     raise ValueError("Seçilen kuponlardan biri bu ürün için uygun değil.")
-                duplicate = conn.execute("""
-                    SELECT 1 FROM vtysp.kume_teklifleri
-                    WHERE cluster_id=%s AND urun_id=%s AND kupon_id=%s
-                      AND karar='kabul' AND gecerlilik_bitisi > now()
-                    LIMIT 1
-                """, (cluster, product, cid)).fetchone()
-                if duplicate:
-                    raise ValueError("Seçtiğiniz kuponlardan biri bu küme için zaten aktif olarak tanımlı.")
                 start, end = periods[cid]
                 tid = str(uuid4())
                 conn.execute("""
                     INSERT INTO vtysp.kume_teklifleri (
                         teklif_id, cluster_id, urun_id, kombinasyon_id, kupon_id,
                         teklif_kesimi, gecerlilik_baslangici, gecerlilik_bitisi, ortalama_skor,
-                        skorlanan_kisi_sayisi, kume_uye_sayisi, yontem, karar, karar_zamani
+                        skorlanan_kisi_sayisi, kume_uye_sayisi, yontem, karar, karar_zamani, referans_musteri_id
                     )
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,0,0,%s,'elle_kume_tanimi_v1','kabul',now())
-                """, (tid, cluster, product, terms["kombinasyon_id"], cid, parsed, start, end, members))
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,0,0,%s,'elle_kume_tanimi_v1','kabul',now(),%s)
+                """, (tid, cluster, product, terms["kombinasyon_id"], cid, parsed, start, end, members,
+                      payload.get("musteri")))
                 created.append(dict(teklif_id=tid, kume=cluster, urun_id=product, kupon_id=cid,
                                     **terms, gecerlilik_baslangici=start.isoformat(),
                                     gecerlilik_bitisi=end.isoformat()))

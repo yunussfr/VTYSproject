@@ -201,16 +201,11 @@ def issue(conn, customer, product, points, store, previous=None, batch=None):
     scores = {}
     if batch is not None:
         unavailable = conn.execute("""
-            SELECT 1 FROM vtysp.parti_satirlari r
-            JOIN vtysp.skorlar s USING(parti_id,satir_anahtari)
-            JOIN vtysp.veri_partileri p USING(parti_id)
-            LEFT JOIN vtysp.teklifler t USING(skor_id)
-            WHERE r.musteri_id=%s AND r.kupon_id=ANY(%s)
-              AND (t.karar='kabul' OR (t.karar IS NULL AND p.kaynak='elle' AND r.gecerlilik_bitisi>now()))
+            SELECT 1 FROM vtysp.dolu_kuponlar(%s) WHERE kupon_id=ANY(%s)
             LIMIT 1
         """, (customer, [r["kupon_id"] for r in rows])).fetchone()
         if unavailable:
-            raise OfferError("Seçtiğiniz kuponlardan biri zaten tanımlı veya kabul edilmiş. Farklı bir kupon seçin.")
+            raise OfferError("Kuponlardan biri daha önce kabul edilmiş veya hâlâ tanımlı. Başka bir kupon seçin.")
     for r in rows:
         if datetime.fromisoformat(r["gecerlilik_bitisi"]) <= instant:
             raise OfferError("Geçerlilik süresi bitmiş kupon tanımlanamaz.")

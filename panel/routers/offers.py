@@ -1,4 +1,6 @@
 """Teklif, DMBGN skorlama, küme teklifleri ve puan kutusu uçları."""
+from typing import Literal
+
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
@@ -10,7 +12,7 @@ from autokdd.dmbgn_teklif import (
     model_status,
     score_batch,
 )
-from autokdd.kume_teklif import accepted_cluster_offers, cluster_offer
+from autokdd.kume_teklif import accepted_cluster_offers, cluster_offer, coupon_history
 from autokdd.puan import decide, inbox
 from autokdd.teklif import archive_options, handle
 from autokdd.uretici import generate
@@ -78,6 +80,12 @@ def get_inbox(request: Request, musteri: str = "demo-musteri-001", urun: str = "
 def get_accepted_cluster_offers(request: Request):
     require_staff(request)
     return accepted_cluster_offers(get_dsn(request))
+
+
+@router.get("/kupon-gecmisi")
+def get_coupon_history(request: Request, musteri: str = "", kapsam: Literal["", "kisi", "kume", "tum"] = ""):
+    require_staff(request)
+    return coupon_history(get_dsn(request), musteri, kapsam)
 
 
 @router.post("/dmbgn/teklif-uret")

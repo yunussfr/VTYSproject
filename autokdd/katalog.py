@@ -7,7 +7,7 @@ from .dmbgn_kaynak import ARCHIVE_ID
 from .queries import query
 
 
-def catalog_rows(conn, products, after="", search="", limit=None, only_assignable=True):
+def catalog_rows(conn, products, after="", search="", limit=None, customer="", cluster=None):
     """Seçili ürünlerin kupon kataloğu. 165 bin ürünlük katalog tümüyle okunmaz; ürün listesi zorunludur."""
     products = [products] if isinstance(products, str) else sorted(set(products))
     if not products:
@@ -22,7 +22,12 @@ def catalog_rows(conn, products, after="", search="", limit=None, only_assignabl
             JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
             JOIN vtysp.kampanyalar c USING (kampanya_id)
             JOIN vtysp.kuponlar q USING (kombinasyon_id)
-            WHERE (NOT %(only_assignable)s OR q.atanabilir)
+            WHERE q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari
+              AND (%(customer)s='' OR q.kupon_id NOT IN (SELECT kupon_id FROM vtysp.dolu_kuponlar(%(customer)s)))
+              AND NOT EXISTS (
+                  SELECT 1 FROM vtysp.kume_teklifleri t
+                  WHERE t.cluster_id=%(cluster)s AND t.urun_id=u.urun_id AND t.kupon_id=q.kupon_id
+                    AND t.karar='kabul' AND t.gecerlilik_bitisi>now())
               AND c.kampanya_id NOT LIKE 'puan-%%'
               AND u.urun_id = ANY(%(products)s)
               AND q.kupon_id > %(after)s
@@ -31,7 +36,7 @@ def catalog_rows(conn, products, after="", search="", limit=None, only_assignabl
             ORDER BY u.urun_id, q.kupon_id
             LIMIT %(limit)s
         """, dict(products=products, after=after, search=search, limit=limit,
-                  only_assignable=only_assignable)).fetchall()
+                  customer=customer, cluster=cluster)).fetchall()
 
 
 def validation_catalog(conn, products):
@@ -110,21 +115,17 @@ def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer="")
                   AND EXISTS (SELECT 1 FROM kaynak.dmbgn_ham_davranislar d
                               WHERE d.arsiv_id = s.arsiv_id AND d.session_id = s.session_id
                                 AND d.type = 'bef' AND d.rk <= 10 AND d.action_time < s.voucher_collect_time)
-                  AND NOT EXISTS (SELECT 1 FROM vtysp.atamalar a JOIN vtysp.teklifler t USING (teklif_id)
-                                  JOIN vtysp.skorlar x USING (skor_id) JOIN vtysp.parti_satirlari r USING (parti_id,satir_anahtari)
-                                  WHERE r.musteri_id = %(customer)s AND r.kupon_id = q.kupon_id)
                 UNION
                 SELECT k.kombinasyon_id, q.kupon_id
                 FROM vtysp.kuponlar q JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
                 JOIN vtysp.kampanyalar c USING (kampanya_id)
                 WHERE q.kaynak_kupon_id ~ '^[0-9]+$' AND q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari
                   AND EXISTS (SELECT FROM vtysp.model_davranislari WHERE musteri_id=%(customer)s)
-                  AND NOT EXISTS (SELECT FROM vtysp.atamalar a JOIN vtysp.teklifler t USING (teklif_id)
-                                  JOIN vtysp.skorlar x USING (skor_id) JOIN vtysp.parti_satirlari r USING (parti_id,satir_anahtari)
-                                  WHERE r.musteri_id=%(customer)s AND r.kupon_id=q.kupon_id)
             ),
             kombinasyon_sayilari AS (
-                SELECT kombinasyon_id, count(*) AS sayi FROM uygun_kombinasyonlar GROUP BY kombinasyon_id
+                SELECT kombinasyon_id, count(*) AS sayi FROM uygun_kombinasyonlar
+                WHERE kupon_id NOT IN (SELECT kupon_id FROM vtysp.dolu_kuponlar(%(customer)s))
+                GROUP BY kombinasyon_id
             ),
             uygun_urunler AS (
                 -- count(DISTINCT kupon_id) ile aynı sonuç (bkz. aşağıdaki kupon_sayilari), sıralama yapmadan.
@@ -205,14 +206,58 @@ def product_detail(dsn, product):
         """, (product,)).fetchone()
 
 
-def coupon_page(dsn, product, after, search):
+def complete_options(conn, product, customer, cluster):
+    """Hedefe göre eksik kalan seçenekleri aynı işlem içinde, ürün başına sırayla tamamla."""
+    if customer and not conn.execute("SELECT 1 FROM vtysp.kullanicilar WHERE musteri_id=%s", (customer,)).fetchone():
+        raise ValueError("Müşteri bulunamadı.")
+    if not conn.execute("SELECT 1 FROM vtysp.urunler WHERE urun_id=%s FOR NO KEY UPDATE", (product,)).fetchone():
+        raise ValueError("Ürün bulunamadı.")
+    rows = catalog_rows(conn, product, limit=2, customer=customer, cluster=cluster)
+    if len(rows) >= 2:
+        return
+    # Bir kod başka üründe kullanılmış olabilir. Pasif kodları veya bütçeyi değiştirme.
+    with conn.cursor(row_factory=dict_row) as cur:
+        campaign = cur.execute("""
+            SELECT butce FROM vtysp.kampanyalar WHERE kampanya_id='genel-sepet' AND aktif FOR SHARE
+        """).fetchone()
+        if not campaign or campaign["butce"] < 5:
+            return
+        excluded = {r["kupon_id"] for r in cur.execute("""
+            SELECT kupon_id FROM vtysp.dolu_kuponlar(%s)
+            UNION SELECT q.kupon_id FROM vtysp.kuponlar q
+            LEFT JOIN vtysp.urun_kombinasyonlari uk ON uk.kombinasyon_id=q.kombinasyon_id AND uk.urun_id=%s
+            WHERE NOT q.atanabilir OR uk.urun_id IS NOT NULL
+        """, (customer, product))}
+        missing = 2 - len(rows)
+        for i in range(1, 2 * (len(excluded) + missing) + 1):
+            code = f"genel-{i}"
+            discount = 5 if i % 2 else 10
+            minimum = (25 if i % 2 else 60) + 50 * ((i - 1) // 2)
+            if code in excluded or campaign["butce"] < discount:
+                continue
+            cur.execute("""INSERT INTO vtysp.kombinasyonlar
+                           (kombinasyon_id,kampanya_id,indirim_tutari,minimum_sepet_tutari)
+                           VALUES (%s,'genel-sepet',%s,%s) ON CONFLICT DO NOTHING""", (code, discount, minimum))
+            cur.execute("""INSERT INTO vtysp.kuponlar(kupon_id,kombinasyon_id,atanabilir)
+                           VALUES (%s,%s,true) ON CONFLICT DO NOTHING""", (code, code))
+            cur.execute("""INSERT INTO vtysp.urun_kombinasyonlari(urun_id,kombinasyon_id,esleme_kaynagi)
+                           VALUES (%s,%s,'genel_sepet') ON CONFLICT DO NOTHING""", (product, code))
+            missing -= 1
+            if not missing:
+                break
+
+
+def coupon_page(dsn, product, after, search, customer="", cluster=None, prepare=False):
     if not dsn:
         rows = sorted((row for row in form_catalog(None, None) if row["urun_id"] == product and row["kupon_id"] > after
                        and search.lower() in (row["kupon_id"] + " " + row["kampanya_id"]).lower()),
                       key=lambda row: row["kupon_id"])
     else:
         with db_connect(dsn) as conn:
-            rows = catalog_rows(conn, product, after, search, 21, only_assignable=False)
+            rows = catalog_rows(conn, product, after, search, 21, customer, cluster)
+            if prepare and not after and not search and len(rows) < 2:
+                complete_options(conn, product, customer, cluster)
+                rows = catalog_rows(conn, product, after, search, 21, customer, cluster)
             counts = assignment_counts(conn)
         for row in rows:
             row["atanan_musteri"] = counts.get(row["kombinasyon_id"], 0)

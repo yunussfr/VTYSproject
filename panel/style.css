@@ -106,6 +106,14 @@ button:disabled,.btn[aria-disabled=true]{opacity:.45;cursor:not-allowed;transfor
 .data-table tbody tr:hover{background:#FAFBFA}
 .data-table td b,.data-table td small{display:block}
 .data-table td small{color:var(--color-text-muted);font-size:var(--text-xs)}
+.history-controls{display:flex;gap:var(--space-3);align-items:center;flex-wrap:wrap}
+.history-controls label{display:flex;align-items:center;gap:var(--space-2)}
+#accepted-cluster-offers .table-scroll{border:0;border-radius:0 0 var(--radius-lg) var(--radius-lg)}
+#accepted-cluster-offers td{vertical-align:middle}
+#accepted-cluster-offers td small{margin-top:3px}
+#accepted-cluster-offers td:first-child{min-width:145px;overflow-wrap:anywhere}
+#accepted-cluster-offers td:nth-child(2){min-width:195px}
+#accepted-cluster-offers td:nth-child(4){white-space:nowrap}
 .data-table .num{text-align:right;font-variant-numeric:tabular-nums}
 .mini-row{padding:2px 0;font-size:var(--text-sm)}
 .card > .table-scroll{border:0;border-radius:0 0 var(--radius-lg) var(--radius-lg)}

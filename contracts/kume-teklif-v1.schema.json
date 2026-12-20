@@ -8,6 +8,7 @@
       "properties": {
         "islem": {"enum": ["olustur", "tanimla"]},
         "kume": {"type": "integer", "enum": [0, 1, 2]},
+        "musteri": {"type": "string", "minLength": 1, "maxLength": 128},
         "urun": {"type": "string", "minLength": 1, "maxLength": 128},
         "teklif_kesimi": {"type": "string", "format": "date-time"},
         "kuponlar": {

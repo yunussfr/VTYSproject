@@ -40,6 +40,15 @@ def get_product(request: Request, urun: str = ""):
 
 
 @router.get("/kuponlar")
-def list_coupons(request: Request, urun: str = "", sonra: str = "", ara: str = ""):
+def list_coupons(request: Request, urun: str = "", sonra: str = "", ara: str = "",
+                 musteri: str = "", kume: int | None = Query(None, ge=0, le=2)):
     require_staff(request)
-    return coupon_page(get_dsn(request), urun, sonra, ara.strip())
+    return coupon_page(get_dsn(request), urun, sonra, ara.strip(), musteri, kume)
+
+
+@router.post("/kuponlar/hazirla")
+def prepare_coupons(request: Request, urun: str, musteri: str = "", kume: int | None = Query(None, ge=0, le=2)):
+    require_staff(request)
+    if bool(musteri) == (kume is not None):
+        return JSONResponse({"mesaj": "Tek bir müşteri veya küme seçin."}, status_code=400)
+    return coupon_page(get_dsn(request), urun, "", "", musteri, kume, prepare=True)

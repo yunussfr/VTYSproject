@@ -138,9 +138,7 @@ def eligible_coupons(dsn, customer, product, after="", search="", coupons=None, 
             AND (strpos(lower(q.kupon_id), lower(%(search)s)) > 0 OR
                  strpos(lower(k.kampanya_id), lower(%(search)s)) > 0)
             AND q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari
-            AND NOT EXISTS (SELECT 1 FROM vtysp.atamalar a JOIN vtysp.teklifler t USING (teklif_id)
-                JOIN vtysp.skorlar x USING (skor_id) JOIN vtysp.parti_satirlari r USING (parti_id,satir_anahtari)
-                WHERE r.musteri_id=%(customer)s AND r.kupon_id=q.kupon_id)
+            AND q.kupon_id NOT IN (SELECT kupon_id FROM vtysp.dolu_kuponlar(%(customer)s))
           ORDER BY q.kupon_id LIMIT %(limit)s
         """, dict(archive=ARCHIVE_ID, customer=customer, product=product, after=after, search=search,
                   coupons=coupons, limit=limit)).fetchall()

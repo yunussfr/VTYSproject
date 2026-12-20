@@ -75,6 +75,8 @@ class AccessTests(unittest.TestCase):
         self.assertEqual(self.client.get("/musteri-profil?musteri=test-b", headers=own).status_code, 403)
         self.assertEqual(self.client.get("/musteriler", headers=own).status_code, 403, "panel uçları mağazaya kapalı")
         self.assertEqual(self.client.get("/kabul-edilen-kume-teklifleri", headers=own).status_code, 403)
+        self.assertEqual(self.client.get("/kupon-gecmisi", headers=own).status_code, 403)
+        self.assertEqual(self.client.post("/kuponlar/hazirla?urun=x&kume=0", headers=own).status_code, 403)
         self.assertEqual(self.client.get("/vitrin-sepet?musteri=test-a", headers=own).status_code, 200)
         self.assertEqual(self.client.get("/vitrin-sepet?musteri=test-b", headers=own).status_code, 403)
         self.assertEqual(self.client.get("/vitrin-siparisleri?musteri=test-b", headers=own).status_code, 403)
