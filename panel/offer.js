@@ -170,7 +170,8 @@ function offerFlow(parent, batch, run, {candidateList = false, startImmediately 
       }
       active = t;
     }
-    if (!customerView) renderRanking(data, t);
+    // Panel yalnız modelin teklif sırasını gösterir; kabul/ret kararı müşterinindir.
+    if (!customerView) return renderRanking(data, t);
     const controls = add(box, 'div', null, 'decisions');
     const noCounter = customerView ? 'Şu an size sunabileceğimiz başka bir kupon yok.' : 'Şu anda sunabileceğimiz başka bir teklif bulunmuyor.';
     if (data.durum === 'teklif') {
@@ -336,9 +337,12 @@ async function showInbox(root, customer, product = '', result = {}) {
       card.append(title, node('strong', couponMoney(row.indirim_tutari, unit) + ' indirim'),
         node('span', couponMoney(row.minimum_sepet_tutari, unit) + ' ve üzeri sepette'),
         node('small', couponCode(row.kupon_id, row.kampanya_id) + ' · ' + expiry + ' tarihine kadar' +
-          (isCluster ? ' · Onaylarsanız siparişte kullanabilirsiniz'
+          (isCluster ? (store ? ' · Onaylarsanız siparişte kullanabilirsiniz' : ' · Müşteri onaylarsa siparişte kullanabilir')
             : row.teklif_puani != null ? ' · ' + row.teklif_puani + ' puanla tanımlandı' : ''), 'muted'), actions);
-      const choices = isCluster
+      // Kararı yalnız müşteri vitrinde verir; panel kuponu ve durumunu gösterir.
+      if (!store) actions.append(node('span', isCluster ? 'Müşteri onayı bekleniyor' : 'Müşterinin kararı bekleniyor', 'muted'));
+      const choices = !store ? []
+        : isCluster
         ? [['kabul', 'Onayla'], ['ret', 'Reddet']]
         : [['kabul', 'Kabul et'], ['ret', 'Reddet'], ['yeni', 'Yenisini iste']];
       for (const [action, label] of choices) {

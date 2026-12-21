@@ -77,13 +77,19 @@ test('iki kupon, ortak kararlar, canlı sayaç ve otomatik vitrin puanları', as
   expect(afterOrder.puan).toBe(initial.puan + 29 + Math.floor(afterOrder.aktif_saniye / 60));
   await expect(page.locator('#live-points-total')).toContainText(String(afterOrder.puan));
   await page.locator('#store-example').click();
-  await expect(page.locator('#product-coupons .coupon-choice:not(.is-cluster)')).toHaveCount(1);
+  const productCards = page.locator('#product-coupons .coupon-choice:not(.is-cluster)');
+  await expect(productCards).toHaveCount(1);
+  // Panel kuponu yalnız gösterir; kabul, ret ve yenisini isteme vitrinde müşteridedir.
   await page.goto(overview);
-  const panel = page.locator('#panel-coupons .coupon-choice:not(.is-cluster)').first();
-  await panel.getByText('Yenisini iste').click();
-  await expect(page.locator('#panel-coupons .is-next')).toHaveCount(1);
-  await page.locator('#panel-coupons .is-next').getByText('Reddet').click();
-  await expect(page.locator('#panel-coupons')).toContainText('Kupon reddedildi');
+  const panel = page.locator('#panel-coupons .coupon-choice:not(.is-cluster)');
+  await expect(panel).toHaveCount(1);
+  await expect(panel.first()).toContainText('Müşterinin kararı bekleniyor');
+  await expect(page.locator('#panel-coupons button')).toHaveCount(0);
+  await page.goto(VITRIN + '/magaza?urun=' + encodeURIComponent(product));
+  await productCards.first().getByText('Yenisini iste').click();
+  await expect(page.locator('#product-coupons .is-next')).toHaveCount(1);
+  await page.locator('#product-coupons .is-next').getByText('Reddet').click();
+  await expect(page.locator('#product-coupons')).toContainText('Kupon reddedildi');
   await page.goto(account);
   await expect(page.locator('#account-coupons .coupon-choice:not(.is-cluster)')).toHaveCount(0);
   await expect(page.locator('#store-accepted-list tbody tr').first()).toContainText('Kullanıldı');
