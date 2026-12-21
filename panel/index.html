@@ -94,6 +94,7 @@
             <button type="button" role="tab" id="tab-space" data-view="space" aria-selected="false" aria-controls="space-stage"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-orbit"/></svg>3B harita</button>
           </div>
           <button type="button" id="space-cluster-chip" class="cluster-chip" hidden>Küme: <b>Tümü</b></button>
+          <button type="button" id="space-behavior-btn" class="cluster-chip" aria-pressed="false" hidden>Davranış kümeleri</button>
         </div>
         <div id="customer-viewport" data-mode="list">
           <div id="customer-list-panel" role="tabpanel" aria-labelledby="tab-list">
@@ -128,16 +129,40 @@
             </div>
             <div id="space-hover-tip" class="space-hover-tip" hidden></div>
             <div class="space-hud-bottomleft">
-              <div class="space-load-group" role="group" aria-label="Haritadaki nokta sayısı"><button type="button" id="space-load-less" class="space-load-more space-load-less" aria-label="300 nokta çıkar">−300</button><button type="button" id="space-load-more" class="space-load-more"><span class="load-more-main">300 nokta ekle</span><small id="space-load-summary">Yükleniyor…</small></button></div>
+              <form id="space-load-form" class="space-load-group" aria-label="Haritadaki nokta sayısı">
+                <label for="space-load-count">Nokta sayısı</label>
+                <div class="space-load-actions">
+                  <button type="button" id="space-load-less" class="space-load-more" aria-label="10 nokta çıkar">−10</button>
+                  <input id="space-load-count" type="number" inputmode="numeric" min="1" step="1" required aria-describedby="space-load-summary">
+                  <button type="button" id="space-load-more" class="space-load-more" aria-label="10 nokta ekle">+10</button>
+                  <button type="submit" id="space-load-apply" class="space-load-more">Uygula</button>
+                </div>
+                <small id="space-load-summary" aria-live="polite">Yükleniyor…</small>
+              </form>
             </div>
             <div class="space-hud-legend" aria-hidden="true">
-              <div><b>Nokta boyutu:</b> veri özgünlüğü</div>
+              <div id="space-size-legend"><b>Nokta boyutu:</b> veri özgünlüğü</div>
               <div><b>Çizgi kalınlığı:</b> bağ gücü</div>
-              <div class="legend-colors">Mavi: Yeni · Sarı: Premium · Beyaz: Standart</div>
+              <div class="legend-colors" id="space-color-legend">Mavi: Yeni · Sarı: Premium · Beyaz: Standart</div>
             </div>
             <div id="space-empty" class="space-empty" hidden>Harita yükleniyor…</div>
           </div>
-          <p class="space-note" id="space-note" hidden>Ad veya müşteri numarasıyla arayın. İlk eşleşme seçilir ve bilgileri gösterilir. Haritada konumu olmayan müşteriler listede görünür.</p>
+          <div class="space-note" id="space-note" hidden>
+            <p id="space-demo-status" role="status"></p>
+            <p id="space-training-status" role="status" hidden></p>
+            <details id="space-training-details" hidden>
+              <summary>Eğitim verisi ve küme profilleri</summary>
+              <p>Eğitim, vitrinde ürün görüntüleyen, sepete ekleyen veya sipariş veren müşterilerin tüm kayıtlı hareket sayılarını kullanır. Filtre ve nokta sayısı yalnızca haritadaki görünümü değiştirir.</p>
+              <p id="space-training-shift"></p>
+              <div class="space-training-table" tabindex="0" aria-label="Küme profilleri tablosu">
+                <table>
+                  <thead><tr><th scope="col">Küme</th><th scope="col">Müşteri</th><th scope="col">Görüntüleme</th><th scope="col">Sepete ekleme</th><th scope="col">Sipariş</th></tr></thead>
+                  <tbody id="space-training-clusters"></tbody>
+                </table>
+              </div>
+              <p>Değerler, öğrenilen merkezlerin yaklaşık olay sayılarına karşılığıdır. Kümelerin hangi davranışlarla ayrıldığını görmek için satırları karşılaştırın.</p>
+            </details>
+          </div>
         </div>
       </div>
     </section>

@@ -270,6 +270,7 @@ function setCustomerView(mode) {
   $('space-note').hidden = customerViewMode !== 'space';
   $('customer-list-panel').hidden = customerViewMode !== 'list';
   $('space-cluster-chip').hidden = customerViewMode !== 'space';
+  $('space-behavior-btn').hidden = customerViewMode !== 'space';
   for (const tab of document.querySelectorAll('.view-switch [data-view]')) {
     tab.setAttribute('aria-selected', String(tab.dataset.view === customerViewMode));
   }

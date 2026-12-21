@@ -1,11 +1,12 @@
 """3B müşteri uzayı koordinatları ve korelasyon bağları için tohumlama ve sorgu modülü."""
 import argparse
+from itertools import permutations
 import math
 import os
 import random
 
-import psycopg
 from autokdd.db import connect as db_connect
+from psycopg import sql
 from psycopg.rows import dict_row
 
 from .queries import query
@@ -42,6 +43,12 @@ CLUSTER_BY_NAME = {
     "2": 2,
     "standart": 2,
 }
+
+BEHAVIOR_CLUSTERS = tuple(
+    {"id": cluster["id"], "ad": f"Küme {cluster['id'] + 1}",
+     "etiket": f"Davranış kümesi {cluster['id'] + 1}", "renk": cluster["renk"]}
+    for cluster in CLUSTERS
+)
 
 
 def _clamp(value, low, high):
@@ -237,18 +244,36 @@ def parse_cluster_filter(raw):
     raise ValueError("Geçersiz küme filtresi.")
 
 
-def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", selected=""):
+def _empty_space(clusters, total=0):
+    return {
+        "toplam_musteri": total,
+        "uzay_toplam": 0,
+        "filtre_toplam": 0,
+        "gosterilen": 0,
+        "daha_fazla_var": False,
+        "kumeler": [dict(c, sayi=0) for c in clusters],
+        "dugumler": [],
+        "baglar": [],
+    }
+
+
+def _average_center_shift(current, previous):
+    # Küme numaraları yeniden eğitimde yer değiştirebilir.
+    return min(
+        sum(math.dist(center, matched) for center, matched in zip(current, order))
+        for order in permutations(previous)
+    ) / len(current)
+
+
+def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", selected="", *, behavior=False):
     """3B uzay görünümü için düğümleri, korelasyon bağlarını ve özet metrikleri döndürür."""
+    clusters = BEHAVIOR_CLUSTERS if behavior else CLUSTERS
     if not dsn:
-        return {
-            "toplam_musteri": 0,
-            "uzay_toplam": 0,
-            "gosterilen": 0,
-            "daha_fazla_var": False,
-            "kumeler": [dict(c, sayi=0) for c in CLUSTERS],
-            "dugumler": [],
-            "baglar": [],
-        }
+        data = _empty_space(clusters)
+        return dict(data, egitim=None) if behavior else data
+
+    coordinates = sql.Identifier("vtysp", "davranis_uzay_koordinatlari" if behavior else "musteri_uzay_koordinatlari")
+    links = sql.Identifier("vtysp", "davranis_uzay_baglari" if behavior else "musteri_korelasyon_baglari")
 
     limit = int(_clamp(limit, 1, 1500))
     min_weight = float(_clamp(min_weight, 0.0, 1.0))
@@ -257,38 +282,49 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
     selected = (selected or "").strip()
 
     with db_connect(dsn, row_factory=dict_row) as conn:
+        if behavior:
+            # Merkezleri, noktaları ve bağları aynı eğitim koşusundan oku.
+            conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         total_customers = query(
             conn, "uzay_toplam_musteri", "SELECT count(*) AS n FROM vtysp.kullanicilar", ()
         ).fetchone()["n"]
+        if behavior:
+            runs = conn.execute("""
+                SELECT kosu_id, egitim_zamani, algoritma, musteri_sayisi, merkezler, harita_merkezleri, inertia
+                FROM vtysp.davranis_kume_kosulari ORDER BY kosu_id DESC LIMIT 2
+            """).fetchall()
+            if not runs:
+                return dict(_empty_space(clusters, total_customers), egitim=None)
+            run = runs[0]
+            if len(runs) == 2:
+                run["onceki_kosu_id"] = runs[1]["kosu_id"]
+                run["ortalama_merkez_kaymasi"] = _average_center_shift(run["merkezler"], runs[1]["merkezler"])
 
         cluster_rows = query(
             conn,
             "uzay_kume_dagilimi",
-            """
+            sql.SQL("""
             SELECT cluster_id, count(*) AS n
-            FROM vtysp.musteri_uzay_koordinatlari
+            FROM {coordinates}
             GROUP BY cluster_id
-            """,
+            """).format(coordinates=coordinates),
             (),
         ).fetchall()
         counts_by_cluster = {row["cluster_id"]: row["n"] for row in cluster_rows}
         space_total = sum(counts_by_cluster.values())
-        filtered_total = (
-            counts_by_cluster.get(cluster_id, 0) if cluster_id is not None else space_total
-        )
 
         # Öncelik: seçili müşteri + arama eşleşmeleri + demo-musteri-001 + seçilinin komşuları + yüksek uniqueness_score
         node_rows = query(
             conn,
             "uzay_dugumleri",
-            """
+            sql.SQL("""
             WITH odak_komsular AS (
                 SELECT hedef_musteri_id AS komsu_id
-                FROM vtysp.musteri_korelasyon_baglari
+                FROM {links}
                 WHERE %(odak)s <> '' AND kaynak_musteri_id = %(odak)s AND weight >= %(min_weight)s
                 UNION
                 SELECT kaynak_musteri_id AS komsu_id
-                FROM vtysp.musteri_korelasyon_baglari
+                FROM {links}
                 WHERE %(odak)s <> '' AND hedef_musteri_id = %(odak)s AND weight >= %(min_weight)s
             ),
             sirali AS (
@@ -313,7 +349,7 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
                         ELSE 4
                     END AS oncelik,
                     p.ad_soyad
-                FROM vtysp.musteri_uzay_koordinatlari u
+                FROM {coordinates} u
                 JOIN vtysp.musteri_kumeleri mk USING (cluster_id)
                 JOIN vtysp.kullanicilar k USING (musteri_id)
                 LEFT JOIN vtysp.musteri_profilleri p USING (musteri_id)
@@ -326,11 +362,12 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
                        OR strpos(lower(coalesce(p.ad_soyad, '')), lower(%(search)s)) > 0
                    ))
             )
-            SELECT musteri_id, x, y, z, uniqueness_score, cluster_id, segment_adi, segment_etiketi, ad_soyad
+            SELECT musteri_id, x, y, z, uniqueness_score, cluster_id, segment_adi, segment_etiketi, ad_soyad,
+                   count(*) OVER () AS filtre_toplam
             FROM sirali
             ORDER BY oncelik, uniqueness_score DESC, musteri_id
             LIMIT %(limit)s
-            """,
+            """).format(coordinates=coordinates, links=links),
             {
                 "selected": selected,
                 "odak": selected or "demo-musteri-001",
@@ -340,6 +377,7 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
                 "limit": limit,
             },
         ).fetchall()
+        filtered_total = node_rows[0]["filtre_toplam"] if node_rows else 0
 
         node_ids = [row["musteri_id"] for row in node_rows]
         edges = []
@@ -349,14 +387,14 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
             edge_rows = query(
                 conn,
                 "uzay_baglari",
-                """
+                sql.SQL("""
                 SELECT kaynak_musteri_id, hedef_musteri_id, weight
-                FROM vtysp.musteri_korelasyon_baglari
+                FROM {links}
                 WHERE weight >= %(min_weight)s
                   AND kaynak_musteri_id = ANY(%(ids)s)
                   AND hedef_musteri_id = ANY(%(ids)s)
                 ORDER BY weight DESC
-                """,
+                """).format(links=links),
                 {"min_weight": min_weight, "ids": node_ids},
             ).fetchall()
             edges = [
@@ -371,14 +409,14 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
             stat_rows = query(
                 conn,
                 "uzay_dugum_istatistik",
-                """
+                sql.SQL("""
                 WITH yonlu AS (
                     SELECT kaynak_musteri_id AS musteri_id, hedef_musteri_id AS komsu_id, weight
-                    FROM vtysp.musteri_korelasyon_baglari
+                    FROM {links}
                     WHERE weight >= %(min_weight)s AND kaynak_musteri_id = ANY(%(ids)s)
                     UNION ALL
                     SELECT hedef_musteri_id AS musteri_id, kaynak_musteri_id AS komsu_id, weight
-                    FROM vtysp.musteri_korelasyon_baglari
+                    FROM {links}
                     WHERE weight >= %(min_weight)s AND hedef_musteri_id = ANY(%(ids)s)
                 ),
                 sirali AS (
@@ -393,7 +431,7 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
                 SELECT musteri_id, bag_sayisi, komsu_id, weight
                 FROM sirali
                 WHERE rn = 1
-                """,
+                """).format(links=links),
                 {"min_weight": min_weight, "ids": node_ids},
             ).fetchall()
             stats = {row["musteri_id"]: row for row in stat_rows}
@@ -407,6 +445,7 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
     dugumler = []
     for row in node_rows:
         st = stats.get(row["musteri_id"])
+        cluster_info = clusters[row["cluster_id"]] if behavior else None
         dugumler.append(
             {
                 "id": row["musteri_id"],
@@ -416,8 +455,8 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
                 "z": float(row["z"]),
                 "uniqueness_score": float(row["uniqueness_score"]),
                 "cluster_id": int(row["cluster_id"]),
-                "segment": row["segment_adi"],
-                "segment_etiketi": row["segment_etiketi"],
+                "segment": cluster_info["ad"] if behavior else row["segment_adi"],
+                "segment_etiketi": cluster_info["etiket"] if behavior else row["segment_etiketi"],
                 "bag_sayisi": int(st["bag_sayisi"]) if st else 0,
                 "en_guclu_bag": (
                     {"hedef": st["komsu_id"], "ad": names.get(st["komsu_id"]), "weight": float(st["weight"])} if st else None
@@ -433,10 +472,10 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
             "renk": c["renk"],
             "sayi": int(counts_by_cluster.get(c["id"], 0)),
         }
-        for c in CLUSTERS
+        for c in clusters
     ]
 
-    return {
+    data = {
         "toplam_musteri": int(total_customers),
         "uzay_toplam": int(space_total),
         "filtre_toplam": int(filtered_total),
@@ -446,6 +485,9 @@ def customer_space(dsn, limit=300, min_weight=0.60, cluster=None, search="", sel
         "dugumler": dugumler,
         "baglar": edges,
     }
+    if behavior:
+        data["egitim"] = run
+    return data
 
 
 def main():

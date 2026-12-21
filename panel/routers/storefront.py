@@ -1,4 +1,6 @@
 """Müşteri profili, müşteri uzayı, vitrin hareketleri, sepet ve sipariş uçları."""
+from typing import Literal
+
 from fastapi import APIRouter, Query, Request
 
 from autokdd.musteri import (
@@ -42,9 +44,10 @@ def get_customer_space(
     kume: str = "",
     ara: str = "",
     secili: str = "",
+    gorunum: Literal["demo", "davranis"] = "demo",
 ):
     require_staff(request)
-    return customer_space(get_dsn(request), limit, min_weight, kume, ara.strip(), secili)
+    return customer_space(get_dsn(request), limit, min_weight, kume, ara.strip(), secili, behavior=gorunum == "davranis")
 
 
 @router.get("/musteri-profil")

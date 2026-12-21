@@ -79,6 +79,20 @@ services:
     ports:
       - "127.0.0.1:${VTYS_VITRIN_PORT:-8031}:8031"
 
+  uzay-egitim:
+    profiles: ["egitim"]
+    build:
+      context: .
+      target: uzay-egitim
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *client
+      VTYS_DEMO_DSN: dbname=vtys
+      VTYS_UZAY_EGITIM_ARALIGI: ${VTYS_UZAY_EGITIM_ARALIGI:-300}
+    restart: unless-stopped
+
   dmbgn-model:
     build:
       context: .

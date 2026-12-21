@@ -5,7 +5,12 @@ from fastapi.testclient import TestClient
 import psycopg
 
 from autokdd import hesap
-from autokdd.uzay import customer_space, generate_synthetic_space, seed_customer_space
+from autokdd.uzay import (
+    _average_center_shift,
+    customer_space,
+    generate_synthetic_space,
+    seed_customer_space,
+)
 from panel.app import create_app
 from panel.middleware import SlidingWindowRateLimiter
 
@@ -29,6 +34,24 @@ class SyntheticSpaceTests(unittest.TestCase):
         hero = next(node for node in nodes if node["musteri_id"] == "demo-musteri-001")
         self.assertEqual(hero["segment_adi"], "Premium")
         self.assertEqual(hero["uniqueness_score"], 0.94)
+
+    def test_average_center_shift_matches_permuted_clusters(self):
+        previous = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0]]
+        permuted_same = [[2.0, 0.0, 0.0], [0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]
+        self.assertAlmostEqual(_average_center_shift(permuted_same, previous), 0.0)
+
+        shifted = [[2.3, 0.0, 0.0], [0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]
+        self.assertAlmostEqual(_average_center_shift(shifted, previous), 0.1)
+
+    def test_empty_space_includes_filter_total_and_behavior_metadata(self):
+        demo = customer_space("")
+        self.assertEqual(demo["filtre_toplam"], 0)
+        self.assertNotIn("egitim", demo)
+
+        behavior = customer_space("", behavior=True)
+        self.assertEqual(behavior["filtre_toplam"], 0)
+        self.assertIsNone(behavior["egitim"])
+        self.assertEqual([c["ad"] for c in behavior["kumeler"]], ["Küme 1", "Küme 2", "Küme 3"])
 
 
 @unittest.skipUnless(DSN, "VTYS_TEST_DSN gerekli")

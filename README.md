@@ -77,6 +77,27 @@ Compose çalışırken, sırayla:
 
 `/dmbgn/durum` (panelde **Kupon girişi** üstündeki durum satırı) arşivin ve modelin hazır olduğunu gösterir.
 
+## Davranış kümelerinin otomatik eğitimi
+
+Eğitim servisini açmak ve yeni panel görünümünü yüklemek için proje kökünde çalıştırın.
+
+```sh
+docker compose --profile egitim up -d --build app vitrin uzay-egitim
+docker compose logs --tail 20 uzay-egitim
+```
+
+**Müşteriler → 3B harita → Davranış kümeleri** görünümünde son eğitim zamanı, koşu numarası ve öğrenilen kümeler gösterilir. Model her müşteri için vitrindeki ürün görüntüleme, sepete ekleme ve sipariş olaylarını sayar. Bu üç sayının `log1p` dönüşümünden üç K-Means kümesi ve Öklid uzaklığına göre beş yakın komşu hesaplanır. İlk eğitim için en az üç farklı davranış profili gerekir. Henüz bu olaylardan biri kaydedilmemiş müşteriler listeden seçilebilir.
+
+Haritadaki **Nokta sayısı** alanından bir sayı girilebilir veya 10'ar nokta eklenip çıkarılabilir. Kontrol, seçili görünümde konumu olan müşterilerle sınırlıdır ve eğitim kapsamını değiştirmez. **Eğitim verisi ve küme profilleri** bölümünde kayıtlı müşteriler arasından koşuya kaç kişinin girdiği ve öğrenilen küme merkezlerinin yaklaşık olay sayıları görülebilir. İkinci koşudan itibaren, küme numaraları yerine en yakın merkezler eşleştirilerek ortalama kayma hesaplanır.
+
+Servis başlatıldığında ve varsayılan olarak her 300 saniyede bir eğitim girdisini kontrol eder. Aralık `.env` içindeki `VTYS_UZAY_EGITIM_ARALIGI` ile değiştirilebilir. Girdi değiştiğinde tüm veriyle yeniden eğitim yapılır. PostgreSQL, son başarılı görünümle birlikte koşu geçmişini, veri imzasını, öğrenilen merkezleri ve küme içi kare uzaklık toplamını (`inertia`) saklar. Servis yeniden başlatıldığında aynı veri imzası için yeni bir koşu açılmaz. Öğrenilen kümeler analiz görünümünde kullanılır. Kupon uygunluğu üyelik ve mevcut demo segmentlerine bağlıdır.
+
+İki eğitimde öğrenilen merkezleri karşılaştırmak için son koşuları gösterin.
+
+```sh
+docker compose exec -T db psql -U vtys -d vtys -c "SELECT kosu_id, egitim_zamani, musteri_sayisi, merkezler, inertia FROM vtysp.davranis_kume_kosulari ORDER BY kosu_id DESC LIMIT 2"
+```
+
 ## Mimari ve yetkilendirme
 
 Kupon modülü gerçek bir mağazaya bağlanacak bir hizmet gibi çalışır. Compose'da panel (`app`), vitrin (`vitrin`), model servisi (`dmbgn-model`) ve PostgreSQL (`db`) ayrı konteynerlerdedir:

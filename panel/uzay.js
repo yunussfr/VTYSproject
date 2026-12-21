@@ -43,6 +43,13 @@
     { key: '2', label: 'Standart (Beyaz)' },
   ];
 
+  const BEHAVIOR_FILTERS = [
+    { key: '', label: 'Tümü' },
+    { key: '0', label: 'Küme 1 (Sarı)' },
+    { key: '1', label: 'Küme 2 (Mavi)' },
+    { key: '2', label: 'Küme 3 (Beyaz)' },
+  ];
+
   const CORR_STEPS = [
     { value: 0.60, label: '0,60' },
     { value: 0.70, label: '0,70' },
@@ -50,6 +57,10 @@
     { value: 0.85, label: '0,85' },
     { value: 0.0, label: 'yok' },
   ];
+
+  const POINT_STEP = 10;
+  const MAX_POINTS = 1500;
+  const trainingNumber = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 });
 
   function makeGlowSprite(core, mid, glow) {
     const size = 96;
@@ -87,6 +98,14 @@
 
     const elFps = document.getElementById('space-fps');
     const elChip = document.getElementById('space-cluster-chip');
+    const elBehavior = document.getElementById('space-behavior-btn');
+    const elDemoStatus = document.getElementById('space-demo-status');
+    const elTraining = document.getElementById('space-training-status');
+    const elTrainingDetails = document.getElementById('space-training-details');
+    const elTrainingShift = document.getElementById('space-training-shift');
+    const elTrainingClusters = document.getElementById('space-training-clusters');
+    const elColorLegend = document.getElementById('space-color-legend');
+    const elSizeLegend = document.getElementById('space-size-legend');
     const elAutoRotate = document.getElementById('space-autorotate-btn');
     const elZoomMain = document.getElementById('space-zoom-label');
     const elZoomIn = document.getElementById('space-zoom-in-btn');
@@ -98,7 +117,9 @@
     const elGroupBtn = document.getElementById('space-group-btn');
     const elLoadMore = document.getElementById('space-load-more');
     const elLoadLess = document.getElementById('space-load-less');
-    const STEP = 300;
+    const elLoadForm = document.getElementById('space-load-form');
+    const elLoadCount = document.getElementById('space-load-count');
+    const elLoadApply = document.getElementById('space-load-apply');
     const label = node => node.ad || node.id;
     const elLoadSummary = document.getElementById('space-load-summary');
     const elCallout = document.getElementById('space-callout');
@@ -138,6 +159,8 @@
       dpr: Math.min(window.devicePixelRatio || 1, 2),
       limit: 300,
       clusterIdx: 0,
+      behavior: false,
+      training: null,
       corrIdx: 0,
       groupMode: false,
       groupFactor: 0,
@@ -153,7 +176,6 @@
       totalCustomers: 0,
       spaceTotal: 0,
       filterTotal: 0,
-      hasMore: false,
       nodes: [],
       nodeMap: new Map(),
       edges: [],
@@ -205,11 +227,19 @@
     resize();
 
     function currentCluster() {
-      return CLUSTER_FILTERS[state.clusterIdx];
+      return (state.behavior ? BEHAVIOR_FILTERS : CLUSTER_FILTERS)[state.clusterIdx];
+    }
+
+    function clusterCenter(id) {
+      return state.behavior ? state.training?.harita_merkezleri[id] : CLUSTER_CENTERS[id];
     }
 
     function currentCorr() {
       return CORR_STEPS[state.corrIdx];
+    }
+
+    function pointLimit() {
+      return Math.min(MAX_POINTS, state.filterTotal);
     }
 
     function updateControlsUI() {
@@ -225,26 +255,51 @@
       if (elGroupBtn) {
         elGroupBtn.setAttribute('aria-pressed', String(state.groupMode));
       }
-      if (elLoadSummary) {
-        const shown = state.nodes.length;
-        const total = state.totalCustomers || state.spaceTotal;
-        elLoadSummary.textContent = formatNumber(total) + ' müşteriden ' + formatNumber(shown) + ' tanesi gösteriliyor';
+      const shown = state.nodes.length;
+      const max = pointLimit();
+      elLoadLess.disabled = state.loading || shown <= 1;
+      elLoadMore.disabled = state.loading || shown >= max;
+      elLoadCount.disabled = elLoadApply.disabled = state.loading || max === 0;
+      if (!state.loading) {
+        elLoadCount.max = String(max);
+        if (document.activeElement !== elLoadCount) elLoadCount.value = shown ? String(shown) : '';
+        const cap = max < state.filterTotal ? ` · En çok ${formatNumber(max)} gösterilebilir` : '';
+        elLoadSummary.textContent = `${formatNumber(shown)} / ${formatNumber(state.filterTotal)} nokta${cap}`;
       }
-      if (elLoadMore) {
-        elLoadMore.disabled = state.loading || !state.hasMore;
-        const mainSpan = elLoadMore.querySelector('.load-more-main');
-        if (mainSpan) {
-          mainSpan.textContent = state.loading
-            ? 'Noktalar yükleniyor…'
-            : state.hasMore
-              ? STEP + ' nokta ekle'
-              : 'Tüm noktalar gösteriliyor';
-        }
-      }
-      if (elLoadLess) elLoadLess.disabled = state.loading || state.limit <= STEP;
       if (onSubtitle) {
         onSubtitle(state.totalCustomers);
       }
+    }
+
+    function updateTrainingUI(clusters) {
+      elDemoStatus.hidden = state.behavior;
+      elTraining.hidden = !state.behavior;
+      elTrainingDetails.hidden = !state.training;
+      if (!state.behavior) {
+        elDemoStatus.textContent = `Demo haritasında ${formatNumber(state.spaceTotal)} konum var. Müşteri listesinde ${formatNumber(state.totalCustomers)} kayıt var.`;
+        return;
+      }
+      if (!state.training) {
+        elTraining.textContent = 'İlk eğitim bekleniyor. Eğitim için en az üç farklı müşteri davranış profili gerekli.';
+        return;
+      }
+      const { algoritma, kosu_id, egitim_zamani, musteri_sayisi, merkezler, onceki_kosu_id, ortalama_merkez_kaymasi } = state.training;
+      const date = new Date(egitim_zamani).toLocaleString('tr-TR');
+      elTraining.textContent = `${algoritma} koşusu #${kosu_id} · ${date} · Eğitim kapsamı ${formatNumber(musteri_sayisi)} / ${formatNumber(state.totalCustomers)} kayıtlı müşteri`;
+      elTrainingShift.textContent = onceki_kosu_id === undefined
+        ? 'Önceki koşuyla karşılaştırma, bir sonraki eğitim tamamlandığında görünür.'
+        : `#${onceki_kosu_id} numaralı koşuya göre ortalama merkez kayması ${trainingNumber.format(ortalama_merkez_kaymasi)} (log ölçeği).`;
+      elTrainingClusters.replaceChildren(...clusters.map(({ id, ad, sayi }) => {
+        const row = document.createElement('tr');
+        const header = document.createElement('th');
+        header.scope = 'row';
+        header.textContent = ad;
+        row.append(header);
+        for (const value of [sayi, ...merkezler[id].map(center => Math.max(0, Math.expm1(center)))]) {
+          row.insertCell().textContent = trainingNumber.format(value);
+        }
+        return row;
+      }));
     }
 
     function updateCallout(node, sx, sy) {
@@ -254,9 +309,11 @@
       }
       elCallout.hidden = false;
       elCalloutTitle.textContent = label(node) + ' · seçili';
-      elCalloutSegment.textContent = 'Segment: ' + node.segment_etiketi;
+      elCalloutSegment.textContent = state.behavior ? node.segment_etiketi : 'Segment: ' + node.segment_etiketi;
       const pct = Math.round(node.uniqueness_score * 100);
-      elCalloutUniqueness.textContent = 'Veri özgünlüğü: %' + pct + ' (' + uniquenessTier(node.uniqueness_score) + ')';
+      elCalloutUniqueness.textContent = state.behavior
+        ? 'Küme merkezinden uzaklık: ' + uniquenessTier(node.uniqueness_score)
+        : 'Veri özgünlüğü: %' + pct + ' (' + uniquenessTier(node.uniqueness_score) + ')';
       elCalloutEdges.textContent = 'Bağlı müşteri: ' + formatNumber(node.bag_sayisi);
       if (node.en_guclu_bag) {
         elCalloutStrongest.textContent =
@@ -311,6 +368,7 @@
           kume: currentCluster().key,
           ara: state.search,
           secili: state.selectedId || '',
+          gorunum: state.behavior ? 'davranis' : 'demo',
         });
         const response = await fetch('/musteri-uzayi?' + params.toString());
         const data = await response.json();
@@ -320,14 +378,17 @@
         state.totalCustomers = data.toplam_musteri || 0;
         state.spaceTotal = data.uzay_toplam || 0;
         state.filterTotal = data.filtre_toplam || 0;
-        state.hasMore = Boolean(data.daha_fazla_var);
+        state.training = data.egitim || null;
+        updateTrainingUI(data.kumeler || []);
         state.nodes = data.dugumler || [];
         state.edges = data.baglar || [];
         state.nodeMap = new Map(state.nodes.map(n => [n.id, n]));
         buildAdjacency();
         if (!state.nodes.length) {
           elEmpty.hidden = false;
-          elEmpty.textContent = 'Haritada gösterilecek müşteri konumu yok.';
+          elEmpty.textContent = state.behavior && !state.training
+            ? 'Henüz eğitilmiş bir davranış haritası yok.'
+            : 'Haritada gösterilecek müşteri konumu yok.';
         } else {
           elEmpty.hidden = true;
         }
@@ -340,6 +401,7 @@
         }
       } catch {
         if (version === state.fetchVersion && !state.nodes.length) {
+          if (state.behavior) elTraining.textContent = 'Eğitim durumu alınamadı.';
           elEmpty.hidden = false;
           elEmpty.textContent = 'Harita verisi alınamadı. Sayfayı yenileyip tekrar deneyin.';
         }
@@ -355,7 +417,7 @@
       if (state.groupFactor <= 0.001) {
         return [node.x, node.y, node.z];
       }
-      const center = CLUSTER_CENTERS[node.cluster_id] || [0, 0, 0];
+      const center = clusterCenter(node.cluster_id) || [0, 0, 0];
       const push = 0.56 * state.groupFactor;
       return [
         node.x + center[0] * push,
@@ -515,15 +577,16 @@
       }
       ctx.restore();
 
-      drawArrowAxis(ctx, origin, tipZ, 'Z: Veri Özgünlüğü', '(Eksen 3)', false);
-      drawArrowAxis(ctx, origin, tipX, 'X: Davranışsal Benzerlik', '(Eksen 1)', false);
-      drawArrowAxis(ctx, origin, tipY, 'Y: Alışveriş Sıklığı', '(Eksen 2)', true);
+      drawArrowAxis(ctx, origin, tipZ, state.behavior ? 'Y: Sepete ekleme' : 'Z: Veri Özgünlüğü', state.behavior ? '(log ölçeği)' : '(Eksen 3)', false);
+      drawArrowAxis(ctx, origin, tipX, state.behavior ? 'X: Ürün görüntüleme' : 'X: Davranışsal Benzerlik', state.behavior ? '(log ölçeği)' : '(Eksen 1)', false);
+      drawArrowAxis(ctx, origin, tipY, state.behavior ? 'Z: Sipariş' : 'Y: Alışveriş Sıklığı', state.behavior ? '(log ölçeği)' : '(Eksen 2)', true);
 
       // Kümelere göre gruplama modunda hafif küme haleleri
       if (state.groupFactor > 0.04) {
         ctx.save();
         for (const cid of [0, 1, 2]) {
-          const c = CLUSTER_CENTERS[cid];
+          const c = clusterCenter(cid);
+          if (!c) continue;
           const push = 1 + 0.56 * state.groupFactor;
           const p = projectPoint(c[0] * push, c[1] * push, c[2] * push, cosY, sinY, cosX, sinX, cx, cy, baseScale);
           if (!p) continue;
@@ -540,7 +603,7 @@
           ctx.font = '600 11.5px system-ui, sans-serif';
           ctx.fillStyle = style.mid;
           ctx.textAlign = 'center';
-          ctx.fillText(style.name, p.sx, p.sy - Math.max(24, rad) - 8);
+          ctx.fillText(state.behavior ? `Küme ${cid + 1}` : style.name, p.sx, p.sy - Math.max(24, rad) - 8);
         }
         ctx.restore();
       }
@@ -792,7 +855,9 @@
       elHoverTip.hidden = false;
       const pct = Math.round(hit.node.uniqueness_score * 100);
       elHoverTip.textContent =
-        label(hit.node) + ' · ' + hit.node.segment + ' · Özgünlük %' + pct + ' · ' + hit.node.bag_sayisi + ' bağ';
+        label(hit.node) + ' · ' + hit.node.segment + ' · ' +
+        (state.behavior ? 'Merkeze uzaklık: ' + uniquenessTier(hit.node.uniqueness_score) : 'Özgünlük %' + pct) +
+        ' · ' + hit.node.bag_sayisi + ' bağ';
       const tipW = elHoverTip.offsetWidth || 220;
       const left = Math.max(12, Math.min(state.width - tipW - 12, hit.sx + 14));
       const top = Math.max(12, hit.sy - 34);
@@ -919,6 +984,33 @@
         fetchSpace();
       };
     }
+    elBehavior.onclick = () => {
+      state.behavior = !state.behavior;
+      state.training = null;
+      state.clusterIdx = 0;
+      state.spaceTotal = 0;
+      state.filterTotal = 0;
+      state.nodes = [];
+      state.edges = [];
+      state.nodeMap.clear();
+      state.adjacency.clear();
+      state.projected = [];
+      state.projectedMap.clear();
+      state.hoveredId = null;
+      elCallout.hidden = true;
+      elHoverTip.hidden = true;
+      elBehavior.setAttribute('aria-pressed', String(state.behavior));
+      elDemoStatus.hidden = state.behavior;
+      elDemoStatus.textContent = '';
+      elTraining.hidden = !state.behavior;
+      elTrainingDetails.hidden = true;
+      elTraining.textContent = 'Eğitim durumu yükleniyor…';
+      elColorLegend.textContent = state.behavior
+        ? 'Sarı: Küme 1 · Mavi: Küme 2 · Beyaz: Küme 3'
+        : 'Mavi: Yeni · Sarı: Premium · Beyaz: Standart';
+      elSizeLegend.lastChild.textContent = state.behavior ? ' merkeze uzaklık' : ' veri özgünlüğü';
+      fetchSpace();
+    };
     if (elAutoRotate) {
       elAutoRotate.onclick = () => {
         state.autoRotate = !state.autoRotate;
@@ -944,20 +1036,18 @@
         updateControlsUI();
       };
     }
-    if (elLoadMore) {
-      elLoadMore.onclick = () => {
-        if (state.loading || !state.hasMore) return;
-        state.limit = Math.min(1500, state.limit + STEP);
-        fetchSpace();
-      };
+    function setPointCount(count) {
+      if (state.loading || !pointLimit() || !Number.isInteger(count)) return;
+      state.limit = Math.min(pointLimit(), Math.max(1, count));
+      fetchSpace();
     }
-    if (elLoadLess) {
-      elLoadLess.onclick = () => {
-        if (state.loading || state.limit <= STEP) return;
-        state.limit = Math.max(STEP, state.limit - STEP);
-        fetchSpace();
-      };
-    }
+
+    elLoadMore.onclick = () => setPointCount(state.nodes.length + POINT_STEP);
+    elLoadLess.onclick = () => setPointCount(state.nodes.length - POINT_STEP);
+    elLoadForm.onsubmit = event => {
+      event.preventDefault();
+      setPointCount(elLoadCount.valueAsNumber);
+    };
 
     function focusNode(id) {
       const node = state.nodeMap.get(id);
@@ -1001,6 +1091,10 @@
     updateControlsUI();
     state.rafId = requestAnimationFrame(drawScene);
     fetchSpace();
+    window.setInterval(() => {
+      if (state.visible && state.behavior && !state.loading && !document.hidden &&
+          document.activeElement !== elLoadCount) fetchSpace();
+    }, 30_000);
 
     return {
       setSelected(id) {
