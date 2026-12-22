@@ -1,0 +1,265 @@
+"""Kategori kuponları, tarihli/süresiz sürekli kuponlar, yıldızlı teklif akışı ve puan harcama testleri."""
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+import os
+import unittest
+from unittest.mock import patch
+from uuid import uuid4
+
+import psycopg
+from psycopg.rows import tuple_row
+
+from autokdd import dmbgn_teklif, kapsamli_kupon, katalog, kume_teklif, puan, teklif, vitrin
+from autokdd.teklif import OfferError
+
+DSN = os.getenv("VTYS_TEST_DSN")
+
+
+@unittest.skipUnless(DSN, "VTYS_TEST_DSN gerekli")
+class CategoryPersistentAndPointsTests(unittest.TestCase):
+    def setUp(self):
+        conn = self.enterContext(psycopg.connect(DSN))
+        self.enterContext(conn.transaction(force_rollback=True))
+        self.conn = conn
+
+        @contextmanager
+        def borrow(dsn, row_factory=None):
+            conn.row_factory = row_factory or tuple_row
+            try:
+                yield conn
+            finally:
+                conn.row_factory = tuple_row
+
+        for module in (puan, katalog, kume_teklif, kapsamli_kupon, teklif, vitrin, dmbgn_teklif):
+            self.enterContext(patch.object(module, "db_connect", borrow))
+
+        suffix = uuid4().hex[:10]
+        self.customer = f"m-kat-{suffix}"
+        self.other = f"a-kat-{suffix}"
+        self.choco_1 = f"u-cik1-{suffix}"
+        self.choco_2 = f"u-cik2-{suffix}"
+        self.coffee_1 = f"u-kah1-{suffix}"
+        conn.execute("INSERT INTO vtysp.kullanicilar(musteri_id) VALUES (%s),(%s)", (self.customer, self.other))
+        conn.execute("UPDATE vtysp.vitrin_puanlari SET baslangic=40 WHERE musteri_id=%s", (self.customer,))
+        conn.execute("UPDATE vtysp.vitrin_puanlari SET baslangic=40 WHERE musteri_id=%s", (self.other,))
+        conn.execute("""
+            INSERT INTO vtysp.urunler(urun_id, ad, kategori_adi, birim_fiyat)
+            VALUES (%s, 'Test Sütlü Çikolata', 'Çikolata', 100.00),
+                   (%s, 'Test Bitter Çikolata', 'Çikolata', 120.00),
+                   (%s, 'Test Türk Kahvesi', 'Kahve', 90.00)
+        """, (self.choco_1, self.choco_2, self.coffee_1))
+
+        # Test kuponları oluştur (5 TL = 5p, 10 TL = 12p, 60 TL = 80p)
+        self.camp = f"camp-{suffix}"
+        conn.execute("INSERT INTO vtysp.kampanyalar(kampanya_id, para_birimi, aktif, butce) VALUES (%s,'TRY',true,10000)", (self.camp,))
+        self.c_small = f"k-small-{suffix}"
+        self.c_std = f"k-std-{suffix}"
+        self.c_high = f"k-high-{suffix}"
+        for cid, disc, min_b in [(self.c_small, 5, 25), (self.c_std, 10, 60), (self.c_high, 60, 240)]:
+            conn.execute("INSERT INTO vtysp.kombinasyonlar VALUES (%s,%s,%s,%s)", (cid, self.camp, disc, min_b))
+            conn.execute("INSERT INTO vtysp.kuponlar(kupon_id, kombinasyon_id, atanabilir) VALUES (%s,%s,true)", (cid, cid))
+
+        self.now = datetime.now(timezone.utc).replace(microsecond=0)
+
+    def test_categories_and_product_filter(self):
+        cats = katalog.categories(DSN)
+        cat_names = {c["kategori_adi"] for c in cats}
+        self.assertIn("Çikolata", cat_names)
+        self.assertIn("Kahve", cat_names)
+
+        choco_page = katalog.products(DSN, search="Test", category="Çikolata", limit=20)
+        ids = {r["urun_id"] for r in choco_page["urunler"]}
+        self.assertIn(self.choco_1, ids)
+        self.assertIn(self.choco_2, ids)
+        self.assertNotIn(self.coffee_1, ids)
+
+    def test_category_coupon_applies_to_any_product_in_category(self):
+        created = kapsamli_kupon.create_scoped_coupons(DSN, {
+            "hedef_turu": "kisi",
+            "musteri_id": self.customer,
+            "urun_kapsami": "kategori",
+            "kategori_adi": "Çikolata",
+            "surekli": False,
+            "kuponlar": [{
+                "kupon_id": self.c_std,
+                "gecerlilik_baslangici": (self.now - timedelta(hours=1)).isoformat(),
+                "gecerlilik_bitisi": (self.now + timedelta(days=2)).isoformat(),
+            }],
+        })
+        rule_id = created["kurallar"][0]["kural_id"]
+        self.assertEqual(created["kurallar"][0]["puan_bedeli"], 12)
+
+        # Çikolata ürününde görünür, Kahve ürününde görünmez
+        inbox_choco = puan.inbox(DSN, self.customer, self.choco_1)
+        self.assertTrue(any(r.get("kural_id") == rule_id for r in inbox_choco["kuponlar"]))
+        inbox_coffee = puan.inbox(DSN, self.customer, self.coffee_1)
+        self.assertFalse(any(r.get("kural_id") == rule_id for r in inbox_coffee["kuponlar"]))
+
+        # Müşteri kuponu kabul eder -> 12 puan düşer (40 -> 28)
+        accepted = puan.decide(DSN, {
+            "islem": "kabul",
+            "musteri_id": self.customer,
+            "urun_id": self.choco_1,
+            "kural_id": rule_id,
+        }, store=True)
+        self.assertEqual(accepted["harcanan_puan"], 12)
+        self.assertEqual(accepted["kalan_puan"], 28)
+
+        # Başka bir Çikolata ürününde (choco_2, 120 TL) indirimli sipariş verilebilir -> 110 TL öder
+        order = vitrin.record_event(DSN, {
+            "musteri_id": self.customer,
+            "olay_turu": "siparis_ver",
+            "urun_id": self.choco_2,
+            "teklif_id": accepted["teklif_id"],
+            "adet": 1,
+            "indirimli": True,
+        })
+        self.assertEqual(float(order["siparis_tutari"]), 110.0)
+
+    def test_persistent_dated_coupon_reusable_until_deactivated(self):
+        created = kapsamli_kupon.create_scoped_coupons(DSN, {
+            "hedef_turu": "herkes",
+            "urun_kapsami": "kategori",
+            "kategori_adi": "Çikolata",
+            "surekli": True,
+            "kuponlar": [{
+                "kupon_id": self.c_small,
+                "gecerlilik_baslangici": (self.now - timedelta(hours=1)).isoformat(),
+                "gecerlilik_bitisi": (self.now + timedelta(days=10)).isoformat(),
+                "puan_bedeli": 5,
+            }],
+        })
+        rule_id = created["kurallar"][0]["kural_id"]
+
+        # İlk kabul ve sipariş
+        first = puan.decide(DSN, {
+            "islem": "kabul", "musteri_id": self.customer, "urun_id": self.choco_1, "kural_id": rule_id,
+        }, store=True)
+        vitrin.record_event(DSN, {
+            "musteri_id": self.customer, "olay_turu": "siparis_ver",
+            "urun_id": self.choco_1, "teklif_id": first["teklif_id"], "adet": 1, "indirimli": True,
+        })
+
+        # Sürekli olduğu ve bitiş tarihine 10 gün kaldığı için tekrar görünür olmalı
+        inbox_again = puan.inbox(DSN, self.customer, self.choco_2)
+        self.assertTrue(any(r.get("kural_id") == rule_id for r in inbox_again["kuponlar"]))
+
+        # Pasife alınınca artık görünmemeli
+        kapsamli_kupon.deactivate_scoped_coupon(DSN, rule_id)
+        inbox_after = puan.inbox(DSN, self.customer, self.choco_2)
+        self.assertFalse(any(r.get("kural_id") == rule_id for r in inbox_after["kuponlar"]))
+
+    def test_starry_offer_flow_and_point_deduction(self):
+        # İlk teklif oluştur
+        first_res = puan.decide(DSN, {"islem": "ornek", "musteri_id": self.customer, "urun_id": self.choco_1}, store=True)
+        first_skor = first_res["skor_id"]
+
+        # İlk teklifi yıldızla
+        star_res = puan.decide(DSN, {
+            "islem": "yildizla", "musteri_id": self.customer, "urun_id": self.choco_1, "skor_id": first_skor,
+        }, store=True)
+        self.assertTrue(star_res["yildizli"])
+
+        # Yenisini iste (önceki teklif silinmemeli!)
+        second_res = puan.decide(DSN, {
+            "islem": "yeni", "musteri_id": self.customer, "urun_id": self.choco_1, "skor_id": first_skor,
+        }, store=True)
+        self.assertIsNotNone(second_res.get("skor_id"))
+
+        # Havuzda artık 2 teklif birden açık ve ilk teklif hâlâ yıldızlı!
+        inbox_mid = puan.inbox(DSN, self.customer, self.choco_1)
+        personal = [r for r in inbox_mid["kuponlar"] if r.get("skor_id")]
+        self.assertEqual(len(personal), 2)
+        first_row = next(r for r in personal if r["skor_id"] == first_skor)
+        self.assertTrue(first_row["yildizli"])
+
+        # Müşteri geri dönüp yıldızladığı ilk teklifi kabul eder -> puan düşer, diğer teklif kapanır
+        before_pts = inbox_mid["puan"]
+        acc = puan.decide(DSN, {
+            "islem": "kabul", "musteri_id": self.customer, "urun_id": self.choco_1, "skor_id": first_skor,
+        }, store=True)
+        self.assertGreater(acc["harcanan_puan"], 0)
+        self.assertLess(acc["kalan_puan"], before_pts)
+        inbox_done = puan.inbox(DSN, self.customer, self.choco_1)
+        self.assertEqual([r for r in inbox_done["kuponlar"] if r.get("skor_id")], [])
+
+    def test_flexible_points_cap_and_blocking(self):
+        # Müşterinin 40 puanı var -> esnek üst sınır = 40 + 10 = 50 puan.
+        # 50 puanlık kuponu alabilir (puanı 0'a iner); 80 puanlık kuponu alamaz!
+        r_flex = kapsamli_kupon.create_scoped_coupons(DSN, {
+            "hedef_turu": "kisi", "musteri_id": self.other,
+            "urun_kapsami": "urun", "urun_id": self.choco_1, "surekli": False,
+            "kuponlar": [{
+                "kupon_id": self.c_std,
+                "gecerlilik_baslangici": (self.now - timedelta(hours=1)).isoformat(),
+                "gecerlilik_bitisi": (self.now + timedelta(days=1)).isoformat(),
+                "puan_bedeli": 50,
+            }],
+        })["kurallar"][0]["kural_id"]
+        r_high = kapsamli_kupon.create_scoped_coupons(DSN, {
+            "hedef_turu": "kisi", "musteri_id": self.other,
+            "urun_kapsami": "urun", "urun_id": self.choco_1, "surekli": False,
+            "kuponlar": [{
+                "kupon_id": self.c_high,
+                "gecerlilik_baslangici": (self.now - timedelta(hours=1)).isoformat(),
+                "gecerlilik_bitisi": (self.now + timedelta(days=1)).isoformat(),
+                "puan_bedeli": 80,
+            }],
+        })["kurallar"][0]["kural_id"]
+
+        # 80 puanlık teklif engellenir
+        with self.assertRaises(OfferError):
+            puan.decide(DSN, {"islem": "kabul", "musteri_id": self.other, "urun_id": self.choco_1, "kural_id": r_high}, store=True)
+
+        # 50 puanlık teklif esnek hak ile kabul edilir ve bakiye 0 olur
+        ok = puan.decide(DSN, {"islem": "kabul", "musteri_id": self.other, "urun_id": self.choco_1, "kural_id": r_flex}, store=True)
+        self.assertEqual(ok["kalan_puan"], 0)
+        self.assertEqual(ok["harcanan_puan"], 40)
+
+    def test_live_cluster_candidate_preview_without_publishing(self):
+        # Test ürününü kuponlara bağla
+        self.conn.execute(
+            "INSERT INTO vtysp.urun_kombinasyonlari(urun_id, kombinasyon_id) VALUES (%s,%s),(%s,%s) ON CONFLICT DO NOTHING",
+            (self.choco_1, self.c_small, self.choco_1, self.c_std),
+        )
+        before_count = self.conn.execute("SELECT count(*) FROM vtysp.kume_teklifleri").fetchone()[0]
+
+        def fake_predictor(payload):
+            offers = payload["vitrin"]["kuponlar"]
+            return {
+                "model_kosu_id": "test-run",
+                "skor_zamani": self.now.isoformat(),
+                "tahminler": [
+                    {"kupon_id": o["kupon_id"], "skor": 0.03 if o["kupon_id"] == self.c_std else 0.015}
+                    for o in offers
+                ],
+            }
+
+        fake_readiness = {
+            "girdi_ozeti": {
+                "veri_kesimi": self.now.isoformat(),
+                "davranislar": [],
+                "profil": {"cinsiyet": "0", "yas_seviyesi": 3, "alisveris_seviyesi": 5},
+            }
+        }
+        with patch.object(dmbgn_teklif, "live_input_readiness", return_value=fake_readiness):
+            res = dmbgn_teklif.preview_cluster_scores(
+                DSN,
+                2,
+                [{"urun_id": self.choco_1, "kupon_id": self.c_small}, {"urun_id": self.choco_1, "kupon_id": self.c_std}],
+                predictor=fake_predictor,
+                sample_size=3,
+            )
+        self.assertEqual(res["kume"], 2)
+        self.assertGreaterEqual(res["orneklenen_kisi_sayisi"], 1)
+        self.assertEqual(len(res["tahminler"]), 2)
+        # Yüksek olasılıklı kupon ilk sırada
+        self.assertEqual(res["tahminler"][0]["kupon_id"], self.c_std)
+        self.assertGreater(res["tahminler"][0]["skor"], res["tahminler"][1]["skor"])
+        # Önizleme hiçbir şey yayınlamaz (onay veya iptal kullanıcıya bırakılır)
+        after_count = self.conn.execute("SELECT count(*) FROM vtysp.kume_teklifleri").fetchone()[0]
+        self.assertEqual(before_count, after_count)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -246,7 +246,15 @@ def accepted_offers(dsn, customer):
         return []
     with db_connect(dsn, row_factory=dict_row) as conn:
         rows = query(conn, "musteri_kabul_gecmisi", """
-            SELECT r.kupon_id, r.urun_id, u.ad AS urun_adi, k.indirim_tutari, k.minimum_sepet_tutari,
+            SELECT r.kupon_id, r.urun_id,
+                   coalesce(CASE WHEN kk.urun_kapsami = 'kategori' THEN kk.kategori_adi || ' kategorisi'
+                                 WHEN kk.urun_kapsami = 'tum_urunler' THEN 'Tüm ürünler' END,
+                            u.ad) AS urun_adi,
+                   coalesce(kk.urun_kapsami, 'urun') AS urun_kapsami,
+                   kk.kategori_adi,
+                   coalesce(kk.surekli, false) AS surekli,
+                   kk.kural_id::text AS kural_id,
+                   k.indirim_tutari, k.minimum_sepet_tutari,
                    r.gecerlilik_baslangici, r.gecerlilik_bitisi,
                    EXISTS (SELECT 1 FROM vtysp.vitrin_olaylari v WHERE v.teklif_id=t.teklif_id AND v.olay_turu='siparis_ver') AS kullanildi,
                    c.para_birimi, s.skor, s.tur, a.atama_zamani, o.puan,
@@ -258,6 +266,8 @@ def accepted_offers(dsn, customer):
             JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
             JOIN vtysp.kampanyalar c USING (kampanya_id)
             LEFT JOIN vtysp.oduller o USING (teklif_id)
+            LEFT JOIN vtysp.kapsamli_kupon_kararlari kd ON kd.teklif_id = t.teklif_id AND kd.karar = 'kabul'
+            LEFT JOIN vtysp.kapsamli_kuponlar kk ON kk.kural_id = kd.kural_id
             WHERE t.karar='kabul' AND r.musteri_id=%s
             ORDER BY a.atama_zamani DESC, t.teklif_id
         """, (customer,)).fetchall()

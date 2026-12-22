@@ -66,13 +66,56 @@ def form_catalog(dsn, products):
     return [dict(row, atanan_musteri=counts.get(row["kombinasyon_id"], 0)) for row in rows if row["aktif"]]
 
 
+def categories(dsn):
+    """Ürün kategorilerini ve her kategorideki ürün sayısını döndürür."""
+    if not dsn:
+        return []
+    with db_connect(dsn, row_factory=dict_row) as conn:
+        return query(conn, "urun_kategorileri", """
+            SELECT kategori_adi, count(*)::bigint AS urun_sayisi
+            FROM vtysp.urunler
+            WHERE kategori_adi IS NOT NULL AND btrim(kategori_adi) <> ''
+            GROUP BY kategori_adi
+            ORDER BY kategori_adi
+        """, ()).fetchall()
+
+
+def category_coupons(dsn, category="", after="", search="", limit=20):
+    """Kategori veya genel kapsam için atanabilir kuponları (puan bedeliyle) listeler."""
+    if not dsn:
+        return dict(kuponlar=[], sonraki=None)
+    from .kapsamli_kupon import coupon_point_cost
+    with db_connect(dsn, row_factory=dict_row) as conn:
+        rows = conn.execute("""
+            SELECT DISTINCT ON (q.kupon_id)
+                   q.kupon_id, k.kombinasyon_id, k.kampanya_id,
+                   k.indirim_tutari::text AS indirim_tutari,
+                   k.minimum_sepet_tutari::text AS minimum_sepet_tutari,
+                   c.para_birimi, c.aktif, q.atanabilir
+            FROM vtysp.kuponlar q
+            JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
+            JOIN vtysp.kampanyalar c USING (kampanya_id)
+            WHERE q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari
+              AND c.kampanya_id NOT LIKE 'puan-%%'
+              AND q.kupon_id > %(after)s
+              AND (%(search)s = ''
+                   OR strpos(lower(q.kupon_id), lower(%(search)s)) > 0
+                   OR strpos(lower(k.kampanya_id), lower(%(search)s)) > 0)
+            ORDER BY q.kupon_id
+            LIMIT %(limit)s
+        """, dict(after=after, search=search, limit=limit + 1)).fetchall()
+    page = [dict(row, puan_bedeli=coupon_point_cost(row["indirim_tutari"])) for row in rows[:limit]]
+    return dict(kuponlar=page, sonraki=page[-1]["kupon_id"] if len(rows) > limit else None)
+
+
 PRODUCT_PAGE = 24
 
 
-def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer=""):
+def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer="", category=""):
     """Ürünleri atanabilir kupon sayısına göre azalan sırada sayfalar."""
     limit = max(1, min(int(limit), 100))
     eligible_customer = (eligible_customer or "").strip()
+    category = (category or "").strip()
     after_count, after_id = None, ""
     if after:
         count_text, separator, after_id = after.partition("|")
@@ -93,8 +136,10 @@ def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer="")
         return dict(toplam=total, urunler=page,
                     sonraki=f'{page[-1]["kupon_sayisi"]}|{page[-1]["urun_id"]}' if len(rows) > limit else None)
     params = dict(search=search.strip().lower(), after_id=after_id, after_count=after_count, limit=limit + 1,
-                  customer=eligible_customer, archive=ARCHIVE_ID)
-    where = """(%(search)s = '' OR strpos(lower(u.urun_id), %(search)s) > 0 OR strpos(lower(u.ad), %(search)s) > 0
+                  customer=eligible_customer, archive=ARCHIVE_ID, category=category)
+    where = """(%(category)s = '' OR u.kategori_adi = %(category)s)
+               AND (%(search)s = '' OR strpos(lower(u.urun_id), %(search)s) > 0 OR strpos(lower(u.ad), %(search)s) > 0
+               OR strpos(lower(coalesce(u.kategori_adi, '')), %(search)s) > 0
                OR u.kategori_id = %(search)s OR u.marka_id = %(search)s OR u.magaza_id = %(search)s)"""
     if eligible_customer:
         cte = """
@@ -141,7 +186,7 @@ def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer="")
                           params).fetchone()["n"]
             rows = query(conn, "uygun_urunler", f"""
                 {cte}
-                SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.marka_id, u.magaza_id, u.fiyat_seviyesi,
+                SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.kategori_adi, u.marka_id, u.magaza_id, u.fiyat_seviyesi,
                        u.birim_fiyat::float8 AS birim_fiyat, u.kaynak,
                        uu.uygun_kupon_sayisi AS kupon_sayisi
                 FROM uygun_urunler uu
@@ -173,7 +218,7 @@ def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer="")
                     FROM vtysp.urun_kombinasyonlari uc JOIN gecerli_kuponlar g USING (kombinasyon_id)
                     GROUP BY uc.urun_id
                 )
-                SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.marka_id, u.magaza_id, u.fiyat_seviyesi,
+                SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.kategori_adi, u.marka_id, u.magaza_id, u.fiyat_seviyesi,
                        u.birim_fiyat::float8 AS birim_fiyat, u.kaynak,
                        coalesce(ks.sayi, 0) AS kupon_sayisi
                 FROM vtysp.urunler u
@@ -194,7 +239,7 @@ def product_detail(dsn, product):
         return next((row for row in products(None, limit=100)["urunler"] if row["urun_id"] == product), None)
     with db_connect(dsn, row_factory=dict_row) as conn:
         return query(conn, "urun_ayrinti", """
-            SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.marka_id, u.magaza_id, u.fiyat_seviyesi,
+            SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.kategori_adi, u.marka_id, u.magaza_id, u.fiyat_seviyesi,
                    u.birim_fiyat::float8 AS birim_fiyat, u.kaynak,
                    (SELECT count(DISTINCT q.kupon_id) FROM vtysp.urun_kombinasyonlari uc
                     JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)

@@ -187,10 +187,20 @@ def record_event(dsn, raw, connection=None):
                     JOIN vtysp.skorlar s USING (skor_id)
                     JOIN vtysp.parti_satirlari r USING (parti_id, satir_anahtari)
                     JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
-                    WHERE t.teklif_id=%s AND t.karar='kabul' AND r.musteri_id=%s AND r.urun_id=%s
+                    LEFT JOIN vtysp.kapsamli_kupon_kararlari kd ON kd.teklif_id = t.teklif_id AND kd.karar = 'kabul'
+                    LEFT JOIN vtysp.kapsamli_kuponlar kk ON kk.kural_id = kd.kural_id
+                    WHERE t.teklif_id=%s AND t.karar='kabul' AND r.musteri_id=%s
+                      AND (
+                          r.urun_id=%s
+                          OR kk.urun_kapsami = 'tum_urunler'
+                          OR (
+                              kk.urun_kapsami = 'kategori'
+                              AND kk.kategori_adi = (SELECT kategori_adi FROM vtysp.urunler WHERE urun_id=%s)
+                          )
+                      )
                     FOR UPDATE OF a
                     """,
-                    (str(offer), customer, product),
+                    (str(offer), customer, product, product),
                 ).fetchone()
                 used = (
                     query(
@@ -218,15 +228,15 @@ def record_event(dsn, raw, connection=None):
                     """
                     INSERT INTO vtysp.vitrin_olaylari
                         (musteri_id, urun_id, olay_turu, teklif_id, siparis_tutari, indirimli, adet, oturum_id, yuklendi)
-                    SELECT r.musteri_id, r.urun_id, 'siparis_ver', t.teklif_id, %s, true, %s, %s, %s
+                    SELECT r.musteri_id, %s, 'siparis_ver', t.teklif_id, %s, true, %s, %s, %s
                     FROM vtysp.atamalar a
                     JOIN vtysp.teklifler t USING (teklif_id)
                     JOIN vtysp.skorlar s USING (skor_id)
                     JOIN vtysp.parti_satirlari r USING (parti_id, satir_anahtari)
-                    WHERE t.teklif_id=%s AND r.musteri_id=%s AND (%s = '' OR r.urun_id=%s)
+                    WHERE t.teklif_id=%s AND r.musteri_id=%s
                     RETURNING olay_id
                     """,
-                    (amount, quantity, visit, uploaded, str(offer), customer, product, product),
+                    (product, amount, quantity, visit, uploaded, str(offer), customer),
                 ).fetchone()
                 discounted = True
             else:

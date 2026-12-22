@@ -8,12 +8,28 @@ from psycopg.rows import dict_row, tuple_row
 
 from .demo import persist
 from .elle import validate
+from .kapsamli_kupon import (
+    affordability,
+    coupon_point_cost,
+    decide_scoped,
+    max_affordable_cost,
+    scoped_pending,
+    spend_points,
+)
 from .katalog import validation_catalog
 from .teklif import OfferError, serial, stored
 
-# Eşik, TL indirim, minimum sepet. Her ürün için her basamak bir kez açılır.
-LEVELS = [(0, 5, 25), (0, 10, 60), (25, 15, 80), (50, 20, 100),
-          (75, 30, 140), (100, 40, 180), (150, 60, 240)]
+# (puan_bedeli, TL indirim, minimum sepet). Basit kupon az puan, büyük kampanya orantılı puan harcar.
+LEVELS = [
+    (5, 5, 25),
+    (12, 10, 60),
+    (20, 15, 80),
+    (28, 20, 100),
+    (42, 30, 140),
+    (55, 40, 180),
+    (80, 60, 240),
+]
+MAX_OFFER_STEPS = 5
 
 
 def rules(conn):
@@ -25,17 +41,25 @@ def rules(conn):
     """).fetchall()]
 
 
-def ledger(conn, customer, limit=10):
+def ledger(conn, customer, limit=12):
     rows = conn.execute("""
-        SELECT h.hareket_id, h.kural_kodu, k.ad AS kural_adi, h.puan,
-               h.urun_id, u.ad AS urun_adi, h.kaynak, h.olusturma_zamani
-        FROM vtysp.puan_hareketleri h
-        JOIN vtysp.puan_kurallari k USING (kural_kodu)
-        LEFT JOIN vtysp.urunler u USING (urun_id)
-        WHERE h.musteri_id = %s
-        ORDER BY h.olusturma_zamani DESC, h.hareket_id DESC
-        LIMIT %s
-    """, (customer, limit)).fetchall()
+        SELECT * FROM (
+            SELECT h.hareket_id, h.kural_kodu, k.ad AS kural_adi, h.puan,
+                   h.urun_id, u.ad AS urun_adi, h.kaynak, h.olusturma_zamani
+            FROM vtysp.puan_hareketleri h
+            JOIN vtysp.puan_kurallari k USING (kural_kodu)
+            LEFT JOIN vtysp.urunler u USING (urun_id)
+            WHERE h.musteri_id = %(cid)s
+            UNION ALL
+            SELECT -s.harcama_id AS hareket_id, 'kupon_harcama' AS kural_kodu, s.aciklama AS kural_adi,
+                   -s.puan AS puan, s.urun_id, u.ad AS urun_adi, 'vitrin' AS kaynak, s.olusturma_zamani
+            FROM vtysp.puan_harcamalari s
+            LEFT JOIN vtysp.urunler u USING (urun_id)
+            WHERE s.musteri_id = %(cid)s
+        ) combined
+        ORDER BY olusturma_zamani DESC, hareket_id DESC
+        LIMIT %(limit)s
+    """, {"cid": customer, "limit": limit}).fetchall()
     return [
         {**r, "olusturma_zamani": r["olusturma_zamani"].isoformat()}
         for r in rows
@@ -50,7 +74,9 @@ def summary(conn, customer, product=""):
     """, (product, customer)).fetchone()
     if not row:
         raise ValueError("Müşteri bulunamadı.")
-    row["sonraki_esik"] = next((n for n, _, _ in LEVELS if n > row["puan"]), None)
+    cap = max_affordable_cost(row["puan"])
+    row["esnek_ust_sinir"] = cap
+    row["sonraki_esik"] = next((cost for cost, _, _ in LEVELS if cost > cap), None)
     row["sonraki_dakika_kalan"] = 60 - (int(row["aktif_saniye"]) % 60)
     row["kurallar"] = rules(conn)
     row["son_hareketler"] = ledger(conn, customer)
@@ -84,11 +110,13 @@ def activity(conn, customer, visit, action, product):
     return summary(conn, customer, product)
 
 
-def pending(conn, customer, product=""):
-    return conn.execute("""
+def pending(conn, customer, product="", current_points=None):
+    rows = conn.execute("""
         SELECT r.urun_id,u.ad AS urun_adi,r.kupon_id,k.kampanya_id,k.indirim_tutari,
                k.minimum_sepet_tutari,c.para_birimi,r.gecerlilik_bitisi,s.skor_id,
-               t.teklif_id, pt.teklif_puani, s.tur, r.parti_id
+               t.teklif_id, pt.teklif_puani, s.tur, r.parti_id,
+               coalesce(ty.yildizli, false) AS yildizli,
+               ty.sira AS teklif_sirasi
         FROM vtysp.parti_satirlari r
         JOIN vtysp.veri_partileri p USING(parti_id)
         JOIN vtysp.autokdd_kosulari a USING(parti_id,kosu_id)
@@ -98,21 +126,31 @@ def pending(conn, customer, product=""):
         JOIN vtysp.kombinasyonlar k USING(kombinasyon_id)
         JOIN vtysp.kampanyalar c USING(kampanya_id)
         LEFT JOIN vtysp.puan_teklifleri pt USING(parti_id)
+        LEFT JOIN vtysp.teklif_yildizlari ty ON ty.musteri_id = r.musteri_id AND ty.skor_id = s.skor_id
         LEFT JOIN LATERAL (SELECT teklif_id,karar FROM vtysp.teklifler WHERE skor_id=s.skor_id
                            ORDER BY karar NULLS LAST,teklif_id LIMIT 1) t ON true
         WHERE r.musteri_id=%(cid)s AND (%(urun)s='' OR r.urun_id=%(urun)s)
           AND p.kaynak='elle' AND a.durum='basarili' AND q.atanabilir AND c.aktif
+          AND (p.girdi->>'sadece_tahmin' IS DISTINCT FROM 'true' OR t.teklif_id IS NOT NULL)
           AND c.butce>=k.indirim_tutari AND t.karar IS NULL
           AND r.gecerlilik_baslangici<=now() AND now()<r.gecerlilik_bitisi
           AND NOT EXISTS (SELECT FROM vtysp.parti_satirlari x JOIN vtysp.skorlar xs USING(parti_id,satir_anahtari)
                           JOIN vtysp.teklifler xt USING(skor_id) JOIN vtysp.atamalar USING(teklif_id)
                           WHERE x.musteri_id=r.musteri_id AND x.kupon_id=r.kupon_id)
-        ORDER BY p.olusturma_zamani DESC, s.skor DESC, r.kupon_id
+        ORDER BY coalesce(ty.sira, 999999) ASC, p.olusturma_zamani ASC, s.skor DESC, r.kupon_id
     """, {"cid": customer, "urun": product}).fetchall()
+    if current_points is None:
+        return rows
+    enriched = []
+    for row in rows:
+        item = dict(row)
+        item.update(affordability(current_points, coupon_point_cost(item["indirim_tutari"])))
+        enriched.append(item)
+    return enriched
 
 
-def cluster_pending(conn, customer, product=""):
-    return conn.execute("""
+def cluster_pending(conn, customer, product="", current_points=None):
+    rows = conn.execute("""
         SELECT kt.teklif_id::text AS kume_teklif_id, kt.cluster_id, m.segment_adi AS kume_adi,
                kt.urun_id, u.ad AS urun_adi, kt.kupon_id, k.kampanya_id, k.indirim_tutari,
                k.minimum_sepet_tutari, c.para_birimi, kt.gecerlilik_bitisi,
@@ -142,14 +180,28 @@ def cluster_pending(conn, customer, product=""):
           )
         ORDER BY kt.karar_zamani DESC, kt.teklif_id DESC
     """, {"cid": customer, "urun": product}).fetchall()
+    if current_points is None:
+        return rows
+    enriched = []
+    for row in rows:
+        item = dict(row)
+        item.update(affordability(current_points, coupon_point_cost(item["indirim_tutari"])))
+        enriched.append(item)
+    return enriched
 
 
 def inbox(dsn, customer, product=""):
     if not dsn:
         return {"kuponlar": [], "puan": 0}
     with db_connect(dsn, row_factory=dict_row) as conn:
-        rows = list(cluster_pending(conn, customer, product)) + list(pending(conn, customer, product))
-        return dict(summary(conn, customer, product), kuponlar=list(map(serial, rows)))
+        info = summary(conn, customer, product)
+        pts = int(info["puan"])
+        rows = (
+            list(scoped_pending(conn, customer, product, pts))
+            + list(cluster_pending(conn, customer, product, pts))
+            + list(pending(conn, customer, product, pts))
+        )
+        return dict(info, kuponlar=list(map(serial, rows)), teklif_hakki=MAX_OFFER_STEPS)
 
 
 def sample(conn, customer, product, points):
@@ -157,9 +209,16 @@ def sample(conn, customer, product, points):
         SELECT kupon_id FROM vtysp.parti_satirlari WHERE musteri_id=%s AND urun_id=%s
     """, (customer, product))}
     campaign = "puan-" + product
-    for threshold, discount, minimum in reversed(LEVELS):
+    cap = max_affordable_cost(points)
+    # Müşteriye çeşitlilik sun: önce puanına tam uyan/esnek kampanyalar ile daha az puan harcayan basit kuponları karıştır.
+    eligible = [(cost, discount, minimum) for cost, discount, minimum in LEVELS if cost <= cap]
+    if not eligible:
+        eligible = [LEVELS[0]]
+    # Sıralama: puanına en yakın uygun teklif, sonra daha az puan harcayanlar, sonra esnek üst sınırdakiler
+    eligible.sort(key=lambda item: (item[0] > points, abs(item[0] - points), item[0]))
+    for cost, discount, minimum in eligible:
         code = f"{campaign}-{discount}"
-        if threshold <= points and code not in taken:
+        if code not in taken:
             break
     else:
         raise OfferError("Bu ürün için puanınıza uygun başka örnek teklif kalmadı.")
@@ -321,12 +380,28 @@ def decide_cluster(conn, customer, cluster_offer_id, action):
         INSERT INTO vtysp.kume_teklif_kararlari (kume_teklif_id, musteri_id, karar, karar_zamani, teklif_id)
         VALUES (%s, %s, 'kabul', now(), %s)
     """, (row["teklif_id"], customer, tid))
+    cost = coupon_point_cost(row["indirim_tutari"])
+    spend = spend_points(
+        conn, customer, cost, teklif_id=tid, urun_id=row["urun_id"],
+        aciklama=f"Küme kuponu ({row['indirim_tutari']} TL)",
+    )
+    spend_note = f" (-{spend['harcanan_puan']} puan)" if spend["harcanan_puan"] > 0 else ""
     return {
         "kume_teklif_id": str(row["teklif_id"]),
         "teklif_id": tid,
         "karar": "kabul",
-        "mesaj": "Küme kuponu onaylandı. Ürün sayfasında siparişte kullanabilirsiniz.",
+        "harcanan_puan": spend["harcanan_puan"],
+        "kalan_puan": spend["kalan_puan"],
+        "mesaj": f"Küme kuponu onaylandı{spend_note}. Ürün sayfasında siparişte kullanabilirsiniz.",
     }
+
+
+def _ensure_offer_order(conn, customer, skor_id, order_num):
+    conn.execute("""
+        INSERT INTO vtysp.teklif_yildizlari (musteri_id, skor_id, yildizli, sira)
+        VALUES (%s, %s, false, %s)
+        ON CONFLICT (musteri_id, skor_id) DO NOTHING
+    """, (customer, skor_id, order_num))
 
 
 def decide(dsn, body, store=False):
@@ -338,12 +413,18 @@ def decide(dsn, body, store=False):
         if store and action in ("begen", "sure", "dur"):
             return activity(conn, customer, body.get("oturum_id"), action, product)
         conn.execute("SELECT 1 FROM vtysp.kullanicilar WHERE musteri_id=%s FOR UPDATE", (customer,))
+        if body.get("kural_id"):
+            return decide_scoped(conn, customer, body["kural_id"], action, product)
         if body.get("kume_teklif_id"):
             return decide_cluster(conn, customer, body["kume_teklif_id"], action)
         points = summary(conn, customer, product)["puan"]
         if action == "ornek":
             pid = issue(conn, customer, product, points, store)
-            return dict(parti_id=pid, mesaj="Puanınıza uygun örnek teklif eklendi.")
+            score_row = conn.execute("SELECT skor_id FROM vtysp.skorlar WHERE parti_id=%s LIMIT 1", (pid,)).fetchone()
+            if score_row:
+                _ensure_offer_order(conn, customer, score_row["skor_id"], 1)
+            return dict(parti_id=pid, skor_id=score_row["skor_id"] if score_row else None,
+                        mesaj="Puanınıza uygun örnek teklif eklendi.")
         if action == "tanimla" and not store:
             if not isinstance(body.get("parti"), dict):
                 raise OfferError("Kupon listesi gerekli.")
@@ -359,29 +440,99 @@ def decide(dsn, body, store=False):
             except (KeyError, TypeError) as exc:
                 raise OfferError("Kupon listesi geçersiz.") from exc
             return dict(parti_id=pid, mesaj="Kuponlar tanımlandı.")
-        if action not in ("kabul", "ret", "yeni"):
+        if action not in ("kabul", "ret", "yeni", "yildizla"):
             raise OfferError("Geçersiz işlem.")
-        choices = pending(conn, customer, product)
+        choices = pending(conn, customer, product, points)
         row = next((r for r in choices if r["skor_id"] == body.get("skor_id")), None)
         if not row:
             raise OfferError("Bu kupon artık karar beklemiyor.")
+        if action == "yildizla":
+            existing = conn.execute(
+                "SELECT yildizli FROM vtysp.teklif_yildizlari WHERE musteri_id=%s AND skor_id=%s",
+                (customer, row["skor_id"]),
+            ).fetchone()
+            new_star = not bool(existing["yildizli"]) if existing else True
+            next_ord = max((r.get("teklif_sirasi") or 0 for r in choices if r["urun_id"] == row["urun_id"]), default=0) + 1
+            conn.execute("""
+                INSERT INTO vtysp.teklif_yildizlari (musteri_id, skor_id, yildizli, sira, guncelleme_zamani)
+                VALUES (%s, %s, %s, %s, now())
+                ON CONFLICT (musteri_id, skor_id) DO UPDATE
+                SET yildizli = EXCLUDED.yildizli, guncelleme_zamani = now()
+            """, (customer, row["skor_id"], new_star, next_ord))
+            return {
+                "skor_id": row["skor_id"],
+                "yildizli": new_star,
+                "mesaj": "Teklif yıldızlandı. Karşılaştırma listesinden istediğiniz zaman seçebilirsiniz."
+                if new_star else "Teklif yıldızlardan çıkarıldı.",
+            }
+        if action == "yeni":
+            # Önceki teklifi reddetme! Havuzda açık bırak ki müşteri geri dönebilsin veya yıldızlayabilsin.
+            same_product = [r for r in choices if r["urun_id"] == row["urun_id"]]
+            for idx, item in enumerate(same_product, 1):
+                if item.get("teklif_sirasi") is None:
+                    _ensure_offer_order(conn, customer, item["skor_id"], idx)
+            if len(same_product) >= MAX_OFFER_STEPS:
+                return {
+                    "skor_id": row["skor_id"],
+                    "hak_doldu": True,
+                    "mesaj": f"Bu ürün için tüm teklif haklarınızı ({MAX_OFFER_STEPS}/{MAX_OFFER_STEPS}) gördünüz. "
+                             "Önceki veya yıldızladığınız tekliflerden dilediğinizi seçebilirsiniz.",
+                }
+            next_order = len(same_product) + 1
+            try:
+                pid = issue(conn, customer, row["urun_id"], points, store)
+            except OfferError:
+                return {
+                    "skor_id": row["skor_id"],
+                    "hak_doldu": True,
+                    "mesaj": "Bu ürün için puanınıza uygun başka teklif kalmadı. Gördüğünüz teklifler arasından seçim yapabilirsiniz.",
+                }
+            new_score = conn.execute("SELECT skor_id FROM vtysp.skorlar WHERE parti_id=%s LIMIT 1", (pid,)).fetchone()
+            if new_score:
+                _ensure_offer_order(conn, customer, new_score["skor_id"], next_order)
+            remaining = max(0, MAX_OFFER_STEPS - next_order)
+            return {
+                "parti_id": pid,
+                "skor_id": new_score["skor_id"] if new_score else None,
+                "kalan_hak": remaining,
+                "hak_doldu": remaining == 0,
+                "mesaj": f"Yeni teklif eklendi ({next_order}/{MAX_OFFER_STEPS}). Önceki tekliflere geri dönebilir veya yıldızlayabilirsiniz.",
+            }
         tid = row["teklif_id"]
         if not tid:
             tid = uuid4().hex
             conn.execute("""INSERT INTO vtysp.teklifler(teklif_id,skor_id,sira,teklif_zamani,secim_gerekcesi)
                             VALUES (%s,%s,1,now(),'Tanımlanan kupon seçildi')""", (tid, row["skor_id"]))
         result = dict(teklif_id=tid)
-        if action == "yeni":
-            other = next((r for r in choices if r["urun_id"] == row["urun_id"]
-                          and r["kupon_id"] != row["kupon_id"]), None)
-            if other:
-                result["skor_id"] = other["skor_id"]
-            else:
-                result["parti_id"] = issue(conn, customer, row["urun_id"], points, store, tid)
-        stored(conn, "kabul" if action == "kabul" else "ret", {"teklif_id": tid})
-        if action == "yeni":
-            conn.execute("""UPDATE vtysp.teklifler SET yeni_teklif_istek_zamani=greatest(now(),karar_zamani)
-                            WHERE teklif_id=%s AND sira=1""", (tid,))
-        result["mesaj"] = {"kabul": "Kupon kabul edildi.", "ret": "Kupon reddedildi.",
-                           "yeni": "Önceki kupon reddedildi. Yeni teklif ilk sırada."}[action]
+        if action == "kabul":
+            cost = coupon_point_cost(row["indirim_tutari"])
+            spend = spend_points(
+                conn, customer, cost, teklif_id=tid, urun_id=row["urun_id"],
+                aciklama=f"Kupon seçimi ({row['indirim_tutari']} TL)",
+            )
+            stored(conn, "kabul", {"teklif_id": tid})
+            # Aynı ürünün teklif gezginindeki ("Yenisini iste" / yıldızlı akış) diğer seçilmemiş teklifleri kapat.
+            if row.get("teklif_sirasi") is not None:
+                for other in choices:
+                    if (
+                        other["urun_id"] == row["urun_id"]
+                        and other["skor_id"] != row["skor_id"]
+                        and other.get("teklif_sirasi") is not None
+                    ):
+                        otid = other["teklif_id"]
+                        if not otid:
+                            otid = uuid4().hex
+                            conn.execute("""INSERT INTO vtysp.teklifler(teklif_id,skor_id,sira,teklif_zamani,secim_gerekcesi)
+                                            VALUES (%s,%s,1,now(),'Diğer teklif seçildi')""", (otid, other["skor_id"]))
+                        stored(conn, "ret", {"teklif_id": otid})
+            result["harcanan_puan"] = spend["harcanan_puan"]
+            result["kalan_puan"] = spend["kalan_puan"]
+            spend_note = (
+                f" (-{spend['harcanan_puan']} puan" + (", esnek hak)" if spend["esnek"] else ")")
+                if spend["harcanan_puan"] > 0 else ""
+            )
+            result["mesaj"] = f"Kupon kabul edildi{spend_note}."
+        else:
+            stored(conn, "ret", {"teklif_id": tid})
+            result["mesaj"] = "Kupon reddedildi."
         return result

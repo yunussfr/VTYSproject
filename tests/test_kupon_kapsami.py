@@ -122,7 +122,7 @@ class CouponScopeTests(unittest.TestCase):
         self.assertEqual({r["kupon_id"] for r in delivered}, {first["kupon_id"], second["kupon_id"]})
         for customer in (self.customer, outgoing, tied):
             self.assertFalse(puan.inbox(DSN, customer, self.product)["kuponlar"])
-        self.assertEqual({r["kaynak"] for r in kume_teklif.coupon_history(DSN, incoming)["kayitlar"]},
+        self.assertEqual({r["kaynak"] for r in kume_teklif.coupon_history(DSN, incoming, "kisi")["kayitlar"]},
                          {"Bağlantı üzerinden"})
 
         puan.decide(DSN, dict(islem="kabul", musteri_id=incoming, urun_id=self.product,
