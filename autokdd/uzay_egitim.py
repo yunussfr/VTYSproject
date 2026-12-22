@@ -10,14 +10,41 @@ import numpy as np
 import psycopg
 from psycopg.types.json import Jsonb
 from sklearn.cluster import KMeans
-from sklearn.neighbors import NearestNeighbors
 
 from .db import connect
 
 
 LOGGER = logging.getLogger(__name__)
 ALGORITHM = "KMeans"
-FEATURE_VERSION = "vitrin-sayimlari-log1p-v1"
+FEATURE_VERSION = "vitrin-sayimlari-log1p-v2"
+
+
+def _build_balanced_edges(rows, features, max_neighbors=5):
+    """Her müşteri için en yakın komşuları, eşit uzaklıktaki düğümleri dengeli dağıtarak bağlar."""
+    n = len(rows)
+    k = min(max_neighbors, n - 1)
+    if k <= 0:
+        return {}
+
+    # Eşit uzaklıkta hep ilk sıradaki düğümlere yığılmayı önlemek için döngüsel sıra kullanılır.
+    diffs = features[:, None, :] - features[None, :, :]
+    dist_matrix = np.linalg.norm(diffs, axis=2)
+    edges = {}
+    for i in range(n):
+        candidates = []
+        for j in range(n):
+            if i == j:
+                continue
+            dist = float(dist_matrix[i, j])
+            # Eşit uzaklıklarda her düğüm kendi komşu halkasına dengeli bağlanır.
+            cyclic = (j - i) % n
+            ring_rank = min(cyclic, n - cyclic)
+            candidates.append((round(dist, 9), ring_rank, cyclic, dist, j))
+        candidates.sort()
+        for _, _, _, dist, j in candidates[:k]:
+            pair = tuple(sorted((rows[i][0], rows[j][0])))
+            edges[pair] = 1.0 / (1.0 + dist)
+    return edges
 
 
 def _fit_space(rows):
@@ -38,14 +65,8 @@ def _fit_space(rows):
         for row, location, score, label in zip(rows, locations, uniqueness, model.labels_)
     ]
 
-    # Öklid uzaklığından benzerlik. Sorgu noktasının kendisi komşu sayılmaz.
-    neighbors = NearestNeighbors(n_neighbors=min(5, len(rows) - 1), algorithm="kd_tree").fit(features)
-    neighbor_distances, neighbor_indices = neighbors.kneighbors()
-    edges = {}
-    for row, near_distances, near_indices in zip(rows, neighbor_distances, neighbor_indices):
-        for distance, index in zip(near_distances, near_indices):
-            pair = tuple(sorted((row[0], rows[index][0])))
-            edges[pair] = 1.0 / (1.0 + float(distance))
+    # Öklid uzaklığından benzerlik. Eşit uzaklıklarda düğümler dengeli eşleştirilir.
+    edges = _build_balanced_edges(rows, features, max_neighbors=5)
 
     return nodes, edges, centers.tolist(), ((centers - origin) / scale).tolist(), float(model.inertia_)
 

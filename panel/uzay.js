@@ -124,10 +124,12 @@
     const elLoadSummary = document.getElementById('space-load-summary');
     const elCallout = document.getElementById('space-callout');
     const elCalloutTitle = document.getElementById('callout-title');
+    const elCalloutId = document.getElementById('callout-id');
     const elCalloutSegment = document.getElementById('callout-segment');
     const elCalloutUniqueness = document.getElementById('callout-uniqueness');
     const elCalloutEdges = document.getElementById('callout-edges');
     const elCalloutStrongest = document.getElementById('callout-strongest');
+    const elCalloutNeighbors = document.getElementById('callout-neighbors');
     const elHoverTip = document.getElementById('space-hover-tip');
     const elEmpty = document.getElementById('space-empty');
 
@@ -178,6 +180,8 @@
       filterTotal: 0,
       nodes: [],
       nodeMap: new Map(),
+      displayOffsets: new Map(),
+      duplicateNames: new Set(),
       edges: [],
       adjacency: new Map(),
 
@@ -302,6 +306,56 @@
       }));
     }
 
+    function displayLabel(node) {
+      if (!node) return '';
+      if (!node.ad) return node.id;
+      return state.duplicateNames.has(node.ad) ? `${node.ad} (${node.id})` : node.ad;
+    }
+
+    function neighborLabel(id, ad) {
+      const node = state.nodeMap.get(id);
+      if (node) return displayLabel(node);
+      if (!ad) return id;
+      return state.duplicateNames.has(ad) ? `${ad} (${id})` : ad;
+    }
+
+    function computeDisplayLayout() {
+      state.displayOffsets.clear();
+      state.duplicateNames.clear();
+
+      const nameCounts = new Map();
+      const buckets = new Map();
+      for (const node of state.nodes) {
+        if (node.ad) {
+          nameCounts.set(node.ad, (nameCounts.get(node.ad) || 0) + 1);
+        }
+        const key = `${node.x.toFixed(4)}|${node.y.toFixed(4)}|${node.z.toFixed(4)}`;
+        if (!buckets.has(key)) buckets.set(key, []);
+        buckets.get(key).push(node);
+      }
+      for (const [name, count] of nameCounts) {
+        if (count > 1) state.duplicateNames.add(name);
+      }
+
+      // Aynı davranış koordinatına düşen müşterileri deterministik 3B küre üzerinde ayrıştır.
+      const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+      for (const group of buckets.values()) {
+        if (group.length <= 1) continue;
+        group.sort((a, b) => a.id.localeCompare(b.id));
+        const radius = Math.min(0.24, 0.075 + 0.028 * Math.sqrt(group.length));
+        for (let i = 0; i < group.length; i++) {
+          const yOff = 1 - ((i + 0.5) / group.length) * 2;
+          const r = Math.sqrt(Math.max(0, 1 - yOff * yOff));
+          const theta = goldenAngle * i;
+          state.displayOffsets.set(group[i].id, [
+            Math.cos(theta) * r * radius,
+            yOff * radius,
+            Math.sin(theta) * r * radius,
+          ]);
+        }
+      }
+    }
+
     function updateCallout(node, sx, sy) {
       if (!node || !state.visible) {
         elCallout.hidden = true;
@@ -309,17 +363,57 @@
       }
       elCallout.hidden = false;
       elCalloutTitle.textContent = label(node) + ' · seçili';
+      if (elCalloutId) {
+        elCalloutId.textContent = 'Müşteri no: ' + node.id;
+      }
       elCalloutSegment.textContent = state.behavior ? node.segment_etiketi : 'Segment: ' + node.segment_etiketi;
       const pct = Math.round(node.uniqueness_score * 100);
       elCalloutUniqueness.textContent = state.behavior
         ? 'Küme merkezinden uzaklık: ' + uniquenessTier(node.uniqueness_score)
         : 'Veri özgünlüğü: %' + pct + ' (' + uniquenessTier(node.uniqueness_score) + ')';
-      elCalloutEdges.textContent = 'Bağlı müşteri: ' + formatNumber(node.bag_sayisi);
+      const visibleRels = (state.adjacency.get(node.id) || [])
+        .map(edge => {
+          const otherId = edge.kaynak === node.id ? edge.hedef : edge.kaynak;
+          return { id: otherId, name: neighborLabel(otherId, null), weight: edge.weight };
+        })
+        .sort((a, b) => b.weight - a.weight || a.name.localeCompare(b.name, 'tr'));
+
+      elCalloutEdges.textContent = visibleRels.length && visibleRels.length !== node.bag_sayisi
+        ? `Bağlı müşteri: ${formatNumber(visibleRels.length)} (toplam ${formatNumber(node.bag_sayisi)})`
+        : 'Bağlı müşteri: ' + formatNumber(node.bag_sayisi);
       if (node.en_guclu_bag) {
+        const bestName = neighborLabel(node.en_guclu_bag.hedef, node.en_guclu_bag.ad);
         elCalloutStrongest.textContent =
-          'En güçlü bağ: ' + (node.en_guclu_bag.ad || node.en_guclu_bag.hedef) + ' (' + node.en_guclu_bag.weight.toFixed(2) + ')';
+          'En güçlü bağ: ' + bestName + ' (' + node.en_guclu_bag.weight.toFixed(2) + ')';
       } else {
         elCalloutStrongest.textContent = 'En güçlü bağ: bu eşikte yok';
+      }
+
+      if (elCalloutNeighbors) {
+        const shownRels = visibleRels.slice(0, 8);
+        if (shownRels.length) {
+          const head = document.createElement('div');
+          head.className = 'space-callout-neighbors-head';
+          head.textContent = visibleRels.length > shownRels.length
+            ? `İlişkili müşteriler (ilk ${shownRels.length} / ${visibleRels.length}):`
+            : `İlişkili müşteriler (${shownRels.length}):`;
+          const list = document.createElement('ul');
+          for (const rel of shownRels) {
+            const li = document.createElement('li');
+            const nameSpan = document.createElement('span');
+            nameSpan.textContent = rel.name;
+            const scoreSpan = document.createElement('span');
+            scoreSpan.className = 'rel-score';
+            scoreSpan.textContent = rel.weight.toFixed(2);
+            li.append(nameSpan, scoreSpan);
+            list.append(li);
+          }
+          elCalloutNeighbors.replaceChildren(head, list);
+          elCalloutNeighbors.hidden = false;
+        } else {
+          elCalloutNeighbors.hidden = true;
+          elCalloutNeighbors.replaceChildren();
+        }
       }
 
       const cardW = elCallout.offsetWidth || 268;
@@ -383,6 +477,7 @@
         state.nodes = data.dugumler || [];
         state.edges = data.baglar || [];
         state.nodeMap = new Map(state.nodes.map(n => [n.id, n]));
+        computeDisplayLayout();
         buildAdjacency();
         if (!state.nodes.length) {
           elEmpty.hidden = false;
@@ -414,15 +509,19 @@
     }
 
     function worldPos(node) {
+      const offset = state.displayOffsets.get(node.id);
+      const bx = offset ? node.x + offset[0] : node.x;
+      const by = offset ? node.y + offset[1] : node.y;
+      const bz = offset ? node.z + offset[2] : node.z;
       if (state.groupFactor <= 0.001) {
-        return [node.x, node.y, node.z];
+        return [bx, by, bz];
       }
       const center = clusterCenter(node.cluster_id) || [0, 0, 0];
       const push = 0.56 * state.groupFactor;
       return [
-        node.x + center[0] * push,
-        node.y + center[1] * push,
-        node.z + center[2] * push,
+        bx + center[0] * push,
+        by + center[1] * push,
+        bz + center[2] * push,
       ];
     }
 
@@ -807,6 +906,141 @@
         ctx.restore();
       }
 
+      // 3.5) Düğüm isim etiketleri ve aktif bağ skorları (çakışmasız)
+      const activeFocusId = state.hoveredId || state.selectedId;
+      const neighborWeightMap = new Map();
+      if (activeFocusId) {
+        for (const edge of state.adjacency.get(activeFocusId) || []) {
+          const otherId = edge.kaynak === activeFocusId ? edge.hedef : edge.kaynak;
+          const prev = neighborWeightMap.get(otherId);
+          if (prev === undefined || edge.weight > prev) {
+            neighborWeightMap.set(otherId, edge.weight);
+          }
+        }
+      }
+
+      const placedBoxes = [];
+      function canPlaceBox(x, y, bw, bh) {
+        if (x < 6 || y < 6 || x + bw > w - 6 || y + bh > h - 6) return false;
+        for (const box of placedBoxes) {
+          if (x < box.x + box.w + 4 && x + bw + 4 > box.x && y < box.y + box.h + 2 && y + bh + 2 > box.y) {
+            return false;
+          }
+        }
+        placedBoxes.push({ x, y, w: bw, h: bh });
+        return true;
+      }
+
+      function drawTag(text, x, y, options) {
+        ctx.font = options.font;
+        const padX = options.padX || 6;
+        const bh = options.height || 18;
+        const tw = ctx.measureText(text).width;
+        const bw = tw + padX * 2;
+        const bx = options.centered ? x - bw / 2 : x;
+        const by = y - bh / 2;
+        if (!options.force && !canPlaceBox(bx, by, bw, bh)) return;
+        if (options.force) placedBoxes.push({ x: bx, y: by, w: bw, h: bh });
+        ctx.save();
+        ctx.fillStyle = options.bg;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, bw, bh, 4);
+        ctx.fill();
+        if (options.border) {
+          ctx.strokeStyle = options.border;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+        ctx.fillStyle = options.color;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, bx + padX, y + 0.5);
+        ctx.restore();
+      }
+
+      // Aktif düğümün bağ çizgileri üzerinde ilişki skorları
+      if (activeFocusId) {
+        const activeEdges = (state.adjacency.get(activeFocusId) || [])
+          .slice()
+          .sort((a, b) => b.weight - a.weight)
+          .slice(0, 8);
+        for (const edge of activeEdges) {
+          const a = state.projectedMap.get(edge.kaynak);
+          const b = state.projectedMap.get(edge.hedef);
+          if (!a || !b) continue;
+          if (Math.hypot(b.sx - a.sx, b.sy - a.sy) < 38) continue;
+          drawTag(edge.weight.toFixed(2), (a.sx + b.sx) / 2, (a.sy + b.sy) / 2, {
+            font: '600 10.5px system-ui, -apple-system, sans-serif',
+            bg: 'rgba(10, 20, 36, 0.84)',
+            border: 'rgba(247, 207, 100, 0.45)',
+            color: '#fff6d6',
+            padX: 5,
+            height: 16,
+            centered: true,
+          });
+        }
+      }
+
+      // Öncelik sırası: seçili/hover -> ilişkili komşular -> öndeki diğer müşteriler
+      const labelCandidates = [];
+      for (let i = state.projected.length - 1; i >= 0; i--) {
+        const item = state.projected[i];
+        const relWeight = neighborWeightMap.get(item.node.id);
+        let priority = 3;
+        if (item.isSelected) priority = 0;
+        else if (item.isHovered) priority = 1;
+        else if (relWeight !== undefined) priority = 2;
+        labelCandidates.push({ item, priority, relWeight });
+      }
+      labelCandidates.sort((a, b) => {
+        if (a.priority !== b.priority) return a.priority - b.priority;
+        if (a.priority === 2) return (b.relWeight || 0) - (a.relWeight || 0);
+        return a.item.z - b.item.z;
+      });
+
+      const maxAmbientLabels = state.nodes.length <= 120 ? state.nodes.length : 28;
+      let ambientCount = 0;
+      for (const { item, priority, relWeight } of labelCandidates) {
+        if (priority === 3 && ambientCount >= maxAmbientLabels) continue;
+        const nameText = displayLabel(item.node);
+        const shortName = nameText.length > 26 ? nameText.slice(0, 25) + '…' : nameText;
+        const tagText = priority === 2 && relWeight !== undefined
+          ? `${shortName} (${relWeight.toFixed(2)})`
+          : shortName;
+        const tx = item.sx + item.radius + 7;
+        const ty = item.sy;
+        if (priority === 0 || priority === 1) {
+          drawTag(tagText, tx, ty, {
+            font: '600 11.5px system-ui, -apple-system, sans-serif',
+            bg: 'rgba(14, 26, 46, 0.90)',
+            border: 'rgba(247, 207, 100, 0.62)',
+            color: '#fff8dc',
+            padX: 6,
+            height: 19,
+            force: priority === 0,
+          });
+        } else if (priority === 2) {
+          drawTag(tagText, tx, ty, {
+            font: '500 11px system-ui, -apple-system, sans-serif',
+            bg: 'rgba(12, 24, 42, 0.86)',
+            border: 'rgba(120, 205, 255, 0.45)',
+            color: '#e5f3ff',
+            padX: 6,
+            height: 18,
+          });
+        } else {
+          const before = placedBoxes.length;
+          drawTag(tagText, tx, ty, {
+            font: '400 10.5px system-ui, -apple-system, sans-serif',
+            bg: 'rgba(8, 17, 30, 0.62)',
+            color: 'rgba(216, 232, 250, 0.86)',
+            padX: 5,
+            height: 16,
+          });
+          if (placedBoxes.length > before) ambientCount++;
+        }
+      }
+
       // 4) Seçili müşteri bilgi kartı ve bağlantı çizgisi
       const selectedProj = state.selectedId ? state.projectedMap.get(state.selectedId) : null;
       if (selectedProj) {
@@ -854,10 +1088,13 @@
       }
       elHoverTip.hidden = false;
       const pct = Math.round(hit.node.uniqueness_score * 100);
+      const best = hit.node.en_guclu_bag
+        ? ' · En güçlü bağ: ' + neighborLabel(hit.node.en_guclu_bag.hedef, hit.node.en_guclu_bag.ad) + ' (' + hit.node.en_guclu_bag.weight.toFixed(2) + ')'
+        : '';
       elHoverTip.textContent =
-        label(hit.node) + ' · ' + hit.node.segment + ' · ' +
+        displayLabel(hit.node) + ' · ' + hit.node.segment + ' · ' +
         (state.behavior ? 'Merkeze uzaklık: ' + uniquenessTier(hit.node.uniqueness_score) : 'Özgünlük %' + pct) +
-        ' · ' + hit.node.bag_sayisi + ' bağ';
+        ' · ' + hit.node.bag_sayisi + ' bağ' + best;
       const tipW = elHoverTip.offsetWidth || 220;
       const left = Math.max(12, Math.min(state.width - tipW - 12, hit.sx + 14));
       const top = Math.max(12, hit.sy - 34);
@@ -993,6 +1230,8 @@
       state.nodes = [];
       state.edges = [];
       state.nodeMap.clear();
+      state.displayOffsets.clear();
+      state.duplicateNames.clear();
       state.adjacency.clear();
       state.projected = [];
       state.projectedMap.clear();
