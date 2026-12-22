@@ -225,33 +225,41 @@ JOIN vtysp.puan_kurallari k ON k.kural_kodu = 'kupon_kabul_edildi' AND k.aktif
 ON CONFLICT (musteri_id, kural_kodu, tekil_anahtar) DO NOTHING;
 
 -- Canlı puan özeti görünümü (3NF: toplam puan defterden ve aktif süreden anlık türetilir).
-CREATE OR REPLACE VIEW vtysp.vitrin_puan_ozeti AS
-SELECT
-    p.musteri_id,
-    p.baslangic,
-    p.aktif_saniye,
-    coalesce(h.urun_sayisi, 0)::bigint AS urun_sayisi,
-    coalesce(h.begeni_sayisi, 0)::bigint AS begeni_sayisi,
-    (p.baslangic
-     + (p.aktif_saniye / 60) * coalesce((SELECT puan FROM vtysp.puan_kurallari WHERE kural_kodu = 'aktif_dakika' AND aktif), 1)
-     + coalesce(h.davranis_puani, 0))::bigint AS puan,
-    coalesce(h.sepet_sayisi, 0)::bigint AS sepet_sayisi,
-    coalesce(h.siparis_sayisi, 0)::bigint AS siparis_sayisi,
-    coalesce(h.indirimli_siparis_sayisi, 0)::bigint AS indirimli_siparis_sayisi,
-    coalesce(h.kupon_kabul_sayisi, 0)::bigint AS kupon_kabul_sayisi,
-    coalesce(h.davranis_puani, 0)::bigint AS davranis_puani
-FROM vtysp.vitrin_puanlari p
-LEFT JOIN LATERAL (
-    SELECT
-        count(*) FILTER (WHERE kural_kodu = 'urun_goruntuleme') AS urun_sayisi,
-        count(*) FILTER (WHERE kural_kodu = 'urun_begen') AS begeni_sayisi,
-        count(*) FILTER (WHERE kural_kodu = 'sepete_ekle') AS sepet_sayisi,
-        count(*) FILTER (WHERE kural_kodu = 'siparis_ver') AS siparis_sayisi,
-        count(*) FILTER (WHERE kural_kodu = 'indirimli_siparis') AS indirimli_siparis_sayisi,
-        count(*) FILTER (WHERE kural_kodu = 'kupon_kabul_edildi') AS kupon_kabul_sayisi,
-        coalesce(sum(puan), 0) AS davranis_puani
-    FROM vtysp.puan_hareketleri
-    WHERE musteri_id = p.musteri_id
-) h ON true;
+-- 025 migration'ı puan_harcamalari ekledikten sonra 019 görünümü daraltmaz; 025 güncel görünümü yazar.
+DO $$
+BEGIN
+    IF to_regclass('vtysp.puan_harcamalari') IS NULL THEN
+        EXECUTE $view$
+            CREATE OR REPLACE VIEW vtysp.vitrin_puan_ozeti AS
+            SELECT
+                p.musteri_id,
+                p.baslangic,
+                p.aktif_saniye,
+                coalesce(h.urun_sayisi, 0)::bigint AS urun_sayisi,
+                coalesce(h.begeni_sayisi, 0)::bigint AS begeni_sayisi,
+                (p.baslangic
+                 + (p.aktif_saniye / 60) * coalesce((SELECT puan FROM vtysp.puan_kurallari WHERE kural_kodu = 'aktif_dakika' AND aktif), 1)
+                 + coalesce(h.davranis_puani, 0))::bigint AS puan,
+                coalesce(h.sepet_sayisi, 0)::bigint AS sepet_sayisi,
+                coalesce(h.siparis_sayisi, 0)::bigint AS siparis_sayisi,
+                coalesce(h.indirimli_siparis_sayisi, 0)::bigint AS indirimli_siparis_sayisi,
+                coalesce(h.kupon_kabul_sayisi, 0)::bigint AS kupon_kabul_sayisi,
+                coalesce(h.davranis_puani, 0)::bigint AS davranis_puani
+            FROM vtysp.vitrin_puanlari p
+            LEFT JOIN LATERAL (
+                SELECT
+                    count(*) FILTER (WHERE kural_kodu = 'urun_goruntuleme') AS urun_sayisi,
+                    count(*) FILTER (WHERE kural_kodu = 'urun_begen') AS begeni_sayisi,
+                    count(*) FILTER (WHERE kural_kodu = 'sepete_ekle') AS sepet_sayisi,
+                    count(*) FILTER (WHERE kural_kodu = 'siparis_ver') AS siparis_sayisi,
+                    count(*) FILTER (WHERE kural_kodu = 'indirimli_siparis') AS indirimli_siparis_sayisi,
+                    count(*) FILTER (WHERE kural_kodu = 'kupon_kabul_edildi') AS kupon_kabul_sayisi,
+                    coalesce(sum(puan), 0) AS davranis_puani
+                FROM vtysp.puan_hareketleri
+                WHERE musteri_id = p.musteri_id
+            ) h ON true
+        $view$;
+    END IF;
+END $$;
 
 COMMIT;

@@ -15,7 +15,8 @@ JOIN vtysp.autokdd_kosulari a USING (parti_id, kosu_id)
 JOIN vtysp.skorlar s USING (parti_id, satir_anahtari)
 LEFT JOIN vtysp.puan_teklifleri pt USING (parti_id)
 LEFT JOIN vtysp.teklifler t USING (skor_id)
-WHERE a.durum = 'basarili' AND (p.kaynak = 'elle' OR t.teklif_id IS NOT NULL)
+WHERE a.durum = 'basarili'
+  AND ((p.kaynak = 'elle' AND p.girdi->>'sadece_tahmin' IS DISTINCT FROM 'true') OR t.teklif_id IS NOT NULL)
   AND s.skor_kaynagi <> 'kume_teklifi';
 
 CREATE OR REPLACE FUNCTION vtysp.dolu_kuponlar(p_musteri text)
