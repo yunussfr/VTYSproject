@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 from uuid import uuid4
 
-import psycopg
 from autokdd.db import connect as db_connect
 from jsonschema import Draft202012Validator, FormatChecker
 from psycopg.rows import dict_row
@@ -12,6 +11,75 @@ from psycopg.rows import dict_row
 SCHEMA = json.loads((Path(__file__).resolve().parents[1] / "contracts/kume-teklif-v1.schema.json").read_text(encoding="utf-8"))
 VALIDATOR = Draft202012Validator(SCHEMA, format_checker=FormatChecker())
 HISTORY = (Path(__file__).resolve().parents[1] / "sql/kupon_gecmisi.sql").read_text(encoding="utf-8")
+
+
+def cluster_scores(conn, cluster, cutoff, product="", coupons=None, limit=None):
+    return conn.execute("""
+        WITH son_skorlar AS (
+            SELECT DISTINCT ON (r.musteri_id, r.urun_id, r.kupon_id)
+                   r.urun_id, r.kupon_id, r.musteri_id, s.skor
+            FROM vtysp.parti_satirlari r
+            JOIN vtysp.skorlar s USING (parti_id, satir_anahtari)
+            JOIN vtysp.autokdd_kosulari a USING (parti_id, kosu_id)
+            WHERE vtysp.musteri_kumesi(r.musteri_id)=%(cluster)s
+              AND (%(product)s='' OR r.urun_id=%(product)s)
+              AND (%(coupons)s::text[] IS NULL OR r.kupon_id=ANY(%(coupons)s))
+              AND a.durum='basarili' AND s.tur IN ('hazir_dmbgn','sabit_dmbgn')
+              AND s.skor_zamani<=%(cutoff)s AND (s.veri_kesimi IS NULL OR s.veri_kesimi<=%(cutoff)s)
+              AND NOT EXISTS (
+                  SELECT 1 FROM vtysp.atamalar x JOIN vtysp.teklifler t USING (teklif_id)
+                  JOIN vtysp.skorlar xs USING (skor_id)
+                  JOIN vtysp.parti_satirlari xr USING (parti_id, satir_anahtari)
+                  WHERE xr.musteri_id=r.musteri_id AND xr.kupon_id=r.kupon_id
+              )
+            ORDER BY r.musteri_id, r.urun_id, r.kupon_id, s.skor_zamani DESC,
+                     s.kaynak_toplama_sirasi DESC NULLS LAST, s.skor_id
+        ), ozet AS (
+            SELECT urun_id, kupon_id, count(*) AS kisi_sayisi, avg(skor)::float AS ortalama
+            FROM son_skorlar GROUP BY urun_id, kupon_id
+        )
+        SELECT o.*, u.ad AS urun_adi, k.kombinasyon_id, k.kampanya_id,
+               k.indirim_tutari::text, k.minimum_sepet_tutari::text, c.para_birimi
+        FROM ozet o
+        JOIN vtysp.urunler u USING (urun_id)
+        JOIN vtysp.kuponlar q USING (kupon_id)
+        JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
+        JOIN vtysp.kampanyalar c USING (kampanya_id)
+        JOIN vtysp.urun_kombinasyonlari uc USING (urun_id, kombinasyon_id)
+        WHERE q.atanabilir AND c.aktif AND c.butce>=k.indirim_tutari
+          AND NOT EXISTS (
+              SELECT 1 FROM vtysp.kume_teklifleri t
+              WHERE t.cluster_id=%(cluster)s AND t.urun_id=o.urun_id AND t.kupon_id=o.kupon_id
+                AND t.karar='kabul' AND t.gecerlilik_bitisi>%(cutoff)s
+          )
+        ORDER BY o.ortalama DESC, o.kupon_id, o.urun_id
+        LIMIT %(limit)s
+    """, dict(cluster=cluster, cutoff=cutoff, product=product, coupons=coupons, limit=limit)).fetchall()
+
+
+def cluster_predictions(dsn, cluster=None):
+    if not dsn:
+        return dict(kumeler=[], adaylar=[], teklifler=[])
+    with db_connect(dsn, row_factory=dict_row) as conn:
+        groups = conn.execute("""
+            SELECT cluster_id, segment_adi FROM vtysp.musteri_kumeleri ORDER BY cluster_id
+        """).fetchall()
+        if cluster is None:
+            return dict(kumeler=groups, adaylar=[], teklifler=[])
+        scores = cluster_scores(conn, cluster, datetime.now(timezone.utc), limit=30)
+        offers = conn.execute("""
+            SELECT t.teklif_id::text, t.urun_id, u.ad AS urun_adi, t.kupon_id,
+                   k.kampanya_id, t.ortalama_skor::float, t.skorlanan_kisi_sayisi,
+                   k.indirim_tutari::text, k.minimum_sepet_tutari::text, c.para_birimi,
+                   t.karar, t.olusturma_zamani, t.gecerlilik_bitisi
+            FROM vtysp.kume_teklifleri t
+            JOIN vtysp.urunler u USING (urun_id)
+            JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
+            JOIN vtysp.kampanyalar c USING (kampanya_id)
+            WHERE t.cluster_id=%s
+            ORDER BY t.olusturma_zamani DESC, t.teklif_id DESC LIMIT 30
+        """, (cluster,)).fetchall()
+    return dict(kumeler=groups, adaylar=scores, teklifler=offers)
 
 
 def coupon_history(dsn, customer="", scope=""):
@@ -164,34 +232,10 @@ def cluster_offer(dsn, payload):
             "mesaj": f"{len(created)} kupon seçilen kümeye tanımlandı. Kümedeki müşteriler hesaplarında görüp onaylayabilir veya reddedebilir.",
         }
     with db_connect(dsn, row_factory=dict_row) as conn:
-        members = conn.execute("SELECT count(*) AS sayi FROM vtysp.musteri_uzay_koordinatlari WHERE cluster_id=%s", (cluster,)).fetchone()["sayi"]
-        rows = conn.execute("""
-            WITH scores AS (
-              SELECT DISTINCT ON (r.musteri_id, r.kupon_id)
-                r.musteri_id, r.kupon_id, s.skor
-              FROM vtysp.musteri_uzay_koordinatlari z
-              JOIN vtysp.parti_satirlari r USING (musteri_id)
-              JOIN vtysp.skorlar s USING (parti_id, satir_anahtari)
-              JOIN vtysp.veri_partileri p USING (parti_id)
-              JOIN vtysp.autokdd_kosulari a ON a.parti_id=r.parti_id AND a.kosu_id=r.kosu_id
-              JOIN vtysp.kuponlar q ON q.kupon_id=r.kupon_id AND q.kombinasyon_id=r.kombinasyon_id
-              JOIN vtysp.kombinasyonlar k ON k.kombinasyon_id=q.kombinasyon_id
-              JOIN vtysp.kampanyalar c USING (kampanya_id)
-              JOIN vtysp.urun_kombinasyonlari u ON u.urun_id=r.urun_id AND u.kombinasyon_id=r.kombinasyon_id
-              WHERE z.cluster_id=%s AND r.urun_id=%s AND r.kupon_id=ANY(%s)
-                AND p.kaynak='dmbgn' AND a.durum='basarili'
-                AND s.tur IN ('hazir_dmbgn','sabit_dmbgn') AND s.skor_zamani <= %s
-                AND (s.veri_kesimi IS NULL OR s.veri_kesimi <= %s)
-                AND q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari
-                AND NOT EXISTS (SELECT 1 FROM vtysp.atamalar x JOIN vtysp.teklifler t USING (teklif_id)
-                    JOIN vtysp.skorlar xs USING (skor_id) JOIN vtysp.parti_satirlari xr USING (parti_id, satir_anahtari)
-                    WHERE xr.musteri_id=r.musteri_id AND xr.kupon_id=r.kupon_id)
-              ORDER BY r.musteri_id, r.kupon_id, s.kaynak_toplama_sirasi DESC NULLS LAST,
-                s.skor_zamani DESC, (p.parti_id LIKE 'dmbgn-arsiv-%%') DESC, s.skor_id
-            )
-            SELECT kupon_id, count(*) AS kisi_sayisi, avg(skor)::float AS ortalama
-            FROM scores GROUP BY kupon_id ORDER BY avg(skor) DESC, kupon_id
-        """, (cluster, product, coupons, parsed, parsed)).fetchall()
+        members = conn.execute("""
+            SELECT count(*) AS sayi FROM vtysp.kullanicilar WHERE vtysp.musteri_kumesi(musteri_id)=%s
+        """, (cluster,)).fetchone()["sayi"]
+        rows = cluster_scores(conn, cluster, parsed, product, coupons)
         offer = None
         if rows:
             best = rows[0]
@@ -218,4 +262,6 @@ def cluster_offer(dsn, payload):
                 VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'kayitli_skor_ortalamasi_v1')
             """, (offer["teklif_id"], cluster, product, terms["kombinasyon_id"], best["kupon_id"],
                     parsed, start, end, best["ortalama"], best["kisi_sayisi"], members))
-    return {"kume": cluster, "uye_sayisi": members, "adaylar": rows, "teklif": offer}
+    return {"kume": cluster, "uye_sayisi": members, "adaylar": [
+        {key: row[key] for key in ("kupon_id", "kisi_sayisi", "ortalama")} for row in rows
+    ], "teklif": offer}

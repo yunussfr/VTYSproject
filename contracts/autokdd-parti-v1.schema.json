@@ -11,6 +11,7 @@
     "kaynak": {"enum": ["elle", "uretici", "dmbgn"]},
     "olusturma_zamani": {"type": "string", "format": "date-time"},
     "teklif_kesimi": {"type": "string", "format": "date-time"},
+    "sadece_tahmin": {"const": true},
     "uretici": {
       "type": "object",
       "additionalProperties": false,

@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import psycopg
+from psycopg.rows import dict_row
 
 from autokdd.dmbgn_kaynak import ARCHIVE_ID
 from autokdd.dmbgn_teklif import (
@@ -12,9 +13,13 @@ from autokdd.dmbgn_teklif import (
     ModelUnavailable,
     RUN,
     eligible_coupons,
+    preview_candidate_scores,
     score_batch,
 )
 from autokdd.katalog import products
+from autokdd.kume_teklif import cluster_scores
+from autokdd.musteri import customer_predictions, storefront_offer_source
+from autokdd.puan import inbox
 from autokdd.teklif import handle
 
 DSN = os.environ.get("VTYS_TEST_DSN")
@@ -88,6 +93,7 @@ class DmbgnRescoreOfferTests(unittest.TestCase):
             "parti_id": "rescore-" + uuid4().hex[:12],
             "veri_alani": "vtysp",
             "kaynak": "elle",
+            "sadece_tahmin": True,
             "olusturma_zamani": now.replace(microsecond=0).isoformat(),
             "teklif_kesimi": now.replace(microsecond=0).isoformat(),
             "satirlar": [{
@@ -133,6 +139,19 @@ class DmbgnRescoreOfferTests(unittest.TestCase):
         })
         self.assertEqual(rescored["sonuc"]["aday_skorlari"][0]["tur"], "sabit_dmbgn")
         self.assertAlmostEqual(rescored["sonuc"]["aday_skorlari"][0]["skor"], 0.734)
+        predictions = customer_predictions(DSN, customer)
+        saved = predictions["tahmin_kosulari"][0]
+        self.assertEqual(saved["parti"]["parti_id"], batch["parti_id"])
+        self.assertAlmostEqual(saved["adaylar"][0]["skor"], 0.734)
+        self.assertTrue(saved["adaylar"][0]["tanimlanabilir"])
+        self.assertTrue(saved["sadece_tahmin"])
+        self.assertEqual(inbox(DSN, customer, "demo-urun-001")["kuponlar"], [])
+        self.assertIsNone(storefront_offer_source(DSN, customer, "demo-urun-001")["parti"])
+        with psycopg.connect(DSN, row_factory=dict_row) as conn:
+            cluster = conn.execute("SELECT vtysp.musteri_kumesi(%s) AS id", (customer,)).fetchone()["id"]
+            before_score = cluster_scores(conn, cluster, now, "demo-urun-001", ["demo-kupon-344"])
+            after_score = cluster_scores(conn, cluster, datetime.now(timezone.utc), "demo-urun-001", ["demo-kupon-344"])
+        self.assertEqual(after_score[0]["kisi_sayisi"], (before_score[0]["kisi_sayisi"] if before_score else 0) + 1)
 
         offer = handle(dict(islem="ilk", parti_id=rescored["parti"]["parti_id"],
                             musteri_id=customer, urun_id="demo-urun-001", secilen_adaylar=True), DSN)
@@ -143,5 +162,53 @@ class DmbgnRescoreOfferTests(unittest.TestCase):
         accepted = handle(dict(islem="kabul", teklif_id=offer["teklif"]["teklif_id"], secilen_adaylar=True), DSN)
         self.assertEqual(accepted["durum"], "kabul_edildi")
         self.assertEqual(eligible_coupons(DSN, customer, "demo-urun-001"), [])
+        saved_after_accept = customer_predictions(DSN, customer)["tahmin_kosulari"][0]["adaylar"][0]
+        self.assertFalse(saved_after_accept["tanimlanabilir"])
         with self.assertRaises(ModelOfferError):
             score_batch(DSN, dict(batch, parti_id="rescore-" + uuid4().hex[:12]), scorer=lambda s: {})
+
+    def test_preview_candidate_scores_without_assigning(self):
+        customer = "preview-" + uuid4().hex[:8]
+        with psycopg.connect(DSN, row_factory=dict_row) as conn:
+            conn.execute("INSERT INTO vtysp.kullanicilar(musteri_id) VALUES (%s)", (customer,))
+            row = conn.execute("""
+                SELECT uc.urun_id, q.kupon_id
+                FROM vtysp.urun_kombinasyonlari uc
+                JOIN vtysp.urunler u USING (urun_id)
+                JOIN vtysp.kuponlar q USING (kombinasyon_id)
+                JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
+                JOIN vtysp.kampanyalar c USING (kampanya_id)
+                WHERE u.kaynak = 'dmbgn' AND u.kaynak_urun_id ~ '^[0-9]+$'
+                  AND q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari
+                LIMIT 1
+            """).fetchone()
+        self.assertIsNotNone(row)
+        captured = []
+
+        def fake_predict(payload):
+            captured.append(payload)
+            offers = payload["vitrin"]["kuponlar"]
+            return {
+                "model_kosu_id": RUN,
+                "skor_zamani": datetime.now(timezone.utc).isoformat(),
+                "tahminler": [{"kupon_id": o["kupon_id"], "skor": 0.02} for o in offers],
+            }
+
+        res = preview_candidate_scores(DSN, customer, [row], predictor=fake_predict)
+        self.assertEqual(len(captured), 1)
+        self.assertEqual(len(res["tahminler"]), 1)
+        self.assertAlmostEqual(res["tahminler"][0]["skor"], 0.40)
+        self.assertEqual(res["tahminler"][0]["kaynak"], "urun_senaryosu")
+        self.assertEqual(inbox(DSN, customer, row["urun_id"])["kuponlar"], [])
+
+        capped = preview_candidate_scores(
+            DSN,
+            customer,
+            [row],
+            predictor=lambda payload: {
+                "model_kosu_id": RUN,
+                "skor_zamani": datetime.now(timezone.utc).isoformat(),
+                "tahminler": [{"kupon_id": payload["vitrin"]["kuponlar"][0]["kupon_id"], "skor": 0.08}],
+            },
+        )
+        self.assertAlmostEqual(capped["tahminler"][0]["skor"], 0.90)

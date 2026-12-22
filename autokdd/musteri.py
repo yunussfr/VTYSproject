@@ -18,13 +18,12 @@ from .dmbgn_teklif import (
     ModelOfferError,
     ModelUnavailable,
     eligible_coupons,
-    eligible_samples,
     score_batch,
     score_sessions,
 )
 from .elle import CATALOG, ROOT
 from .queries import query
-from .teklif import archive_options
+from .teklif import archive_options, ranking_key
 from .uzay import CLUSTERS
 
 PROFILE_SCHEMA = json.loads((ROOT / "contracts/musteri-profil-v1.schema.json").read_text(encoding="utf-8"))
@@ -497,7 +496,7 @@ def save_customer_profile(dsn, raw_payload, kapsam="magaza", oturum_id=None, yon
     return profile
 
 
-def customer_manual_batches(dsn, customer_id, limit=25):
+def customer_manual_batches(dsn, customer_id, limit=25, *, include_predictions=True):
     if not dsn or not customer_id:
         return []
     with db_connect(dsn, row_factory=dict_row) as conn:
@@ -534,10 +533,11 @@ def customer_manual_batches(dsn, customer_id, limit=25):
             JOIN vtysp.kampanyalar c USING (kampanya_id)
             LEFT JOIN vtysp.skorlar s USING (parti_id, satir_anahtari)
             WHERE p.kaynak = 'elle' AND r.musteri_id = %s
+              AND (%s OR p.girdi->>'sadece_tahmin' IS DISTINCT FROM 'true')
             ORDER BY p.olusturma_zamani DESC, p.parti_id DESC, r.satir_anahtari
             LIMIT %s
             """,
-            (customer_id, limit * 8),
+            (customer_id, include_predictions, limit * 8),
         ).fetchall()
 
     grouped = {}
@@ -582,65 +582,62 @@ def customer_manual_batches(dsn, customer_id, limit=25):
 
 def customer_predictions(dsn, customer_id):
     if not dsn or not customer_id:
-        return {"dmbgn": None, "ornek_dmbgn_musteriler": [], "elle_partiler": []}
+        return {"dmbgn": None, "tahmin_kosulari": [], "elle_partiler": []}
 
-    dmbgn = archive_options(dsn, customer_id)
     with db_connect(dsn, row_factory=dict_row) as conn:
-        if dmbgn and dmbgn.get("adaylar"):
-            adaylar = dmbgn["adaylar"]
-            combo_ids = list({a["kombinasyon_id"] for a in adaylar})
-            combo_map = {}
-            if combo_ids:
-                combo_rows = query(
-                    conn,
-                    "dmbgn_kampanya_map",
-                    "SELECT kombinasyon_id, kampanya_id FROM vtysp.kombinasyonlar WHERE kombinasyon_id = ANY(%s)",
-                    (combo_ids,),
-                ).fetchall()
-                combo_map = {r["kombinasyon_id"]: r["kampanya_id"] for r in combo_rows}
-            for a in adaylar:
-                a["kampanya_id"] = combo_map.get(a["kombinasyon_id"], a["kombinasyon_id"])
-            top = adaylar[0]
-            dmbgn["ozet"] = {
-                "toplam_tahmin": len(adaylar),
-                "en_yuksek_skor": float(top["skor"]),
-                "onerilen_kupon": top["kupon_id"],
-                "onerilen_kampanya": top["kampanya_id"],
-                "skor_kaynagi": top.get("skor_kaynagi"),
-                "model_kosu_id": top.get("model_kosu_id"),
-                "urun_id": top.get("urun_id"),
-                "urun_adi": top.get("urun_adi") or "Demo ürünü",
-            }
-
-        samples = query(
-            conn,
-            "ornek_dmbgn_musteriler",
-            """
-            SELECT r.musteri_id, count(*) AS tahmin_sayisi, max(s.skor)::float8 AS en_yuksek_skor
+        rows = query(conn, "musteri_model_tahminleri", """
+            WITH dolu AS MATERIALIZED (SELECT kupon_id FROM vtysp.dolu_kuponlar(%(customer)s))
+            SELECT DISTINCT ON (r.parti_id, r.urun_id, r.kupon_id)
+                   r.parti_id, r.kosu_id, r.musteri_id, r.urun_id, u.ad AS urun_adi,
+                   r.kupon_id, r.kombinasyon_id, k.kampanya_id, k.indirim_tutari,
+                   k.minimum_sepet_tutari, c.para_birimi, r.kaynak_oturum_id,
+                   r.gecerlilik_baslangici, r.gecerlilik_bitisi, p.kaynak,
+                   (p.girdi->>'sadece_tahmin' IS NOT DISTINCT FROM 'true') AS sadece_tahmin,
+                   s.skor, s.tur, s.skor_kaynagi, s.model_kosu_id,
+                   s.skor_zamani, s.kaynak_toplama_sirasi,
+                   (q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari
+                    AND d.kupon_id IS NULL) AS tanimlanabilir
             FROM vtysp.parti_satirlari r
+            JOIN vtysp.veri_partileri p USING (parti_id)
+            JOIN vtysp.autokdd_kosulari a USING (parti_id, kosu_id)
             JOIN vtysp.skorlar s USING (parti_id, satir_anahtari)
-            WHERE s.tur = 'hazir_dmbgn'
-            GROUP BY r.musteri_id
-            ORDER BY (r.musteri_id = 'demo-musteri-001') DESC, count(*) DESC, r.musteri_id
-            LIMIT 6
-            """,
-            (),
-        ).fetchall()
+            JOIN vtysp.urunler u USING (urun_id)
+            JOIN vtysp.kuponlar q USING (kupon_id, kombinasyon_id)
+            JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
+            JOIN vtysp.kampanyalar c USING (kampanya_id)
+            LEFT JOIN dolu d ON d.kupon_id=r.kupon_id
+            WHERE r.musteri_id=%(customer)s AND a.durum='basarili'
+              AND s.tur IN ('hazir_dmbgn', 'sabit_dmbgn')
+            ORDER BY r.parti_id, r.urun_id, r.kupon_id, s.skor_zamani DESC,
+                     s.kaynak_toplama_sirasi DESC NULLS LAST, r.satir_anahtari
+        """, {"customer": customer_id}).fetchall()
 
-    elle_partiler = customer_manual_batches(dsn, customer_id, limit=12)
-    uygun_ornekler = eligible_samples(dsn, limit=6)
+    by_batch = {}
+    for row in rows:
+        by_batch.setdefault((row["parti_id"], row["urun_id"]), []).append(row)
+    runs = []
+    for candidates in by_batch.values():
+        top = min(candidates, key=ranking_key)
+        scored_at = max(row["skor_zamani"] for row in candidates)
+        ranked = [dict({key: _serial(value) for key, value in row.items()},
+                       indirim_tutari=str(row["indirim_tutari"]),
+                       minimum_sepet_tutari=str(row["minimum_sepet_tutari"]))
+                  for row in sorted(candidates, key=ranking_key)]
+        runs.append(dict(
+            parti=dict(parti_id=top["parti_id"], kaynak=top["kaynak"], satirlar=ranked),
+            sadece_tahmin=top["sadece_tahmin"],
+            kosu_id=top["kosu_id"], adaylar=ranked,
+            ozet=dict(toplam_tahmin=len(ranked), en_yuksek_skor=float(top["skor"]),
+                      onerilen_kupon=top["kupon_id"], onerilen_kampanya=top["kampanya_id"],
+                      skor_kaynagi=top["skor_kaynagi"], model_kosu_id=top["model_kosu_id"],
+                      urun_id=top["urun_id"], urun_adi=top["urun_adi"], skor_zamani=scored_at.isoformat()),
+        ))
+    runs.sort(key=lambda run: (datetime.fromisoformat(run["ozet"]["skor_zamani"]), run["parti"]["parti_id"]),
+              reverse=True)
     return {
-        "dmbgn": dmbgn,
-        "ornek_dmbgn_musteriler": [
-            {
-                "musteri_id": s["musteri_id"],
-                "tahmin_sayisi": int(s["tahmin_sayisi"]),
-                "en_yuksek_skor": float(s["en_yuksek_skor"]),
-            }
-            for s in samples
-        ],
-        "uygun_kaynak_musteriler": uygun_ornekler,
-        "elle_partiler": elle_partiler,
+        "dmbgn": runs[0] if runs else None,
+        "tahmin_kosulari": runs,
+        "elle_partiler": customer_manual_batches(dsn, customer_id, limit=12),
     }
 
 
@@ -655,7 +652,7 @@ def storefront_offer_source(dsn, customer_id, product_id=""):
     if eligible and eligible[0]["canli"]:
         return dict(kaynak_turu="vitrin", parti=None, urun_id=product_id, uygun_kupon_sayisi=len(eligible))
     # 1) Önce müşterinin bu ürün için kaydedilmiş gerçek/panel skorlu partilerine bak
-    batches = customer_manual_batches(dsn, customer_id, limit=15)
+    batches = customer_manual_batches(dsn, customer_id, limit=15, include_predictions=False)
     # Puan ve küme teklifleri kendi karar listesindedir, model kartında ikinci kez sunulmaz.
     batches = [b for b in batches if not b["parti_id"].startswith(("puan-", "kume-"))]
     for batch in batches:

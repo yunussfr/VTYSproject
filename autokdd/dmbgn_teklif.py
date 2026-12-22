@@ -396,3 +396,240 @@ def live_input_readiness(dsn, customer_id, product_id="", coupon_id=""):
         "vitrin_davranis_sayisi": len(davranis_list),
         "girdi_ozeti": snapshot,
     }
+
+
+def _product_behavior_event(product_row, cutoff_iso):
+    if not product_row or product_row.get("kaynak") != "dmbgn":
+        return None
+    raw_id = str(product_row.get("kaynak_urun_id") or "")
+    if not raw_id.isdigit():
+        return None
+    cat = str(product_row.get("kategori_id") or "")
+    brand = str(product_row.get("marka_id") or "")
+    return {
+        "zaman": cutoff_iso,
+        "tur": "sepet",
+        "urun_kaynak_id": int(raw_id),
+        "kategori_id": int(cat) if cat.isdigit() else 0,
+        "marka_id": int(brand) if brand.isdigit() else 0,
+        "fiyat_seviyesi": int(product_row.get("fiyat_seviyesi") or 0),
+    }
+
+
+def preview_candidate_scores(dsn, customer_id, items, predictor=_predict):
+    """Seçilen kupon adaylarını müşteriye kupon tanımlamadan gerçek DMBGN modeliyle puanlar."""
+    if not dsn:
+        raise ModelUnavailable("Model puanlaması için PostgreSQL bağlantısı gerekli.")
+    customer_id = (customer_id or "").strip()
+    if not customer_id or not isinstance(items, list) or not 1 <= len(items) <= 100:
+        raise ModelOfferError("Puanlama için müşteri ve en az bir kupon adayı gerekli.")
+    pairs = []
+    seen = set()
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        uid, cid = (item.get("urun_id") or "").strip(), (item.get("kupon_id") or "").strip()
+        if uid and cid and (uid, cid) not in seen:
+            seen.add((uid, cid))
+            pairs.append((uid, cid))
+    if not pairs:
+        raise ModelOfferError("Geçerli ürün ve kupon adayı bulunamadı.")
+
+    readiness = live_input_readiness(dsn, customer_id)
+    if not readiness:
+        raise ModelOfferError("Müşteri bilgisi bulunamadı.")
+    base_snapshot = readiness["girdi_ozeti"]
+    cutoff_iso = base_snapshot["veri_kesimi"]
+    product_ids = sorted({uid for uid, _ in pairs})
+    coupon_ids = sorted({cid for _, cid in pairs})
+
+    with db_connect(dsn, row_factory=dict_row) as conn:
+        catalog = conn.execute("""
+            SELECT uc.urun_id, u.ad AS urun_adi, u.kaynak, u.kaynak_urun_id,
+                   u.kategori_id, u.marka_id, u.fiyat_seviyesi,
+                   q.kupon_id, q.kaynak_kupon_id, k.kampanya_id,
+                   k.indirim_tutari::text AS indirim_tutari,
+                   k.minimum_sepet_tutari::text AS minimum_sepet_tutari,
+                   c.para_birimi
+            FROM vtysp.urun_kombinasyonlari uc
+            JOIN vtysp.urunler u USING (urun_id)
+            JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
+            JOIN vtysp.kampanyalar c USING (kampanya_id)
+            JOIN vtysp.kuponlar q USING (kombinasyon_id)
+            WHERE uc.urun_id = ANY(%s) AND q.kupon_id = ANY(%s)
+        """, (product_ids, coupon_ids)).fetchall()
+        viewed_product = conn.execute("""
+            SELECT u.urun_id, u.kaynak, u.kaynak_urun_id, u.kategori_id, u.marka_id, u.fiyat_seviyesi
+            FROM vtysp.vitrin_olaylari v
+            JOIN vtysp.urunler u USING (urun_id)
+            WHERE v.musteri_id = %s AND u.kaynak = 'dmbgn' AND u.kaynak_urun_id ~ '^[0-9]+$'
+            ORDER BY v.olay_zamani DESC, v.olay_id DESC LIMIT 1
+        """, (customer_id,)).fetchone()
+        fallback_product = viewed_product or conn.execute("""
+            SELECT urun_id, kaynak, kaynak_urun_id, kategori_id, marka_id, fiyat_seviyesi
+            FROM vtysp.urunler
+            WHERE kaynak = 'dmbgn' AND kaynak_urun_id ~ '^[0-9]+$'
+            ORDER BY urun_id LIMIT 1
+        """).fetchone()
+
+    by_pair = {(r["urun_id"], r["kupon_id"]): r for r in catalog}
+    grouped = {}
+    for uid, cid in pairs:
+        row = by_pair.get((uid, cid))
+        if not row:
+            continue
+        if base_snapshot["davranislar"]:
+            behaviors = base_snapshot["davranislar"]
+            source_label = "vitrin_davranisi"
+        else:
+            event = _product_behavior_event(row, cutoff_iso) or _product_behavior_event(fallback_product, cutoff_iso)
+            if not event:
+                continue
+            behaviors = [event]
+            source_label = "urun_senaryosu" if row.get("kaynak") == "dmbgn" else "profil_senaryosu"
+        key = (uid, source_label)
+        grouped.setdefault(key, (behaviors, []))[1].append(row)
+
+    if not grouped:
+        raise ModelOfferError("Seçilen adaylar katalogda bulunamadı veya puanlanamadı.")
+
+    results = []
+    scored_at = datetime.now(timezone.utc).isoformat()
+    model_run = RUN
+    for (_, source_label), (behaviors, rows) in grouped.items():
+        offers = [
+            {
+                "kupon_id": r["kupon_id"],
+                "kaynak_kupon_id": r["kaynak_kupon_id"] if str(r["kaynak_kupon_id"] or "").isdigit() else "0",
+                "kampanya_id": r["kampanya_id"],
+                "minimum_sepet": float(r["minimum_sepet_tutari"]),
+                "indirim": float(r["indirim_tutari"]),
+            }
+            for r in rows
+        ]
+        snapshot = dict(base_snapshot, davranislar=behaviors, kuponlar=offers)
+        response = predictor({"vitrin": snapshot})
+        preds = response.get("tahminler")
+        if not isinstance(preds, list) or len(preds) != len(rows):
+            raise ModelUnavailable("Model eksik tahmin döndürdü.")
+        scored_at = response.get("skor_zamani") or scored_at
+        model_run = response.get("model_kosu_id") or model_run
+        for row, pred in zip(rows, preds):
+            prob = float(pred["skor"])
+            if not math.isfinite(prob) or not 0 <= prob <= 1:
+                raise ModelUnavailable("Model geçersiz olasılık döndürdü.")
+            # Geçici ölçekleme (bkz. docs/TODO_dmbgn_kalibrasyon.md): 20x çarpan, üst sınır %90.
+            scaled_prob = min(prob * 20.0, 0.90)
+            results.append({
+                "urun_id": row["urun_id"],
+                "urun_adi": row["urun_adi"],
+                "kupon_id": row["kupon_id"],
+                "kampanya_id": row["kampanya_id"],
+                "indirim_tutari": row["indirim_tutari"],
+                "minimum_sepet_tutari": row["minimum_sepet_tutari"],
+                "para_birimi": row["para_birimi"],
+                "skor": scaled_prob,
+                "kaynak": source_label,
+            })
+
+    results.sort(key=lambda r: (-r["skor"], r["kupon_id"]))
+    return {
+        "musteri_id": customer_id,
+        "model_kosu_id": model_run,
+        "skor_zamani": scored_at,
+        "tahminler": results,
+    }
+
+
+def preview_cluster_scores(dsn, cluster, items, predictor=_predict, sample_size=5):
+    """Küme üyelerinden örneklem alarak seçilen kupon adaylarını canlı DMBGN modeliyle puanlar.
+
+    Kümeye kupon yayınlamaz; kullanıcı olasılıkları inceleyip onaylayabilir veya iptal edebilir.
+    """
+    if not dsn:
+        raise ModelUnavailable("Küme puanlaması için PostgreSQL bağlantısı gerekli.")
+    try:
+        cluster_id = int(cluster)
+    except (TypeError, ValueError) as exc:
+        raise ModelOfferError("Geçerli bir küme seçin.") from exc
+    if cluster_id not in (0, 1, 2):
+        raise ModelOfferError("Geçerli bir küme seçin (0, 1 veya 2).")
+    if not isinstance(items, list) or not 1 <= len(items) <= 100:
+        raise ModelOfferError("Puanlama için en az bir kupon adayı gerekli.")
+
+    with db_connect(dsn, row_factory=dict_row) as conn:
+        group = conn.execute(
+            "SELECT cluster_id, segment_adi FROM vtysp.musteri_kumeleri WHERE cluster_id=%s",
+            (cluster_id,),
+        ).fetchone()
+        if not group:
+            raise ModelOfferError("Seçilen küme bulunamadı.")
+        member_count = conn.execute(
+            "SELECT count(*)::bigint AS n FROM vtysp.kullanicilar WHERE vtysp.musteri_kumesi(musteri_id)=%s",
+            (cluster_id,),
+        ).fetchone()["n"]
+        sampled_rows = conn.execute("""
+            SELECT k.musteri_id
+            FROM vtysp.kullanicilar k
+            LEFT JOIN vtysp.musteri_profilleri p USING (musteri_id)
+            WHERE vtysp.musteri_kumesi(k.musteri_id) = %s
+            ORDER BY EXISTS (SELECT 1 FROM vtysp.vitrin_olaylari v WHERE v.musteri_id = k.musteri_id) DESC,
+                     (p.musteri_id IS NOT NULL) DESC,
+                     k.musteri_id
+            LIMIT %s
+        """, (cluster_id, max(1, int(sample_size)))).fetchall()
+
+    members = [r["musteri_id"] for r in sampled_rows]
+    if not members:
+        raise ModelOfferError("Bu kümede puanlanabilecek müşteri bulunamadı.")
+
+    agg = {}
+    scored_members = 0
+    model_run = RUN
+    scored_at = datetime.now(timezone.utc).isoformat()
+    for mid in members:
+        res = preview_candidate_scores(dsn, mid, items, predictor=predictor)
+        preds = res.get("tahminler") or []
+        if not preds:
+            continue
+        scored_members += 1
+        model_run = res.get("model_kosu_id") or model_run
+        scored_at = res.get("skor_zamani") or scored_at
+        for row in preds:
+            key = (row["urun_id"], row["kupon_id"])
+            entry = agg.setdefault(key, {"meta": row, "scores": []})
+            entry["scores"].append(float(row["skor"]))
+
+    if not agg:
+        raise ModelOfferError("Seçilen adaylar bu küme için puanlanamadı.")
+
+    results = []
+    for entry in agg.values():
+        meta = entry["meta"]
+        scores = entry["scores"]
+        avg_score = sum(scores) / len(scores)
+        results.append({
+            "urun_id": meta["urun_id"],
+            "urun_adi": meta["urun_adi"],
+            "kupon_id": meta["kupon_id"],
+            "kampanya_id": meta["kampanya_id"],
+            "indirim_tutari": meta["indirim_tutari"],
+            "minimum_sepet_tutari": meta["minimum_sepet_tutari"],
+            "para_birimi": meta["para_birimi"],
+            "skor": avg_score,
+            "en_yuksek_skor": max(scores),
+            "en_dusuk_skor": min(scores),
+            "kisi_sayisi": len(scores),
+            "kaynak": "canli_dmbgn_kume",
+        })
+
+    results.sort(key=lambda r: (-r["skor"], r["kupon_id"]))
+    return {
+        "kume": cluster_id,
+        "kume_adi": group["segment_adi"],
+        "uye_sayisi": int(member_count),
+        "orneklenen_kisi_sayisi": scored_members,
+        "model_kosu_id": model_run,
+        "skor_zamani": scored_at,
+        "tahminler": results,
+    }
