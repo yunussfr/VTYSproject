@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 
-from autokdd.katalog import coupon_page, form_catalog, product_detail, products
+from autokdd.katalog import categories, category_coupons, coupon_page, form_catalog, product_detail, products
 from panel.deps import authorize_access, get_dsn, require_staff
 
 router = APIRouter(tags=["Katalog"])
@@ -15,6 +15,12 @@ def get_form_catalog(request: Request, urunler: str = ""):
     return form_catalog(get_dsn(request), wanted)
 
 
+@router.get("/kategoriler")
+def list_categories(request: Request):
+    authorize_access(request)
+    return {"kategoriler": categories(get_dsn(request))}
+
+
 @router.get("/urunler")
 def list_products(
     request: Request,
@@ -23,11 +29,12 @@ def list_products(
     limit: int = Query(default=24, ge=1, le=100),
     musteri: str = "",
     yalniz_uygun: str = "",
+    kategori: str = "",
 ):
     authorize_access(request)
     only_eligible = yalniz_uygun in ("1", "true", "evet")
     eligible_customer = musteri if only_eligible else ""
-    return products(get_dsn(request), ara.strip(), sonra, limit, eligible_customer)
+    return products(get_dsn(request), ara.strip(), sonra, limit, eligible_customer, kategori.strip())
 
 
 @router.get("/urun")
@@ -41,8 +48,11 @@ def get_product(request: Request, urun: str = ""):
 
 @router.get("/kuponlar")
 def list_coupons(request: Request, urun: str = "", sonra: str = "", ara: str = "",
-                 musteri: str = "", kume: int | None = Query(None, ge=0, le=2)):
+                 musteri: str = "", kume: int | None = Query(None, ge=0, le=2),
+                 kategori: str = "", genel: str = ""):
     require_staff(request)
+    if (kategori or genel in ("1", "true")) and not urun:
+        return category_coupons(get_dsn(request), kategori.strip(), sonra, ara.strip())
     return coupon_page(get_dsn(request), urun, sonra, ara.strip(), musteri, kume)
 
 

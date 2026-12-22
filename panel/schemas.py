@@ -71,7 +71,29 @@ class InboxActionRequest(StrictBase):
     musteri_id: str = Field(min_length=1, max_length=120)
     baglanti_musteri_id: str | None = Field(default=None, min_length=1, max_length=120)
     urun_id: str | None = None
+    kural_id: str | None = None
     oturum_id: str | None = None
+
+
+class ScopedCouponItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kupon_id: str = Field(min_length=1, max_length=120)
+    gecerlilik_baslangici: str | None = None
+    gecerlilik_bitisi: str | None = None
+    puan_bedeli: int | None = Field(default=None, ge=0, le=10000)
+
+
+class ScopedCouponRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    hedef_turu: Literal["kisi", "kume", "herkes"]
+    musteri_id: str | None = None
+    kume: int | None = Field(default=None, ge=0, le=2)
+    referans_musteri_id: str | None = None
+    urun_kapsami: Literal["urun", "kategori", "tum_urunler"]
+    urun_id: str | None = None
+    kategori_adi: str | None = None
+    surekli: bool = False
+    kuponlar: list[ScopedCouponItem] = Field(min_length=1, max_length=50)
 
 
 class ClusterOfferRequest(StrictBase):
@@ -82,6 +104,22 @@ class DmbgnScoreRequest(StrictBase):
     musteri_id: str | None = None
     urun_id: str | None = None
     kupon_id: str | None = None
+    sadece_tahmin: Literal[True] | None = None
+
+
+class CandidatePreviewItem(StrictBase):
+    urun_id: str = Field(min_length=1, max_length=120)
+    kupon_id: str = Field(min_length=1, max_length=120)
+
+
+class CandidatePreviewRequest(StrictBase):
+    musteri_id: str = Field(min_length=1, max_length=120)
+    adaylar: list[CandidatePreviewItem] = Field(min_length=1, max_length=100)
+
+
+class ClusterCandidatePreviewRequest(StrictBase):
+    kume: int = Field(ge=0, le=2)
+    adaylar: list[CandidatePreviewItem] = Field(min_length=1, max_length=100)
 
 
 class CustomerProfileRequest(StrictBase):

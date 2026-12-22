@@ -45,6 +45,7 @@ COOKIE = "vitrin_oturum"
 CSRF_COOKIE = "vitrin_csrf"
 
 FILES = Path(__file__).resolve().parent.parent / "panel"
+IMAGES = Path(__file__).resolve().parent / "gorseller"
 STATIC = {
     "/magaza": ("magaza.html", "text/html"),
     "/style.css": ("style.css", "text/css"),
@@ -55,6 +56,7 @@ STATIC = {
 }
 PROXY_GET = {
     "/tanimli-kuponlar",
+    "/kategoriler",
     "/urunler",
     "/urun",
     "/magaza-teklifleri",
@@ -321,7 +323,7 @@ def create_app(
     def product_image(filename: str):
         if not re.fullmatch(r"\d{1,20}\.jpg", filename):
             return JSONResponse({"mesaj": "Görsel bulunamadı."}, status_code=404)
-        target = FILES / "gorseller" / filename
+        target = IMAGES / filename
         if not target.is_file():
             return JSONResponse({"mesaj": "Görsel bulunamadı."}, status_code=404)
         return FileResponse(target, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})

@@ -87,9 +87,10 @@ def get_storefront_cart(request: Request, musteri: str = "demo-musteri-001"):
 
 
 @router.get("/vitrin-siparisleri")
-def get_storefront_orders(request: Request, musteri: str = "demo-musteri-001", sonra: int | None = None):
+def get_storefront_orders(request: Request, musteri: str = "demo-musteri-001", sonra: str = ""):
     authorize_access(request)
-    return customer_orders(get_dsn(request), musteri, sonra)
+    cursor = int(sonra) if sonra.strip().isdigit() else None
+    return customer_orders(get_dsn(request), musteri, cursor)
 
 
 @router.post("/musteri-profil")

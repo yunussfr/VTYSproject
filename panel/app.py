@@ -173,7 +173,7 @@ def create_app(*, rate_limiter: SlidingWindowRateLimiter | None = None, dsn_over
         match = re.fullmatch(r"(\d{1,20})\.jpg", filename)
         if not match:
             return JSONResponse({"mesaj": "Görsel bulunamadı."}, status_code=404)
-        target = ROOT / "gorseller" / filename
+        target = ROOT.parent / "vitrin" / "gorseller" / filename
         if not target.is_file():
             return JSONResponse({"mesaj": "Görsel bulunamadı."}, status_code=404)
         return FileResponse(

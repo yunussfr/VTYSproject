@@ -59,6 +59,7 @@ def assign_categories(conn, catalog):
 def decorate_products(conn, catalog, only_defaults=False):
     mapping, by_category = assign_categories(conn, catalog)
     price_by_name = {item["ad"]: round(float(item["fiyat"]), 2) for item in catalog if item.get("fiyat")}
+    category_by_name = {item["ad"]: item["kategori"] for item in catalog if item.get("kategori")}
     rows = conn.execute("""
         SELECT urun_id, coalesce(kategori_id, '-'), kaynak, ad FROM vtysp.urunler ORDER BY urun_id
     """).fetchall()
@@ -70,7 +71,7 @@ def decorate_products(conn, catalog, only_defaults=False):
             names = sorted(by_category[FIXED_PRODUCTS[urun_id]])
             if not only_defaults or old_name in ("Demo ürünü", "Örnek kahve seti"):
                 chosen = names[stable(urun_id) % len(names)]
-                updates.append((urun_id, chosen, price_by_name.get(chosen, 100.00)))
+                updates.append((urun_id, chosen, price_by_name.get(chosen, 100.00), FIXED_PRODUCTS[urun_id]))
         elif source == "dmbgn":
             # Listede yan yana gelen aynı kategorideki ürünler sırayla farklı katalog ürünü alır.
             if category_id not in sorted_names:
@@ -78,10 +79,29 @@ def decorate_products(conn, catalog, only_defaults=False):
             names = sorted_names[category_id]
             if not only_defaults or old_name == "Ürün " + urun_id.removeprefix("dmbgn-urun-"):
                 chosen = names[position[category_id] % len(names)]
-                updates.append((urun_id, chosen, price_by_name.get(chosen, 100.00)))
+                updates.append((urun_id, chosen, price_by_name.get(chosen, 100.00), category_by_name.get(chosen, mapping[category_id])))
             position[category_id] += 1
-    write(conn, "urunler", "urun_id", ["ad", "birim_fiyat"], updates)
+    write(conn, "urunler", "urun_id", ["ad", "birim_fiyat", "kategori_adi"], updates)
     return mapping, len(updates)
+
+
+def backfill_categories(conn, catalog):
+    """Mevcut ürün adlarını değiştirmeden vtysp.urunler.kategori_adi sütununu doldurur."""
+    category_by_name = {item["ad"]: item["kategori"] for item in catalog if item.get("kategori")}
+    mapping, _ = assign_categories(conn, catalog)
+    rows = conn.execute("""
+        SELECT urun_id, ad, coalesce(kategori_id, '-'), kaynak FROM vtysp.urunler ORDER BY urun_id
+    """).fetchall()
+    updates = []
+    for urun_id, name, category_id, source in rows:
+        cat = category_by_name.get(name) or FIXED_PRODUCTS.get(urun_id)
+        if not cat and source == "dmbgn":
+            cat = mapping.get(category_id)
+        if cat:
+            updates.append((urun_id, cat))
+    if updates:
+        write(conn, "urunler", "urun_id", ["kategori_adi"], updates)
+    return len(updates)
 
 
 def preferred_categories(conn, mapping):
@@ -145,8 +165,12 @@ def decorate_customers(conn, mapping, only_defaults=False):
 def write(conn, table, key, columns, rows):
     with conn.cursor() as cursor:
         cursor.execute(f"CREATE TEMP TABLE yeni (LIKE vtysp.{table} INCLUDING DEFAULTS) ON COMMIT DROP")
-        cursor.execute("ALTER TABLE yeni " + ", ".join(
-            f"ALTER COLUMN {name} DROP NOT NULL" for name in ["ad", "ad_soyad"] if name in columns))
+        drops = [
+            f"ALTER COLUMN {name} DROP NOT NULL"
+            for name in (["ad"] if table == "urunler" else ["ad_soyad"] if table == "musteri_profilleri" else [])
+        ]
+        if drops:
+            cursor.execute("ALTER TABLE yeni " + ", ".join(drops))
         with cursor.copy(f"COPY yeni ({key}, {', '.join(columns)}) FROM STDIN") as copy:
             for row in rows:
                 copy.write_row(row)
@@ -219,7 +243,8 @@ def main():
     parser.add_argument("--geri", action="store_true", help="DMBGN ürün ve müşteri adlarını eski hâline döndür")
     parser.add_argument("--yalniz-adlar", action="store_true", help="Yalnız varsayılan ürün ve müşteri adlarını değiştir")
     parser.add_argument("--katalog-js", metavar="YOL", help="yalnız vitrin katalog dosyasını (panel/katalog.js) üret")
-    parser.add_argument("--gorseller", metavar="KLASOR", help="yalnız ürün görsellerini indir (panel/gorseller)")
+    parser.add_argument("--gorseller", metavar="KLASOR", help="yalnız ürün görsellerini indir (vitrin/gorseller)")
+    parser.add_argument("--kategoriler", action="store_true", help="yalnız vtysp.urunler.kategori_adi sütununu doldur")
     args = parser.parse_args()
     if args.gorseller:
         print(json.dumps(download_images(args.gorseller)))
@@ -233,6 +258,9 @@ def main():
             print(json.dumps(restore(conn), ensure_ascii=False))
             return
         catalog = json.loads((DATA / "urunler.json").read_text(encoding="utf-8"))
+        if args.kategoriler:
+            print(json.dumps({"guncellenen_urun": backfill_categories(conn, catalog)}, ensure_ascii=False))
+            return
         mapping, products = decorate_products(conn, catalog, args.yalniz_adlar)
         customers = decorate_customers(conn, mapping, args.yalniz_adlar)
         print(json.dumps({"urun": products, "musteri": customers,

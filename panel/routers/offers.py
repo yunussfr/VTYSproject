@@ -1,7 +1,7 @@
 """Teklif, DMBGN skorlama, küme teklifleri ve puan kutusu uçları."""
 from typing import Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 
 from autokdd.demo import process
@@ -10,20 +10,26 @@ from autokdd.dmbgn_teklif import (
     eligible_samples,
     live_input_readiness,
     model_status,
+    preview_candidate_scores,
+    preview_cluster_scores,
     score_batch,
 )
-from autokdd.kume_teklif import accepted_cluster_offers, cluster_offer, coupon_history
+from autokdd.kapsamli_kupon import create_scoped_coupons, deactivate_scoped_coupon
+from autokdd.kume_teklif import accepted_cluster_offers, cluster_offer, cluster_predictions, coupon_history
 from autokdd.puan import decide, inbox
 from autokdd.teklif import archive_options, handle
 from autokdd.uretici import generate
 from panel.deps import authorize_access, get_dsn, require_staff
 from panel.schemas import (
+    CandidatePreviewRequest,
+    ClusterCandidatePreviewRequest,
     ClusterOfferRequest,
     DmbgnScoreRequest,
     GenerateRequest,
     InboxActionRequest,
     ManualBatchRequest,
     OfferActionRequest,
+    ScopedCouponRequest,
 )
 
 router = APIRouter(tags=["Teklifler ve Model"])
@@ -82,16 +88,54 @@ def get_accepted_cluster_offers(request: Request):
     return accepted_cluster_offers(get_dsn(request))
 
 
+@router.get("/kume-tahminleri")
+def get_cluster_predictions(request: Request, kume: int | None = Query(None, ge=0, le=2)):
+    require_staff(request)
+    return cluster_predictions(get_dsn(request), kume)
+
+
 @router.get("/kupon-gecmisi")
-def get_coupon_history(request: Request, musteri: str = "", kapsam: Literal["", "kisi", "kume", "tum"] = ""):
+def get_coupon_history(request: Request, musteri: str = "", kapsam: Literal["", "kisi", "kume", "kural", "tum"] = ""):
     require_staff(request)
     return coupon_history(get_dsn(request), musteri, kapsam)
+
+
+@router.post("/kapsamli-kupon")
+def post_scoped_coupon(payload: ScopedCouponRequest, request: Request):
+    require_staff(request)
+    try:
+        return create_scoped_coupons(get_dsn(request), payload.model_dump())
+    except ValueError as exc:
+        return JSONResponse({"mesaj": str(exc)}, status_code=400)
+
+
+@router.post("/kapsamli-kupon/{kural_id}/pasif")
+def post_deactivate_scoped_coupon(kural_id: str, request: Request):
+    require_staff(request)
+    try:
+        return deactivate_scoped_coupon(get_dsn(request), kural_id)
+    except ValueError as exc:
+        return JSONResponse({"mesaj": str(exc)}, status_code=404)
 
 
 @router.post("/dmbgn/teklif-uret")
 def post_dmbgn_score(payload: DmbgnScoreRequest, request: Request):
     require_staff(request)
     return score_batch(get_dsn(request), payload.model_dump(exclude_none=True))
+
+
+@router.post("/dmbgn/aday-puanla")
+def post_dmbgn_preview(payload: CandidatePreviewRequest, request: Request):
+    require_staff(request)
+    body = payload.model_dump()
+    return preview_candidate_scores(get_dsn(request), body["musteri_id"], body["adaylar"])
+
+
+@router.post("/dmbgn/kume-aday-puanla")
+def post_dmbgn_cluster_preview(payload: ClusterCandidatePreviewRequest, request: Request):
+    require_staff(request)
+    body = payload.model_dump()
+    return preview_cluster_scores(get_dsn(request), body["kume"], body["adaylar"])
 
 
 @router.post("/tanimli-kuponlar")

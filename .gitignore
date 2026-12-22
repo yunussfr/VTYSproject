@@ -11,5 +11,5 @@ test-results/
 playwright-report/
 
 # Vitrin ürün görsellerinin yerel kopyası (scripts/vitrin_susleme.py --gorseller)
-/panel/gorseller/
+/vitrin/gorseller/
 e2e/.auth/
