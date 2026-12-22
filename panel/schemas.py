@@ -69,6 +69,7 @@ class OfferActionRequest(StrictBase):
 class InboxActionRequest(StrictBase):
     islem: str = Field(min_length=1, max_length=40)
     musteri_id: str = Field(min_length=1, max_length=120)
+    baglanti_musteri_id: str | None = Field(default=None, min_length=1, max_length=120)
     urun_id: str | None = None
     oturum_id: str | None = None
 

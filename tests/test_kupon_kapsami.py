@@ -33,7 +33,7 @@ class CouponScopeTests(unittest.TestCase):
 
         for module in (puan, katalog, kume_teklif):
             self.enterContext(patch.object(module, "db_connect", borrow))
-        self.customer, self.other, self.product = [uuid4().hex for _ in range(3)]
+        self.customer, self.other, self.product = [f"{prefix}-{uuid4().hex}" for prefix in ("m", "a", "urun")]
         conn.execute("INSERT INTO vtysp.kullanicilar(musteri_id) VALUES (%s),(%s)", (self.customer, self.other))
         conn.execute("INSERT INTO vtysp.urunler(urun_id,ad) VALUES (%s,'Kapsam testi')", (self.product,))
         self.now = datetime.now(timezone.utc).replace(microsecond=0)
@@ -86,3 +86,45 @@ class CouponScopeTests(unittest.TestCase):
         self.assertEqual([r["indirim_tutari"] for r in self.choices()], ["5.00", "5.00"])
         self.conn.execute("UPDATE vtysp.kampanyalar SET aktif=false WHERE kampanya_id='genel-sepet'")
         self.assertEqual(self.choices(), [])
+
+    def test_connected_coupon_reaches_only_strongest_neighbour(self):
+        self.assertIsNone(kume_teklif.coupon_history(DSN, self.customer)["baglanti"])
+        incoming, outgoing, tied = self.other, f"z-{uuid4().hex}", f"n-{uuid4().hex}"
+        for customer in (outgoing, tied):
+            self.conn.execute("INSERT INTO vtysp.kullanicilar(musteri_id) VALUES (%s)", (customer,))
+        # Aynı ağırlıktaki iki bağdan kimliği küçük olan kazanır. Her iki yön de taranır.
+        for customer, weight in [(incoming, "0.95"), (tied, "0.95"), (outgoing, "0.80")]:
+            source, target = sorted([self.customer, customer])
+            self.conn.execute("""
+                INSERT INTO vtysp.musteri_korelasyon_baglari(kaynak_musteri_id, hedef_musteri_id, weight)
+                VALUES (%s,%s,%s)
+            """, (source, target, weight))
+        neighbour = kume_teklif.coupon_history(DSN, self.customer)["baglanti"]
+        self.assertEqual((neighbour["musteri_id"], neighbour["agirlik"]), (incoming, 0.95))
+
+        first, second = self.choices()
+
+        def send(recipient):
+            rows = [dict({k: item[k] for k in FIELDS}, **self.period, musteri_id=recipient,
+                         satir_anahtari=f"aday-{i}") for i, item in enumerate((first, second), 1)]
+            return puan.decide(DSN, dict(islem="tanimla", musteri_id=recipient, urun_id=self.product,
+                                       baglanti_musteri_id=self.customer,
+                                       parti=dict(satirlar=rows, teklif_kesimi=self.now.isoformat())))
+
+        with self.assertRaises(OfferError):
+            send(outgoing)
+        publication = send(incoming)
+        self.assertEqual(self.conn.execute(
+            "SELECT baglanti_musteri_id FROM vtysp.puan_teklifleri WHERE parti_id=%s",
+            (publication["parti_id"],),
+        ).fetchone(), (self.customer,))
+        delivered = puan.inbox(DSN, incoming, self.product)["kuponlar"]
+        self.assertEqual({r["kupon_id"] for r in delivered}, {first["kupon_id"], second["kupon_id"]})
+        for customer in (self.customer, outgoing, tied):
+            self.assertFalse(puan.inbox(DSN, customer, self.product)["kuponlar"])
+        self.assertEqual({r["kaynak"] for r in kume_teklif.coupon_history(DSN, incoming)["kayitlar"]},
+                         {"Bağlantı üzerinden"})
+
+        puan.decide(DSN, dict(islem="kabul", musteri_id=incoming, urun_id=self.product,
+                              skor_id=delivered[0]["skor_id"]), store=True)
+        self.assertEqual(len(puan.inbox(DSN, incoming, self.product)["kuponlar"]), 1)

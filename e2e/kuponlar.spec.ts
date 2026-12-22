@@ -163,15 +163,11 @@ test('müşteri seçmeden küme kuponu tanımlama, onaylayan kullanır reddeden 
   test.setTimeout(90000);
   await page.route('https://fonts.googleapis.com/**', route => route.fulfill({contentType:'text/css', body:''}));
 
-  // 1. Seçili müşteri varken küme modu engellenir; seçimi kaldırınca açılır
-  await page.goto('/?musteri=demo-musteri-001#/kupon-girisi');
-  await page.locator('#target-mode').selectOption('cluster');
-  await expect(page.locator('#cluster-clear-notice')).toContainText('Küme kuponu için seçili müşteri olmamalıdır');
-  await expect(page.locator('#submit')).toBeDisabled();
-  await page.locator('#cluster-clear-notice').getByRole('button', { name: 'Müşteri seçimini kaldır ve devam et' }).click();
+  // 1. Bağımsız küme seçimi müşteri seçilmediğinde açılır
+  await page.goto('/#/kupon-girisi');
   await expect(page.locator('#current-customer')).toHaveText('Müşteri seçilmedi');
-  await expect(page.locator('#cluster-clear-notice')).toBeHidden();
-  await expect(page.locator('#target-mode')).toHaveValue('cluster');
+  await expect(page.locator('#target-mode')).toBeHidden();
+  await expect(page.locator('#target-cluster')).toBeVisible();
   await expect(page.locator('#submit')).toBeEnabled();
 
   // 2. Doğrudan müşteri seçili olmadan Yeni Müşteri Kümesine (1) henüz tanımlı olmayan bir kupon tanımla

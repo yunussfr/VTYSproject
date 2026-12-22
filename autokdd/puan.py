@@ -174,7 +174,7 @@ def sample(conn, customer, product, points):
                 indirim_tutari=f"{discount}.00", minimum_sepet_tutari=f"{minimum}.00", para_birimi="TRY")
 
 
-def issue(conn, customer, product, points, store, previous=None, batch=None):
+def issue(conn, customer, product, points, store, previous=None, batch=None, linked_from=None):
     if not product or not conn.execute("SELECT 1 FROM vtysp.urunler WHERE urun_id=%s", (product,)).fetchone():
         raise OfferError("Ürün seçin.")
     pid = "puan-" + uuid4().hex
@@ -220,8 +220,11 @@ def issue(conn, customer, product, points, store, previous=None, batch=None):
         conn.row_factory = dict_row
     if not result.get("kaydedildi"):
         raise OfferError("Kuponlar kaydedilemedi.")
-    conn.execute("INSERT INTO vtysp.puan_teklifleri VALUES (%s,%s,%s,%s)",
-                 (pid, points, "vitrin" if store else "panel", previous))
+    conn.execute("""
+        INSERT INTO vtysp.puan_teklifleri
+            (parti_id, teklif_puani, kaynak, onceki_teklif_id, baglanti_musteri_id)
+        VALUES (%s,%s,%s,%s,%s)
+    """, (pid, points, "vitrin" if store else "panel", previous, linked_from))
     return pid
 
 
@@ -344,8 +347,15 @@ def decide(dsn, body, store=False):
         if action == "tanimla" and not store:
             if not isinstance(body.get("parti"), dict):
                 raise OfferError("Kupon listesi gerekli.")
+            linked_from = body.get("baglanti_musteri_id")
+            if linked_from is not None:
+                recipient = conn.execute(
+                    "SELECT musteri_id FROM vtysp.en_guclu_musteri_bagi(%s)", (linked_from,),
+                ).fetchone()
+                if not recipient or recipient["musteri_id"] != customer:
+                    raise OfferError("En güçlü bağlantı değişti veya bulunamadı. Alıcıyı yeniden seçin.")
             try:
-                pid = issue(conn, customer, product, points, False, batch=body["parti"])
+                pid = issue(conn, customer, product, points, False, batch=body["parti"], linked_from=linked_from)
             except (KeyError, TypeError) as exc:
                 raise OfferError("Kupon listesi geçersiz.") from exc
             return dict(parti_id=pid, mesaj="Kuponlar tanımlandı.")

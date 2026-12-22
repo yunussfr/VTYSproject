@@ -4,9 +4,12 @@ WITH yayinlar AS (
            r.musteri_id, r.urun_id, r.kupon_id, r.gecerlilik_baslangici, r.gecerlilik_bitisi,
            r.yayin_zamani, r.karar, r.karar_zamani, r.teklif_id, NULL::smallint AS cluster_id,
            CASE WHEN r.tur IN ('sabit_dmbgn','hazir_dmbgn') THEN 'Model'
+                WHEN pt.baglanti_musteri_id IS NOT NULL THEN 'Bağlantı üzerinden'
                 WHEN r.puan_kaynagi='vitrin' THEN 'Vitrin' ELSE 'Doğrudan' END AS kaynak,
            CASE WHEN r.tur IN ('sabit_dmbgn','hazir_dmbgn') THEN r.skor::float END AS skor
     FROM vtysp.kisisel_kupon_kayitlari r
+    JOIN vtysp.skorlar sc USING (skor_id)
+    LEFT JOIN vtysp.puan_teklifleri pt ON pt.parti_id=sc.parti_id
     WHERE (%(musteri)s='' OR r.musteri_id=%(musteri)s) AND %(kapsam)s<>'kume'
     UNION ALL
     SELECT 'kume', t.teklif_id::text, NULL, t.urun_id, t.kupon_id,

@@ -16,9 +16,9 @@ HISTORY = (Path(__file__).resolve().parents[1] / "sql/kupon_gecmisi.sql").read_t
 
 def coupon_history(dsn, customer="", scope=""):
     if not dsn:
-        return dict(kume=None, kayitlar=[])
+        return dict(kume=None, baglanti=None, kayitlar=[])
     with db_connect(dsn, row_factory=dict_row) as conn:
-        group = None
+        group = connection = None
         if customer:
             group = conn.execute("""
                 SELECT m.cluster_id, m.segment_adi FROM vtysp.kullanicilar u
@@ -27,9 +27,14 @@ def coupon_history(dsn, customer="", scope=""):
             """, (customer,)).fetchone()
             if not group:
                 raise ValueError("Müşteri bulunamadı.")
+            connection = conn.execute("""
+                SELECT b.musteri_id, p.ad_soyad, b.weight::float AS agirlik
+                FROM vtysp.en_guclu_musteri_bagi(%s) b
+                LEFT JOIN vtysp.musteri_profilleri p USING (musteri_id)
+            """, (customer,)).fetchone()
         rows = conn.execute(HISTORY, dict(musteri="" if scope == "tum" else customer, kapsam=scope,
                                           kume=group["cluster_id"] if group else None)).fetchall()
-        return dict(kume=group, kayitlar=rows)
+        return dict(kume=group, baglanti=connection, kayitlar=rows)
 
 
 def check_target(conn, cluster, customer, product, coupons):

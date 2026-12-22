@@ -11,6 +11,7 @@ const ROUTES = ['musteriler', 'genel', 'kupon-girisi', 'kayitli', 'tahminler'];
 let revision = 0, selectedCustomer = '', historyRevision = 0;
 let profileRevision = 0, predictionRevision = 0, eventsRevision = 0, currentProfile = null;
 let customerViewMode = 'list', totalCustomerCount = 0, customerSpace = null, recordingEnabled = true;
+let modelEntry = false;
 
 async function requestJson(path, params = {}, options) {
   const query = new URLSearchParams(params).toString();
@@ -87,15 +88,24 @@ function currentRoute() {
   return ROUTES.includes(name) ? name : 'musteriler';
 }
 
+const modelRoute = () => currentRoute() === 'kupon-girisi'
+  && new URLSearchParams(location.hash.split('?')[1]).get('model') === '1';
+
 function syncUrl() {
   const params = new URLSearchParams(location.search);
   if (selectedCustomer) params.set('musteri', selectedCustomer); else params.delete('musteri');
   const query = params.toString();
-  history.replaceState(null, '', location.pathname + (query ? '?' + query : '') + '#/' + currentRoute());
+  history.replaceState(null, '', location.pathname + (query ? '?' + query : '') + '#/' + currentRoute()
+    + (modelRoute() ? '?model=1' : ''));
 }
 
 function render(focus) {
   const route = currentRoute();
+  const nextModelEntry = Boolean(selectedCustomer && modelRoute());
+  if (nextModelEntry !== modelEntry) {
+    modelEntry = nextModelEntry;
+    applyTargetModeUI(route === 'kupon-girisi');
+  }
   $('customer-back').hidden = route === 'musteriler';
   if (route === 'genel') showInbox($('panel-coupons'), selectedCustomer);
   if (route === 'kupon-girisi') {
@@ -296,12 +306,11 @@ function selectCustomer(customer, {open = false} = {}) {
   if (customerSpace) customerSpace.setSelected(customer);
   if (changed) {
     $('target-mode').value = 'manual';
-    memberCluster = null;
+    couponTargets = null;
     $('history-scope').value = '';
     currentProfile = null;
     updateContext(null);
     applyTargetModeUI(false);
-    renderGuidance();
     candidateCoupons.clear();
     $('rows').replaceChildren();
     $('saved-manual-offer').replaceChildren();
@@ -317,9 +326,10 @@ function selectCustomer(customer, {open = false} = {}) {
   if (open) go('genel'); else { syncUrl(); render(false); }
 }
 
-function clearSelectedCustomer({ reloadCatalog = false } = {}) {
+function clearSelectedCustomer() {
   selectedCustomer = '';
-  memberCluster = null;
+  couponTargets = null;
+  couponPicker.clear();
   $('history-scope').value = '';
   currentProfile = null;
   setStoredCustomer('');
@@ -338,10 +348,9 @@ function clearSelectedCustomer({ reloadCatalog = false } = {}) {
   setCount('nav-count-saved', 0);
   setCount('nav-count-model', 0);
   syncUrl();
+  applyTargetModeUI(false);
   render(false);
-  if (reloadCatalog) {
-    loadProductOptions('').then(() => couponPicker.restart()).catch(() => {});
-  }
+  loadCatalog();
 }
 
 $('customer-back').addEventListener('click', () => {
@@ -691,10 +700,12 @@ function readyChips() {
 }
 
 function switchToCluster() {
-  clearSelectedCustomer();
-  $('target-mode').value = 'cluster';
-  $('target-mode').onchange();
-  if (currentRoute() !== 'kupon-girisi') go('kupon-girisi');
+  $('target-mode').value = 'member';
+  if (modelRoute()) location.hash = '#/kupon-girisi';
+  else {
+    applyTargetModeUI();
+    go('kupon-girisi');
+  }
 }
 
 function renderGuidance() {
@@ -708,7 +719,7 @@ function renderGuidance() {
     cluster.onclick = switchToCluster;
     const chips = readyChips();
     const manual = el('button', {type:'button', class:'btn-sm', text:'Müşteriye kupon tanımla'});
-    manual.onclick = () => { $('target-mode').value = 'manual'; $('target-mode').onchange(); };
+    manual.onclick = () => { $('target-mode').value = 'manual'; location.hash = '#/kupon-girisi'; };
     box.replaceChildren(el('div', {class:'empty'},
       el('b', {text:noSource ? 'Bu müşteriye kişiye özel model teklifi yapılamıyor' : 'Puanlanabilecek yeni kupon kalmadı'}),
       noSource ? 'Model için geçmiş kupon oturumu veya vitrin davranışı gerekiyor.'
@@ -720,8 +731,7 @@ function renderGuidance() {
   if (!hint) return;
   if (sessions > 0) {
     hint.textContent = 'Bu müşterinin ' + number(sessions) + ' uygun kaynak oturumu var. “Kupon girişi”nde uygun kuponları seçip modelle puanlayın; sonuç burada ve “Kayıtlı adaylar”da görünür.';
-    const link = el('a', {class:'btn btn-sm primary', href:'#/kupon-girisi', text:'Kupon girişinde puanla'});
-    link.onclick = () => { $('target-mode').value = 'person'; applyTargetModeUI(); };
+    const link = el('a', {class:'btn btn-sm primary', href:'#/kupon-girisi?model=1', text:'Kupon girişinde puanla'});
     action.replaceChildren(link);
   } else if (noSource) {
     hint.textContent = 'Bu müşterinin DMBGN kaynak verisi yok; model kişiye özel puan üretemez. Aşağıdaki hazır müşterilerden birini seçin ya da kümeye teklif yapın.';
@@ -756,10 +766,13 @@ function couponItem(coupon) {
     el('div', {text:couponCode(coupon.kupon_id, coupon.kampanya_id) + (coupon.oturum_id ? ' · kaynak oturum hazır (' + coupon.veri_bolumu + ')' : '')}), button);
 }
 
-const personMode = () => $('target-mode').value === 'person';
-const memberMode = () => $('target-mode').value === 'member';
-const clusterId = () => memberMode() ? memberCluster?.cluster_id : Number($('target-cluster').value);
-let memberCluster = null, noModelOptions = false;
+const targetMode = () => !selectedCustomer ? 'cluster' : modelEntry ? 'person' : $('target-mode').value;
+const personMode = () => targetMode() === 'person';
+const memberMode = () => targetMode() === 'member';
+const linkedMode = () => targetMode() === 'linked';
+const clusterId = () => memberMode() ? couponTargets?.kume?.cluster_id : Number($('target-cluster').value);
+const recipientId = () => linkedMode() ? couponTargets?.baglanti?.musteri_id : selectedCustomer;
+let couponTargets = null, noModelOptions = false, publishing = false;
 const couponPicker = pager('coupon-picker',
   (sonra, ara) => {
     const urun = $('product').value;
@@ -768,9 +781,8 @@ const couponPicker = pager('coupon-picker',
       if (!selectedCustomer) return Promise.resolve({kuponlar: [], sonraki: null});
       return get('/dmbgn/uygun-kuponlar', {musteri: selectedCustomer, urun, sonra, ara});
     }
-    const manual = $('target-mode').value === 'manual';
-    const target = manual ? {musteri:selectedCustomer} : {kume:clusterId()};
-    if (manual ? !target.musteri : target.kume == null) return Promise.resolve({kuponlar:[], sonraki:null});
+    const target = memberMode() || targetMode() === 'cluster' ? {kume:clusterId()} : {musteri:recipientId()};
+    if (!target.musteri && target.kume == null) return Promise.resolve({kuponlar:[], sonraki:null});
     return sonra || ara || currentRoute() !== 'kupon-girisi'
       ? get('/kuponlar', {urun, sonra, ara, ...target})
       : requestJson('/kuponlar/hazirla', {urun, ...target}, {method:'POST'});
@@ -778,7 +790,7 @@ const couponPicker = pager('coupon-picker',
   shown => number(shown) + ' uygun kupon gösteriliyor',
   () => personMode()
     ? (sourceSessions() === 0 || noModelOptions ? '' : 'Bu ürün için uygun model kuponu bulunamadı. Başka bir ürün seçin veya kişiye doğrudan kupon tanımlayın.')
-    : 'Bu ürün için kupon bulunamadı.');
+    : (linkedMode() && !recipientId()) || (memberMode() && clusterId() == null) ? '' : 'Bu ürün için kupon bulunamadı.');
 
 const dateParts = new Intl.DateTimeFormat('en', {timeZone:'Europe/Istanbul', year:'numeric', month:'2-digit', day:'2-digit'})
   .formatToParts(new Date());
@@ -851,14 +863,14 @@ function nextDay(date) {
   return d.toISOString().split('T')[0];
 }
 
-function build() {
+function build(customer = selectedCustomer) {
   const id = 'elle-' + crypto.randomUUID();
   const time = $('day').value + 'T10:00:00+03:00';
   const rows = candidateCards().map((card, index) => {
     const val = name => field(card, name).value;
     const item = candidateCoupons.get(val('kupon_id'));
     return {...Object.fromEntries(catalogFields.map(key => [key, item[key]])),
-      satir_anahtari:'aday-' + (index + 1), musteri_id:selectedCustomer,
+      satir_anahtari:'aday-' + (index + 1), musteri_id:customer,
       gecerlilik_baslangici:val('start') + 'T00:00:00+03:00',
       gecerlilik_bitisi:nextDay(val('end')) + 'T00:00:00+03:00'};
   });
@@ -1072,15 +1084,19 @@ async function loadCouponHistory() {
   try {
     const data = await get('/kupon-gecmisi', {musteri:customer, kapsam:scope});
     if (current !== couponHistoryRevision || customer !== selectedCustomer) return;
-    const changed = memberMode() && memberCluster?.cluster_id !== data.kume?.cluster_id;
-    memberCluster = data.kume;
-    if (changed) {
-      $('target-mode').value = 'manual';
-      applyTargetModeUI();
-      show('Müşterinin kümesi değişti. Hedefi yeniden seçin.');
+    const previous = memberMode() ? couponTargets?.kume?.cluster_id : couponTargets?.baglanti?.musteri_id;
+    couponTargets = {kume:data.kume, baglanti:data.baglanti};
+    const resolved = memberMode() ? clusterId() : recipientId();
+    syncTargetModeAccess();
+    if ((memberMode() || linkedMode()) && previous !== resolved) {
+      candidateCoupons.clear();
+      $('rows').replaceChildren();
+      reset();
+      couponPicker.restart();
+      if (previous != null) show('Kupon alıcısı değişti. Kuponları yeniden seçin.');
     }
-    updateMemberOption();
-    hint.textContent = (!allCustomers ? customer + ' · ' + memberCluster.segment_adi + ' kümesi · Müşterinin kendi kararları'
+    hint.textContent = (!allCustomers ? [customer, data.kume && data.kume.segment_adi + ' kümesi',
+      'Müşterinin kendi kararları'].filter(Boolean).join(' · ')
       : 'Tüm müşteriler · Küme satırlarında toplam onay ve ret sayıları') + ' · Son 100 kayıt';
     target.replaceChildren(data.kayitlar.length
       ? table(['Hedef / Kaynak', 'Ürün / Kupon', 'İndirim', 'Geçerlilik', 'Müşteri kararı', 'Yayın zamanı'],
@@ -1088,8 +1104,11 @@ async function loadCouponHistory() {
       : el('div', {class:'card-body'}, emptyState('Bu kapsamda kupon kaydı yok',
           'Kupon tanımladığınızda yayın bilgileri ve müşteri kararları burada görünür.')));
   } catch {
-    if (current === couponHistoryRevision)
+    if (current === couponHistoryRevision && customer === selectedCustomer) {
+      if (!couponTargets) couponTargets = {error:true};
+      syncTargetModeAccess();
       target.replaceChildren(el('p', {class:'card-body bad', text:'Kupon geçmişi yüklenemedi.'}));
+    }
   }
 }
 $('history-scope').onchange = loadCouponHistory;
@@ -1160,12 +1179,7 @@ function renderClusterOffer(host, offer, hasNext, nextOffer) {
 $('form').onsubmit = async event => {
   event.preventDefault();
   if ($('submit').disabled) return;
-  const mode = $('target-mode').value;
-  if ((mode === 'person' || mode === 'manual') && !selectedCustomer) return go('musteriler');
-  if (mode === 'cluster' && selectedCustomer) {
-    show('Küme kuponu oluşturmak için önce seçili müşteriyi kaldırın.');
-    return;
-  }
+  const mode = targetMode();
   if (!candidateCards().length) {
     show('En az bir kupon adayı ekleyin. Uygun kuponlardan “Adaya ekle” ile seçebilirsiniz.');
     $('coupon-picker').querySelector('input').focus();
@@ -1173,39 +1187,42 @@ $('form').onsubmit = async event => {
   }
   reset();
   const current = revision;
-  const submit = $('submit');
-  const label = submit.textContent;
-  submit.disabled = true;
-  $('cluster-eval').disabled = true;
-  submit.textContent = 'İşleniyor…';
+  publishing = true;
+  syncTargetModeAccess();
   try {
-    if (mode === 'manual') {
-      const customer = selectedCustomer;
-      const data = await couponAction(customer, 'tanimla', {urun_id:$('product').value, parti:build()});
-      if (customer !== selectedCustomer) return;
+    if (mode === 'manual' || mode === 'linked') {
+      const recipient = recipientId();
+      const recipientName = couponTargets?.baglanti?.ad_soyad || recipient;
+      const data = await couponAction(recipient, 'tanimla', {urun_id:$('product').value, parti:build(recipient),
+        ...(mode === 'linked' ? {baglanti_musteri_id:selectedCustomer} : {})});
+      if (current !== revision) return;
       candidateCoupons.clear();
       $('rows').replaceChildren();
       reset();
       couponPicker.restart();
-      show(data.mesaj, false);
-      loadModelAndSaved(customer);
-      go('genel');
+      if (mode === 'linked') {
+        show('Kuponlar ' + recipientName + ' adlı müşteriye gönderildi.', false);
+        loadCouponHistory();
+      } else {
+        show(data.mesaj, false);
+        loadModelAndSaved(recipient);
+        go('genel');
+      }
     } else if (mode === 'person') await evaluatePerson(current);
     else await defineClusterCoupons(current);
   } catch (error) {
-    if (current === revision) show(error.message || 'Teklif alınamadı. Model servisini ve bağlantıyı kontrol edin.');
+    if (current === revision) {
+      show(error.message || 'Kupon işlemi tamamlanamadı.');
+      if (mode === 'linked' || mode === 'member') loadCouponHistory();
+    }
   } finally {
-    submit.textContent = label;
+    publishing = false;
     syncTargetModeAccess();
   }
 };
 
 $('cluster-eval').onclick = async () => {
-  if ($('cluster-eval').disabled || $('target-mode').value !== 'cluster') return;
-  if (selectedCustomer) {
-    show('Küme teklifi değerlendirmek için önce seçili müşteriyi kaldırın.');
-    return;
-  }
+  if ($('cluster-eval').disabled || targetMode() !== 'cluster') return;
   if (!candidateCards().length) {
     show('En az bir kupon adayı ekleyin. Uygun kuponlardan “Adaya ekle” ile seçebilirsiniz.');
     $('coupon-picker').querySelector('input').focus();
@@ -1215,14 +1232,15 @@ $('cluster-eval').onclick = async () => {
   const current = revision;
   const btn = $('cluster-eval');
   const label = btn.textContent;
-  btn.disabled = true;
-  $('submit').disabled = true;
+  publishing = true;
+  syncTargetModeAccess();
   btn.textContent = 'Değerlendiriliyor…';
   try {
     await evaluateCluster(current);
   } catch (error) {
     if (current === revision) show(error.message || 'Küme teklifi değerlendirilemedi.');
   } finally {
+    publishing = false;
     btn.textContent = label;
     syncTargetModeAccess();
   }
@@ -1240,80 +1258,56 @@ $('panel-example').onclick = async () => {
 
 function applyTargetModeUI(reloadCatalog = true) {
   noModelOptions = false;
-  const mode = $('target-mode').value;
-  const cluster = mode === 'cluster';
-  const member = mode === 'member';
-  const manual = mode === 'manual';
-  $('panel-example').hidden = !manual || !selectedCustomer;
-  $('cluster-label').hidden = !cluster;
-  $('cluster-eval').hidden = !cluster;
-  $('only-eligible-label').hidden = !personMode();
   $('candidate-note').textContent = personMode() ? 'Teklif yalnız bu adaylar arasından seçilir.' : 'Her kupon için geçerlilik tarihlerini kontrol edin.';
-  $('coupon-picker-note').textContent = cluster
-    ? 'Küme kuponu tanımlarken ürünün tüm atanabilir kuponları listelenir. Tanımlanan kuponlar o kümedeki müşterilerin hesabında görünür.'
-    : 'Model yalnız geçmiş oturum veya vitrin davranışı bulunan uygun kuponları puanlar. Daha fazla seçenek için “Yalnız seçili müşteriye” geçin.';
-  $('submit').textContent = cluster ? 'Kümeye kuponu tanımla' : 'Modelle puanla ve teklif al';
-  $('submit-hint').textContent = cluster
-    ? 'Seçilen kuponlar doğrudan kümeye tanımlanır. Kümedeki müşteriler hesaplarında görüp onaylarsa kullanabilir, reddederse kullanamaz.'
-    : 'Adaylar modelle puanlanır, kaydedilir ve en yüksek puanlı kupon teklif edilir.';
-  if (manual) {
-    $('coupon-picker-note').textContent = 'Ürün için bir veya daha fazla kupon seçin. Her biri vitrinde ayrı ayrı kabul edilebilir.';
-    $('submit').textContent = 'Kuponları tanımla';
-    $('submit-hint').textContent = 'Seçilen kuponlar müşterinin hesabında karar bekleyecek.';
-  }
-  if (member) {
-    $('coupon-picker-note').textContent = 'Bu kuponlar ' + memberCluster.segment_adi + ' kümesinin tüm üyelerine gönderilir.';
-    $('submit').textContent = memberCluster.segment_adi + ' kümesine tanımla';
-    $('submit-hint').textContent = 'Kümedeki her müşteri kuponu kendi hesabında onaylayabilir veya reddedebilir.';
-  }
+  $('coupon-picker-note').textContent = personMode()
+    ? 'Model, geçmiş oturumu veya vitrin davranışı olan kuponları puanlar.'
+    : 'Ürün için bir veya daha fazla kupon seçin.';
   syncTargetModeAccess();
+  renderGuidance();
   if (reloadCatalog) {
     $('coupon-picker').querySelector('input[type=search]').value = '';
     candidateCoupons.clear();
     $('rows').replaceChildren();
     reset();
-    renderGuidance();
     loadCatalog();
   }
 }
 
-function updateMemberOption() {
-  const opt = $('target-mode').querySelector('option[value="member"]');
-  opt.disabled = !selectedCustomer || !memberCluster;
-  opt.textContent = memberCluster ? 'Müşterinin kümesine · ' + memberCluster.segment_adi : 'Seçili müşterinin kümesine';
-}
-
 function syncTargetModeAccess() {
-  const select = $('target-mode');
-  const personOpt = select.querySelector('option[value="person"]');
-  const manualOpt = select.querySelector('option[value="manual"]');
-  const hasCustomer = Boolean(selectedCustomer);
-  personOpt.disabled = !hasCustomer;
-  manualOpt.disabled = !hasCustomer;
-  updateMemberOption();
-  if (!hasCustomer && select.value !== 'cluster') {
-    select.value = 'cluster';
-    applyTargetModeUI(false);
-    return;
+  const cluster = targetMode() === 'cluster';
+  const member = memberMode();
+  const linked = linkedMode();
+  const group = couponTargets?.kume;
+  const connection = couponTargets?.baglanti;
+  $('target-mode-label').hidden = cluster || personMode();
+  $('panel-example').hidden = targetMode() !== 'manual';
+  $('cluster-label').hidden = !cluster;
+  $('cluster-eval').hidden = !cluster;
+  $('dmbgn-service-status').hidden = !personMode();
+  $('only-eligible-label').hidden = !personMode();
+
+  const detail = $('target-detail');
+  detail.hidden = !member && !linked;
+  if (member || linked) {
+    if (!couponTargets) detail.textContent = 'Alıcı bilgisi yükleniyor…';
+    else if (couponTargets.error) detail.textContent = 'Alıcı bilgisi alınamadı. Kupon geçmişini yenileyin.';
+    else if (member) detail.textContent = group
+      ? 'Kuponlar ' + group.segment_adi + ' kümesinin üyelerine gönderilecek.'
+      : 'Bu müşterinin kümesi bulunamadı.';
+    else detail.textContent = connection
+      ? 'Kuponlar ' + (connection.ad_soyad ? connection.ad_soyad + ' (' + connection.musteri_id + ')' : connection.musteri_id)
+        + ' hesabına gönderilecek.'
+      : 'Bu müşterinin kayıtlı bağlantısı yok.';
   }
-  const blockedCluster = select.value === 'cluster' && hasCustomer;
-  const notice = $('cluster-clear-notice');
-  notice.hidden = !blockedCluster;
-  if (blockedCluster) {
-    const clearBtn = el('button', {type:'button', class:'btn-sm primary', text:'Müşteri seçimini kaldır ve devam et'});
-    clearBtn.onclick = () => {
-      clearSelectedCustomer({ reloadCatalog: true });
-      select.value = 'cluster';
-      applyTargetModeUI(false);
-    };
-    const label = currentProfile?.ad_soyad ? `${currentProfile.ad_soyad} (${selectedCustomer})` : selectedCustomer;
-    notice.replaceChildren(el('div', {class:'empty'},
-      el('b', {text:'Küme kuponu için seçili müşteri olmamalıdır'}),
-      `Şu an ${label} seçili. Bir müşteri kümesine kupon tanımlamak için önce müşteri seçimini kaldırın.`,
-      el('div', {class:'model-samples'}, clearBtn)));
-  }
-  $('submit').disabled = blockedCluster;
-  $('cluster-eval').disabled = blockedCluster;
+  $('submit').disabled = publishing || (member && !group) || (linked && !connection);
+  $('cluster-eval').disabled = publishing;
+  $('submit').textContent = publishing ? 'İşleniyor…'
+    : personMode() ? 'Modelle puanla ve teklif al'
+    : member && group ? group.segment_adi + ' kümesine gönder'
+    : cluster ? 'Kümeye kuponu tanımla' : 'Kuponları gönder';
+  $('submit-hint').textContent = personMode() ? 'En yüksek puanlı kupon teklif edilir.'
+    : cluster || member ? 'Kümedeki her müşteri kuponu kendi hesabında onaylayabilir veya reddedebilir.'
+    : 'Seçilen kuponlar alıcının hesabında karar bekleyecek.';
 }
 
 $('target-mode').onchange = () => applyTargetModeUI(true);

@@ -209,24 +209,22 @@
       <div class="page-head">
         <div>
           <h1 id="h-kupon">Kupon girişi</h1>
-          <p>Kuponu bir kişiye veya bir kümenin tüm üyelerine tanımlayın. Model önerisi için müşterinin geçmiş davranışları kullanılır.</p>
         </div>
       </div>
-      <p class="service-status" id="dmbgn-service-status" role="status">Model servisi denetleniyor…</p>
+      <p class="service-status" id="dmbgn-service-status" role="status" hidden>Model servisi denetleniyor…</p>
       <form id="form" class="card" novalidate>
         <ol class="steps card-body">
           <li>
             <div class="step-head"><span class="step-num">1</span><h2>Teklif hedefi, ürün ve gün</h2></div>
             <div class="settings settings-target" style="margin-top:var(--space-4)">
-              <label>Teklif türü<select id="target-mode">
-                <option value="manual">Yalnız seçili müşteriye</option>
-                <option value="member" disabled>Seçili müşterinin kümesine</option>
-                <option value="cluster">Bir müşteri kümesine</option>
-                <option value="person">Seçili müşteriye model önerisi</option>
+              <label id="target-mode-label">Kupon alıcısı<select id="target-mode">
+                <option value="manual">Müşterinin kendisine</option>
+                <option value="member">Müşterinin kümesine</option>
+                <option value="linked">En güçlü bağlantısı olan kişiye</option>
               </select></label>
               <label id="cluster-label" hidden>Küme<select id="target-cluster"><option value="0">Premium · Sadık Müşteri Kümesi</option><option value="1">Yeni Müşteri Kümesi</option><option value="2">Standart Müşteri Kümesi</option></select></label>
             </div>
-            <div id="cluster-clear-notice" style="margin-top:var(--space-4)" hidden></div>
+            <p id="target-detail" class="muted step-note" role="status" hidden></p>
             <div class="settings settings-product" style="margin-top:var(--space-4)">
               <div class="product-picker">
                 <label for="product-search">Ürün ara ve seç</label>
@@ -238,11 +236,10 @@
             </div>
             <label class="inline-check" id="only-eligible-label"><input id="product-only-eligible" type="checkbox" checked> Yalnız seçili müşteriye uygun kuponu olan ürünler</label>
             <button type="button" id="panel-example" hidden>Puanla örnek teklif ekle</button>
-            <p class="muted step-note">Ürünler katalogdaki kupon sayısına göre sıralanır. Aşağıda yalnız seçilen hedefe uygun kuponlar görünür.</p>
           </li>
           <li id="coupon-picker">
             <div class="step-head"><span class="step-num">2</span><h2>Uygun kuponları seçin</h2></div>
-            <p class="muted step-note" id="coupon-picker-note">Seçili müşteriye teklifte yalnız müşterinin DMBGN kaynak oturumu ve teklif öncesi davranış verisi bulunan kuponlar listelenir.</p>
+            <p class="muted step-note" id="coupon-picker-note">Ürün için bir veya daha fazla kupon seçin.</p>
             <label class="search-field" style="margin-top:var(--space-4);max-width:440px">Kupon veya kampanya ara
               <input type="search" name="ara" placeholder="Kupon ya da kampanya kodu" autocomplete="off">
               <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
@@ -262,10 +259,10 @@
           </li>
         </ol>
         <div class="submit-bar">
-          <p id="submit-hint">Adaylar modelle puanlanır, kaydedilir ve en yüksek puanlı kupon teklif edilir.</p>
+          <p id="submit-hint">Seçilen kuponlar alıcının hesabında karar bekleyecek.</p>
           <div class="submit-actions">
             <button class="btn-lg" id="cluster-eval" type="button" hidden>Kayıtlı skorlarla değerlendir</button>
-            <button class="primary btn-lg" id="submit" type="submit">Modelle puanla ve teklif al</button>
+            <button class="primary btn-lg" id="submit" type="submit">Kuponları gönder</button>
           </div>
         </div>
       </form>
@@ -313,7 +310,7 @@
       <div class="page-head">
         <div>
           <h1 id="model-predictions-title">Model tahminleri</h1>
-          <p>Bu müşteri için kayıtlı DMBGN kupon kullanım olasılıkları. Yeni puanlama “Kupon girişi” ekranından yapılır.</p>
+          <p>Bu müşteri için kayıtlı DMBGN kupon kullanım olasılıkları.</p>
         </div>
         <span class="badge" id="model-customer-badge"></span>
       </div>

@@ -118,6 +118,9 @@ test.describe('Kupon girişi yönlendirmesi', () => {
   test('doğrudan tanımda en az iki uygun kupon ve müşterinin kendi kümesi görünür', async ({ page }) => {
     await page.goto('/?musteri=dmbgn-10007#/kupon-girisi');
     await expect(page.locator('#target-mode')).toHaveValue('manual');
+    await expect(page.locator('#target-mode option')).toHaveText([
+      'Müşterinin kendisine', 'Müşterinin kümesine', 'En güçlü bağlantısı olan kişiye',
+    ]);
     await expect(page.locator('#coupon-picker li button:enabled').nth(1)).toBeVisible({timeout:15000});
     await expect(page.locator('#coupon-picker')).not.toContainText(/Atanamaz|Kampanya pasif/);
     const group = await (await page.request.get('/kupon-gecmisi?musteri=dmbgn-10007')).json();
@@ -132,12 +135,19 @@ test.describe('Kupon girişi yönlendirmesi', () => {
     await expect(page.locator('#target-mode')).toHaveValue('member');
     const history = await (await page.request.get('/kupon-gecmisi')).json();
     await expect(page.locator('#accepted-cluster-offers tbody tr')).toHaveCount(history.kayitlar.length);
+    await page.locator('#target-mode').selectOption('linked');
+    if (group.baglanti) {
+      await expect(page.locator('#target-detail')).toContainText(group.baglanti.musteri_id);
+      await expect(page.locator('#coupon-picker li button:enabled').first()).toBeVisible();
+    } else {
+      await expect(page.locator('#target-detail')).toContainText('kayıtlı bağlantısı yok');
+      await expect(page.locator('#submit')).toBeDisabled();
+    }
     await yatayTasmaYok(page);
   });
 
   test('kaynak verisi olan müşteride uygun ürün ve kuponlar kendiliğinden gelir', async ({ page }) => {
-    await page.goto(`/?musteri=${KAYNAKLI}#/kupon-girisi`);
-    await page.locator('#target-mode').selectOption('person');
+    await page.goto(`/?musteri=${KAYNAKLI}#/kupon-girisi?model=1`);
     await expect(page.locator('#product-only-eligible')).toBeChecked();
     await expect(page.locator('#coupon-picker [data-list] li').first()).toBeVisible();
     await expect(page.locator('#coupon-picker [data-status]')).toContainText('uygun kupon gösteriliyor');
@@ -152,21 +162,18 @@ test.describe('Kupon girişi yönlendirmesi', () => {
   });
 
   test('kaynak verisi olmayan müşteride açıklama ve kümeye geçiş gösterilir', async ({ page }) => {
-    await page.goto(`/?musteri=${KAYNAKSIZ}#/kupon-girisi`);
-    await expect(page.locator('#coupon-picker li button:enabled').nth(1)).toBeVisible({timeout:15000});
-    await page.locator('#target-mode').selectOption('person');
+    await page.goto(`/?musteri=${KAYNAKSIZ}#/kupon-girisi?model=1`);
     const kutu = page.locator('#person-unavailable');
     await expect(kutu).toContainText('kişiye özel model teklifi yapılamıyor');
     await kutu.getByRole('button', { name: 'Kümeye teklif yap' }).click();
-    await expect(page.locator('#target-mode')).toHaveValue('cluster');
-    await expect(page.locator('#cluster-label')).toBeVisible();
+    await expect(page.locator('#target-mode')).toHaveValue('member');
+    await expect(page.locator('#target-mode')).toBeVisible();
     await expect(kutu).toBeHidden();
     await expect(page.locator('#coupon-picker [data-list] li').first()).toBeVisible();
   });
 
   test('aday eklemeden gönderim ne yapılacağını söyler', async ({ page }) => {
-    await page.goto(`/?musteri=${KAYNAKLI}#/kupon-girisi`);
-    await page.locator('#target-mode').selectOption('person');
+    await page.goto(`/?musteri=${KAYNAKLI}#/kupon-girisi?model=1`);
     await page.getByRole('button', { name: 'Modelle puanla ve teklif al' }).click();
     await expect(page.locator('#result')).toContainText('En az bir kupon adayı ekleyin');
   });
@@ -175,8 +182,7 @@ test.describe('Kupon girişi yönlendirmesi', () => {
     test.skip(!yazabilir, 'Veritabanına teklif yazar; VTYS_E2E_YAZ=1 ile çalıştırın.');
     const durum = await (await request.get('/dmbgn/durum')).json();
     test.skip(!durum.hazir, 'Model servisi veya kaynak arşivi hazır değil.');
-    await page.goto(`/?musteri=${KAYNAKLI}#/kupon-girisi`);
-    await page.locator('#target-mode').selectOption('person');
+    await page.goto(`/?musteri=${KAYNAKLI}#/kupon-girisi?model=1`);
     await page.locator('#coupon-picker [data-list] li button:not([disabled])').first().click();
     await page.getByRole('button', { name: 'Modelle puanla ve teklif al' }).click();
     const sonuc = page.locator('#offer-result');
