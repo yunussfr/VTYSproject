@@ -166,3 +166,45 @@ button.store-menu-link{width:100%;border:0;background:transparent;font:inherit;f
 @media (max-width:860px){
   .store-sim-grid,.store-sim-row{grid-template-columns:minmax(0,1fr)}
 }
+
+/* Yıldızlı teklif gezgini ve karşılaştırma şeridi */
+.coupon-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.badge-star { background: #fff4cc; color: #7a5200; border: 1px solid #f0d06b; }
+.badge-warning { background: #fff4e5; color: #8a4b08; }
+.badge-danger { background: #fdecec; color: #9c1c1c; }
+.coupon-choice.is-starred { border-color: #e6b800; box-shadow: 0 0 0 2px rgba(230, 184, 0, .14); }
+.is-starred-btn { background: #fff4cc !important; color: #7a5200 !important; border-color: #e6b800 !important; }
+.offer-stepper { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+.offer-stepper-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface-alt, #f6f8fa);
+  border: 1px solid var(--border, #dce3ea);
+}
+.offer-stepper-info { font-size: .85rem; font-weight: 600; color: var(--ink, #17212b); }
+.offer-compare {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-alt, #f8fafc);
+  border: 1px solid var(--border, #dce3ea);
+}
+.offer-compare h4 { margin: 0 0 10px; font-size: .9rem; }
+.offer-compare-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.offer-compare-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid var(--border, #dce3ea);
+}
+.offer-compare-item.is-current { border-color: #16634c; background: #f2fbf7; }
+.offer-compare-item.is-starred { border-color: #e6b800; }
+.offer-compare-actions { display: flex; gap: 6px; margin-top: 6px; }
+.offer-compare-actions button { font-size: .78rem; padding: 4px 8px; }

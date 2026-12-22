@@ -164,7 +164,7 @@ Panel Compose ile açılır (http://127.0.0.1:8030). Compose dışında çalış
 
 Doğrudan tanımda `POST /kuponlar/hazirla` ürün ve hedef için en az iki seçenek hazırlar. Atanabilirlik, kampanya durumu, bütçe, devam eden tanımlar ve önceki kabuller kontrol edilir. `022_kupon_kapsami.sql` eksik ürünlere **Sepet İndirimi** kampanyasından 25 TL'ye 5 TL ve 60 TL'ye 10 TL seçeneklerini bağlar. Bu kodlar da dolduğunda aynı indirimler için sepet alt sınırı her turda 50 TL artar. Kampanya pasifse veya bütçesi yetersizse bu kurallar korunur. Ek seçenekler müşteriye kendiliğinden gönderilmez.
 
-**Model tahminleri → Kupon girişinde puanla** yoluyla uygun DMBGN oturumu veya canlı davranış verisi olan kuponları puanlayabilirsiniz. Kuponları **Adaya ekle** ile seçip **Modelle puanla ve teklif al** düğmesine basın. Küme önerisinde kayıtlı model skorlarının ortalaması kullanılır. Teklif saati Türkiye saatiyle 10.00’dur. Son geçerli günün ertesi 00.00 hariç bitiş zamanıdır.
+**Model tahminleri** seçili müşterinin kayıtlı tahminlerini ürün ve kayıt zamanına göre gösterir. Kayıt yoksa **Model tahmini yap** ile kuponları seçip **Tahmini hesapla ve kaydet** düğmesine basın. Model uygun DMBGN oturumlarını veya canlı sepet ve sipariş verilerini kullanır. Müşteri seçili değilken bir küme seçerek üyelerin ortalama kupon tahminlerini ve kayıtlı küme tekliflerini görebilirsiniz. Bugünkü küme değerlendirmesi o ana kadar kaydedilen puanları kullanır. Son geçerli günün ertesi 00.00 hariç bitiş zamanıdır.
 
 **Kupon tanımları ve kararlar** tablosu seçili kişinin kendi kayıtlarını ve güncel kümesinin yayınlarını gösterir. Müşteri seçilmemişse tüm hedefler ve küme bazında karar sayıları görünür. `GET /kupon-gecmisi` kapsam filtresinden sonra son 100 kaydı döndürür. Kişisel kararlar `teklifler`, küme kararları `kume_teklif_kararlari` ve kabuller `atamalar` üzerinden izlenir. Küme kabulüyle oluşan kişisel atama tabloda ikinci kez gösterilmez.
 
@@ -184,10 +184,10 @@ DMBGN arşivindeki ürün ve müşteriler anonimdir ("Ürün 123", "Müşteri 45
 docker compose run --rm -T --no-deps -v "$PWD/scripts:/work/scripts:ro" app python scripts/vitrin_susleme.py
 ```
 
-Ürün görsellerini internetsiz sunum için bir kez indirin (yaklaşık 22 MB, `panel/gorseller/`, git'e girmez; yeniden `docker compose up -d --build app` gerekir). İndirilmemişse görseller Open Food Facts'ten yüklenir:
+Ürün görsellerini internetsiz sunum için bir kez indirin (yaklaşık 22 MB, `vitrin/gorseller/`, git'e girmez; yeniden `docker compose up -d --build app vitrin` gerekir). İndirilmemişse görseller Open Food Facts'ten yüklenir:
 
 ```bash
-python3 scripts/vitrin_susleme.py --gorseller panel/gorseller
+python3 scripts/vitrin_susleme.py --gorseller vitrin/gorseller
 ```
 
 DMBGN demografi alanları yalnız kod içerir; ekranda okunur karşılıklar gösterilir ve bunlar varsayımdır: cinsiyet 0 = kadın, 1 = erkek; yaş seviyesi 0 = belirtilmemiş, 1–8 = yaş aralıkları (18 altı … 50 ve üzeri); alışveriş seviyesi 1–10 düşük/orta/yüksek. Veritabanındaki kodlar değişmez.

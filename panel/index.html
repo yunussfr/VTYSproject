@@ -122,10 +122,12 @@
             </div>
             <div id="space-callout" class="space-callout" hidden>
               <div class="space-callout-title" id="callout-title"></div>
+              <div class="space-callout-id" id="callout-id"></div>
               <div class="space-callout-row" id="callout-segment"></div>
               <div class="space-callout-row" id="callout-uniqueness"></div>
               <div class="space-callout-row" id="callout-edges"></div>
               <div class="space-callout-row" id="callout-strongest"></div>
+              <div class="space-callout-neighbors" id="callout-neighbors" hidden></div>
             </div>
             <div id="space-hover-tip" class="space-hover-tip" hidden></div>
             <div class="space-hud-bottomleft">
@@ -215,26 +217,54 @@
       <form id="form" class="card" novalidate>
         <ol class="steps card-body">
           <li>
-            <div class="step-head"><span class="step-num">1</span><h2>Teklif hedefi, ürün ve gün</h2></div>
+            <div class="step-head"><span class="step-num">1</span><h2>Kupon kapsamı, hedef ve ürün seçimi</h2></div>
+            <div class="flow-modes" id="coupon-flow-modes" role="tablist" aria-label="Kupon oluşturma adımları">
+              <button type="button" class="flow-mode-card is-active" data-flow="kisi" role="tab" aria-selected="true">
+                <strong>1. Kişiye özel kuponlar</strong>
+                <span>Seçili müşteriye, kümesine veya bağlantısına özel tanımla</span>
+              </button>
+              <button type="button" class="flow-mode-card" data-flow="kategori" role="tab" aria-selected="false">
+                <strong>2. Ürün çeşitlerine özel</strong>
+                <span>Kategori seçip tüm kategoriye ya da içinden bir ürüne tanımla</span>
+              </button>
+              <button type="button" class="flow-mode-card" data-flow="surekli" role="tab" aria-selected="false">
+                <strong>3. Sürekli (kalıcı) kuponlar</strong>
+                <span>Belirli tarihe kadar veya süresiz sürekli geçerli kupon</span>
+              </button>
+            </div>
             <div class="settings settings-target" style="margin-top:var(--space-4)">
               <label id="target-mode-label">Kupon alıcısı<select id="target-mode">
                 <option value="manual">Müşterinin kendisine</option>
                 <option value="member">Müşterinin kümesine</option>
                 <option value="linked">En güçlü bağlantısı olan kişiye</option>
+                <option value="everyone" hidden>Tüm müşterilere (Herkese açık)</option>
               </select></label>
               <label id="cluster-label" hidden>Küme<select id="target-cluster"><option value="0">Premium · Sadık Müşteri Kümesi</option><option value="1">Yeni Müşteri Kümesi</option><option value="2">Standart Müşteri Kümesi</option></select></label>
+              <label id="product-scope-label" hidden>Uygulama kapsamı<select id="product-scope-mode">
+                <option value="urun">Kategoriden seçilen tekil ürün</option>
+                <option value="kategori">Doğrudan kategorinin tamamı</option>
+                <option value="tum_urunler" hidden>Tüm ürünler</option>
+              </select></label>
             </div>
             <p id="target-detail" class="muted step-note" role="status" hidden></p>
             <div class="settings settings-product" style="margin-top:var(--space-4)">
-              <div class="product-picker">
+              <label id="category-picker-label">Ürün kategorisi<select id="product-category">
+                <option value="">Tüm kategoriler</option>
+              </select></label>
+              <div class="product-picker" id="product-picker-wrap">
                 <label for="product-search">Ürün ara ve seç</label>
                 <input id="product-search" type="search" placeholder="Ürün adı, numara veya kategori" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="product-results">
                 <div id="product-results" class="product-results" role="listbox" aria-label="Ürünler" hidden></div>
                 <select id="product" hidden tabindex="-1" aria-hidden="true"></select>
               </div>
-              <label>Teklif günü<input id="day" type="date" required></label>
+              <label>Başlangıç / teklif günü<input id="day" type="date" required></label>
+            </div>
+            <div id="persistent-settings" class="persistent-box" hidden>
+              <label class="inline-check"><input id="persistent-indefinite" type="checkbox"> Bitiş tarihi yok (pasife alınana kadar süresiz sürekli geçerli)</label>
+              <p class="muted step-note" id="persistent-note">İşaretli değilse aşağıdaki aday kartlarından sürekli geçerlilik bitiş tarihini belirleyebilirsiniz.</p>
             </div>
             <label class="inline-check" id="only-eligible-label"><input id="product-only-eligible" type="checkbox" checked> Yalnız seçili müşteriye uygun kuponu olan ürünler</label>
+            <p id="product-filter-note" class="muted step-note" role="status" hidden></p>
             <button type="button" id="panel-example" hidden>Puanla örnek teklif ekle</button>
           </li>
           <li id="coupon-picker">
@@ -245,6 +275,7 @@
               <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
             </label>
             <div id="person-unavailable" hidden></div>
+            <div id="customer-existing-coupons" class="existing-coupons" hidden></div>
             <ul data-list class="catalog-list"></ul>
             <div class="list-foot" style="padding:var(--space-3) 0 0;border:0">
               <p data-status class="status-line" role="status"></p>
@@ -253,7 +284,7 @@
           </li>
           <li>
             <div class="step-head"><span class="step-num">3</span><h2>Kupon adayları</h2><span class="badge badge-primary" id="count">0</span></div>
-            <p class="muted step-note" id="candidate-note">Her kupon için geçerlilik tarihlerini kontrol edin.</p>
+            <p class="muted step-note">Her kupon için geçerlilik tarihlerini kontrol edin.</p>
             <div id="rows"></div>
             <div class="empty" id="rows-empty"><b>Henüz aday yok</b>Yukarıdaki katalogdan “Adaya ekle” ile kupon seçin.</div>
           </li>
@@ -261,7 +292,7 @@
         <div class="submit-bar">
           <p id="submit-hint">Seçilen kuponlar alıcının hesabında karar bekleyecek.</p>
           <div class="submit-actions">
-            <button class="btn-lg" id="cluster-eval" type="button" hidden>Kayıtlı skorlarla değerlendir</button>
+            <button class="btn-lg" id="cluster-eval" type="button" hidden>Kullanım olasılıklarını hesapla</button>
             <button class="primary btn-lg" id="submit" type="submit">Kuponları gönder</button>
           </div>
         </div>
@@ -277,8 +308,9 @@
           <p id="history-hint"></p></div>
           <div class="history-controls">
             <label>Göster<select id="history-scope">
-              <option value="">Kişisel ve küme</option><option value="kisi">Yalnız kişisel</option>
+              <option value="">Tümü (Kişisel, küme ve kurallar)</option><option value="kisi">Yalnız kişisel</option>
               <option value="kume">Yalnız küme</option>
+              <option value="kural">Kategori / Sürekli</option>
               <option value="tum" hidden>Tüm müşteriler</option>
             </select></label>
             <button id="history-refresh" type="button" class="btn-sm">Yenile</button>
@@ -310,18 +342,39 @@
       <div class="page-head">
         <div>
           <h1 id="model-predictions-title">Model tahminleri</h1>
-          <p>Bu müşteri için kayıtlı DMBGN kupon kullanım olasılıkları.</p>
+          <p id="model-page-context"></p>
         </div>
-        <span class="badge" id="model-customer-badge"></span>
+        <button type="button" class="btn" id="model-clear-customer" hidden>Müşteri seçimini kaldır</button>
       </div>
-      <div class="stack" id="model-predictions" data-needs-customer>
+      <div class="stack" id="model-predictions" hidden>
+        <label id="model-run-label" class="model-selector" hidden>Tahmin kaydı
+          <select id="model-run"></select>
+        </label>
         <div id="model-summary" class="model-summary" hidden></div>
         <div class="card" id="model-table-card">
           <div id="model-table-wrap" aria-live="polite">Model tahminleri yükleniyor…</div>
         </div>
         <div id="model-offer-box"></div>
-        <div id="model-guidance" class="model-samples" hidden></div>
-        <div id="model-samples" class="model-samples" hidden></div>
+      </div>
+      <div class="stack" id="model-cluster-panel" hidden>
+        <div class="card card-pad model-cluster-controls">
+          <label class="model-selector">Müşteri kümesi
+            <select id="model-cluster"><option value="">Küme seçin</option></select>
+          </label>
+          <a id="model-cluster-entry" class="btn" href="#/kupon-girisi" hidden>Küme teklifi hazırla</a>
+        </div>
+        <p id="model-cluster-status" class="muted" role="status"></p>
+        <div id="model-cluster-results" class="stack" hidden>
+          <section class="card">
+            <div class="card-head"><h2>Küme tahminleri</h2></div>
+            <div id="model-cluster-table"></div>
+          </section>
+          <section class="card">
+            <div class="card-head"><h2>Kayıtlı küme teklifleri</h2></div>
+            <div id="model-cluster-history"></div>
+          </section>
+          <div id="model-cluster-offer" hidden></div>
+        </div>
       </div>
     </section>
 
@@ -344,7 +397,7 @@
 
 <template id="candidate">
 <section class="candidate">
-<div class="line"><div class="candidate-summary"><strong></strong><small class="assignment-count"></small><small class="candidate-score" hidden></small></div><button type="button" class="remove">Kaldır</button></div>
+<div class="line"><div class="candidate-summary"><strong></strong><small class="assignment-count"></small></div><button type="button" class="remove">Kaldır</button></div>
 <div class="fields">
 <input type="hidden" name="kupon_id"><input type="hidden" name="kampanya_id">
 <label>Kupon kodu<input class="coupon-code-view" readonly></label>
@@ -352,9 +405,9 @@
 <label>İndirim<input type="number" name="indirim_tutari" readonly></label>
 <label>Minimum sepet<input type="number" name="minimum_sepet_tutari" readonly></label>
 <label>Geçerlilik başlangıcı<input type="date" name="start" required></label>
-<label>Geçerlilik bitişi<input type="date" name="end" required></label>
+<label class="end-date-label">Geçerlilik bitişi<input type="date" name="end" required></label>
+<label class="point-cost-label">Puan bedeli<input type="number" name="puan_bedeli" min="0" max="10000" step="1"></label>
 </div>
-<div class="errors" role="alert"></div>
 </section>
 </template>
 </body>

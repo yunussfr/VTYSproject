@@ -286,11 +286,8 @@ main.content{padding:var(--space-8);max-width:1280px}
 .candidate-summary{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2) var(--space-3)}
 .candidate-summary strong{font-size:var(--text-md)}
 .candidate-summary small{color:var(--color-text-muted)}
-.candidate-score{color:var(--color-primary-hover)!important;font-weight:650}
 .candidate .fields{display:grid;gap:var(--space-3) var(--space-4);grid-template-columns:repeat(4,minmax(0,1fr));margin-top:var(--space-4)}
 .candidate .fields .wide{grid-column:span 2}
-.errors{color:var(--color-danger);font-size:var(--text-sm)}
-.errors:not(:empty){margin-top:var(--space-3);padding:var(--space-3);border-radius:var(--radius-sm);background:var(--color-danger-soft)}
 .submit-bar{position:sticky;bottom:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);flex-wrap:wrap;margin-top:var(--space-4);padding:var(--space-4) var(--space-6);border-top:1px solid var(--color-border);background:rgba(255,255,255,.96);border-radius:0 0 var(--radius-lg) var(--radius-lg)}
 .submit-bar p{font-size:var(--text-sm);color:var(--color-text-muted);max-width:60ch}
 #result{white-space:pre-line;overflow-wrap:anywhere}
@@ -314,6 +311,20 @@ main.content{padding:var(--space-8);max-width:1280px}
 .score-line .prob-cell{min-width:220px}
 
 /* Model tahminleri */
+.existing-coupons{margin-top:var(--space-4);padding:var(--space-4);border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface-subtle)}
+.existing-coupons-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);flex-wrap:wrap;margin-bottom:var(--space-3)}
+.existing-coupons-head h3{font-size:var(--text-sm);font-weight:650;margin:0}
+.existing-coupons-list{display:grid;gap:var(--space-2)}
+.existing-coupon-row{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);flex-wrap:wrap;padding:var(--space-2) var(--space-3);border:1px solid var(--color-border);border-radius:var(--radius-sm);background:var(--color-surface);font-size:var(--text-sm)}
+.existing-coupon-row.is-product{border-color:var(--color-primary)}
+.existing-coupon-meta{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2)}
+.existing-coupon-meta small{color:var(--color-text-muted)}
+.model-selector{display:grid;gap:var(--space-2);width:min(100%,28rem);min-width:0}
+.model-selector select{min-width:0;width:100%;text-overflow:ellipsis}
+.model-cluster-controls{display:flex;flex-wrap:wrap;align-items:end;gap:var(--space-4)}
+#model-cluster-status:empty,#model-offer-box:empty{display:none}
+.model-empty{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-4)}
+.model-empty p{margin:var(--space-2) 0 0;color:var(--color-text-muted)}
 .model-summary{display:grid;gap:var(--space-4);grid-template-columns:repeat(4,minmax(0,1fr))}
 .model-kpi{padding:var(--space-4) var(--space-5);border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface)}
 .model-kpi small{display:block;color:var(--color-text-muted);font-size:var(--text-sm)}
@@ -324,8 +335,6 @@ main.content{padding:var(--space-8);max-width:1280px}
 .prob-bar span{display:block;height:100%;border-radius:var(--radius-full);background:var(--color-primary)}
 .prob-cell b{font-variant-numeric:tabular-nums;font-size:var(--text-sm)}
 .model-samples{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);font-size:var(--text-sm);color:var(--color-text-muted)}
-.sample-chip{height:36px;border-radius:var(--radius-full);font-size:var(--text-sm);font-weight:550}
-.sample-chip[aria-pressed=true]{background:var(--color-primary);border-color:var(--color-primary);color:#fff}
 
 /* ---------- 3B müşteri haritası ---------- */
 .space-stage{position:relative;height:560px;overflow:hidden;background:radial-gradient(ellipse at 52% 46%,#10223a 0%,#091323 54%,#050a14 100%);border-radius:0 0 var(--radius-lg) var(--radius-lg);user-select:none;-webkit-user-select:none;touch-action:none}
@@ -357,10 +366,16 @@ main.content{padding:var(--space-8);max-width:1280px}
 .space-hud-legend{position:absolute;right:var(--space-4);bottom:var(--space-4);z-index:7;padding:var(--space-3) var(--space-4);border-radius:var(--radius-md);border:1px solid rgba(154,185,222,.24);background:rgba(11,22,38,.8);color:#C7D8EE;font-size:var(--text-xs);line-height:1.6;pointer-events:none}
 .space-hud-legend b{color:#fff;font-weight:650}
 .legend-colors{color:#9AB1CD}
-.space-callout{position:absolute;z-index:9;min-width:240px;max-width:300px;padding:var(--space-3) var(--space-4);border-radius:var(--radius-md);border:1px solid rgba(247,207,100,.42);background:rgba(14,25,43,.9);color:#DCE8F8;font-size:var(--text-sm);line-height:1.5;box-shadow:0 12px 32px rgba(2,6,14,.6);pointer-events:none}
-.space-callout-title{font-weight:700;color:#FFF6D6;margin-bottom:var(--space-1)}
+.space-callout{position:absolute;z-index:9;min-width:250px;max-width:340px;padding:var(--space-3) var(--space-4);border-radius:var(--radius-md);border:1px solid rgba(247,207,100,.42);background:rgba(14,25,43,.92);color:#DCE8F8;font-size:var(--text-sm);line-height:1.5;box-shadow:0 12px 32px rgba(2,6,14,.6);pointer-events:none}
+.space-callout-title{font-weight:700;color:#FFF6D6;margin-bottom:2px}
+.space-callout-id{font-size:var(--text-xs);color:#8EA8C9;margin-bottom:var(--space-1);font-family:var(--font-mono,ui-monospace,monospace)}
 .space-callout-row{color:#C9DAEF}
 .space-callout-row strong{color:#F7D778;font-weight:650}
+.space-callout-neighbors{margin-top:var(--space-2);padding-top:var(--space-2);border-top:1px solid rgba(154,185,222,.22);font-size:var(--text-xs);color:#C9DAEF}
+.space-callout-neighbors-head{font-weight:650;color:#F7D778;margin-bottom:4px}
+.space-callout-neighbors ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.space-callout-neighbors li{display:flex;justify-content:space-between;gap:var(--space-2)}
+.space-callout-neighbors .rel-score{color:#FFF6D6;font-variant-numeric:tabular-nums;font-weight:600;flex-shrink:0}
 .space-hover-tip{position:absolute;z-index:10;padding:6px 10px;border-radius:var(--radius-sm);border:1px solid rgba(154,185,222,.32);background:rgba(10,20,35,.94);color:#E4F0FF;font-size:var(--text-xs);pointer-events:none;white-space:nowrap}
 .space-empty{position:absolute;inset:0;z-index:6;display:grid;place-items:center;padding:var(--space-6);text-align:center;color:#ADC2DC;font-size:var(--text-md);background:rgba(7,15,27,.45);pointer-events:none}
 .space-note{padding:var(--space-3) var(--space-6);border-top:1px solid var(--color-border);font-size:var(--text-sm);color:var(--color-text-muted)}
@@ -441,3 +456,60 @@ main.content{padding:var(--space-8);max-width:1280px}
 .offer-ranking li.is-shown{opacity:.7}
 .accept-notification{position:fixed;right:var(--space-6);bottom:var(--space-6);z-index:var(--z-dialog);padding:var(--space-3) var(--space-5);border-radius:var(--radius-md);background:var(--color-primary);color:var(--color-on-primary);font-weight:650;box-shadow:var(--shadow-lg)}
 .accept-notification[hidden]{display:none}
+
+/* 3 adımlı kupon kapsamı mod kartları ve sürekli kupon ayarları */
+.flow-modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: var(--space-4);
+}
+.flow-mode-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 4px;
+  height: auto;
+  min-height: 74px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--border, #d8dee4);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+  color: var(--ink, #17212b);
+  text-align: left;
+  white-space: normal;
+  line-height: 1.35;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+}
+.flow-mode-card strong { font-size: .92rem; font-weight: 650; }
+.flow-mode-card span { font-size: .8rem; color: var(--muted, #5c6b7a); line-height: 1.35; }
+.flow-mode-card:hover { border-color: var(--accent, #16634c); }
+.flow-mode-card.is-active {
+  border-color: var(--accent, #16634c);
+  background: var(--accent-soft, #e8f4ee);
+  box-shadow: 0 0 0 2px rgba(22, 99, 76, .12);
+}
+.persistent-box {
+  margin-top: var(--space-3);
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--surface-alt, #f6f8fa);
+  border: 1px solid var(--border, #d8dee4);
+}
+@media (max-width: 760px) {
+  .flow-modes { grid-template-columns: 1fr; }
+}
+
+/* Küme canlı olasılık sonuçları onay/iptal aksiyonları */
+.cluster-eval-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+.cluster-approve-btn {
+  margin-left: auto;
+  white-space: nowrap;
+}

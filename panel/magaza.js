@@ -282,7 +282,9 @@ function applyPointsData(data) {
           left.append(Object.assign(document.createElement('small'), { textContent: item.urun_adi }));
         }
         const right = document.createElement('strong');
-        right.textContent = '+' + item.puan;
+        const pts = Number(item.puan || 0);
+        right.textContent = (pts >= 0 ? '+' : '') + pts;
+        if (pts < 0) right.style.color = '#b42318';
         li.append(left, right);
         pointsLedgerEl.append(li);
       }
@@ -359,8 +361,9 @@ document.addEventListener('kupon-karari', async ({detail}) => {
   refreshPoints();
   couponArea.replaceChildren();
   if (action === 'kabul') await loadAcceptedForStore(customer);
-  if (currentView === 'urun' && row.urun_id === activeProduct.urun_id && activeCustomer === customer) {
-    activeCoupon = couponFromRow(usableCoupon(row.urun_id), true);
+  const sameScope = row.urun_id === activeProduct.urun_id || row.urun_kapsami === 'kategori' || row.urun_kapsami === 'tum_urunler';
+  if (currentView === 'urun' && sameScope && activeCustomer === customer) {
+    activeCoupon = couponFromRow(usableCoupon(activeProduct.urun_id), true);
     renderPrice();
     refreshOfferState();
   }
@@ -420,11 +423,19 @@ function couponState(row) {
 
 const applied = document.getElementById('applied-coupon');
 function usableCoupon(productId) {
-  const rows = acceptedOffersCache.filter(row => row.urun_id === productId && couponState(row) === 'Kullanılabilir');
+  const activeCat = activeProduct?.kategori_adi || catalogEntry(activeProduct?.urun_adi)?.kategori || '';
+  const rows = acceptedOffersCache.filter(row => {
+    if (couponState(row) !== 'Kullanılabilir') return false;
+    if (row.urun_kapsami === 'tum_urunler') return true;
+    if (row.urun_kapsami === 'kategori') return Boolean(activeCat && row.kategori_adi === activeCat);
+    return row.urun_id === productId;
+  });
   const previous = applied.value;
   applied.replaceChildren(...rows.map(row => new Option(
     couponMoney(row.indirim_tutari, row.para_birimi) + ' indirim · ' +
-    couponMoney(row.minimum_sepet_tutari, row.para_birimi) + ' ve üzeri · ' + couponCode(row.kupon_id), row.teklif_id)));
+    couponMoney(row.minimum_sepet_tutari, row.para_birimi) + ' ve üzeri · ' +
+    (row.urun_kapsami === 'kategori' ? row.kategori_adi + ' · ' : row.urun_kapsami === 'tum_urunler' ? 'Genel · ' : '') +
+    couponCode(row.kupon_id), row.teklif_id)));
   if (rows.some(row => row.teklif_id === previous)) applied.value = previous;
   document.getElementById('applied-label').hidden = !rows.length;
   return rows.find(row => row.teklif_id === applied.value);
@@ -1229,7 +1240,7 @@ orderForm.onsubmit = async event => {
       ? 'Kupon uygulandı. Ödenen tutar: ' + formatTL(Number(data.siparis_tutari)) + '.'
       : 'Sipariş kaydedildi, profil ve canlı model girdisi güncellendi.';
     const customer = activeCustomer;
-    await Promise.all([reloadStoreProfile(), loadAcceptedForStore(customer), loadCart(customer), loadOrders(customer, true), refreshOfferState(), refreshPoints()]);
+    await Promise.all([reloadStoreProfile(), loadAcceptedForStore(customer), loadCart(customer), loadOrders(customer, true), refreshOfferState(), refreshPoints(), refreshInbox()]);
     if (matchedOffer && customer === activeCustomer) { activeCoupon = couponFromRow(usableCoupon(activeProduct.urun_id), true); renderPrice(); }
   } catch (err) {
     actionStatus.textContent = err.message || 'Sipariş kaydedilemedi.';

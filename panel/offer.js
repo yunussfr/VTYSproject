@@ -280,7 +280,9 @@ function renderLedgerBox(entries) {
     left.textContent = item.kural_adi + (item.urun_adi ? ' · ' + item.urun_adi : '') +
       ' (' + (sourceLabels[item.kaynak] || item.kaynak) + ', ' + when + ')';
     const right = document.createElement('strong');
-    right.textContent = '+' + item.puan + ' puan';
+    const pts = Number(item.puan || 0);
+    right.textContent = (pts >= 0 ? '+' : '') + pts + ' puan';
+    if (pts < 0) right.className = 'bad';
     li.append(left, right);
     list.append(li);
   }
@@ -305,10 +307,12 @@ async function showInbox(root, customer, product = '', result = {}) {
     if (root.inboxRequest !== request) return;
     if (!res.ok) throw new Error(data.mesaj);
     document.dispatchEvent(new CustomEvent('puan-guncellendi', { detail: data }));
-    const status = node('p', result.mesaj || '');
+    const maxSteps = Number(data.teklif_hakki || 5);
+    const status = node('p', result.mesaj || '', result.hak_doldu ? 'status-note' : '');
     const cards = node('div', '', 'coupon-choices');
+    const capText = data.esnek_ust_sinir != null ? ' · Esnek üst sınır: ' + data.esnek_ust_sinir + ' puan' : '';
     root.replaceChildren(node('p', '', 'coupon-balance'),
-      node('small', 'Otomatik puan kuralları: Aktif dk +1 · Ürün +2 · Sepet +4 · Beğeni +5 · Kupon kabul +3 · Sipariş +10 (+5 kuponlu). Teklif almak puan düşürmez.', 'muted'),
+      node('small', 'Puan kazanımı: Aktif dk +1 · Ürün +2 · Sepet +4 · Beğeni +5 · Sipariş +10 (+5 kuponlu). Kupon kabulü puan bedeli kadar düşer' + capText + '.', 'muted'),
       status, cards);
     paintPoints(root, data);
     if (!store && Array.isArray(data.son_hareketler) && data.son_hareketler.length) {
@@ -320,53 +324,188 @@ async function showInbox(root, customer, product = '', result = {}) {
       like.setAttribute('aria-pressed', String(data.begenildi));
       like.textContent = data.begenildi ? '♥ Beğendiniz' : '♡ Ürünü beğen';
     }
-    if (!data.kuponlar.length) cards.append(node('p', 'Karar bekleyen geçerli kupon yok.', 'muted'));
-    for (const row of data.kuponlar) {
+    if (!data.kuponlar.length) {
+      cards.append(node('p', 'Karar bekleyen geçerli kupon yok.', 'muted'));
+      return;
+    }
+
+    const runAction = async (row, action, extra, disableScope) => {
+      const buttons = disableScope.querySelectorAll('button');
+      buttons.forEach(b => b.disabled = true);
+      try {
+        const response = await couponAction(customer, action, extra);
+        if (request !== root.inboxRequest) return;
+        document.dispatchEvent(new CustomEvent('kupon-karari', {detail:{customer, action, row, response}}));
+        await showInbox(root, customer, product, response);
+      } catch (err) {
+        status.textContent = err.message;
+        buttons.forEach(b => b.disabled = false);
+      }
+    };
+
+    const costLabel = row => {
+      const cost = Number(row.puan_bedeli || 0);
+      if (cost <= 0) return 'Ücretsiz (0 puan)';
+      if (row.alinabilir === false) return cost + ' puan · Yetersiz (+' + (row.eksik_puan || 0) + ' puan gerekli)';
+      if (row.esnek) return cost + ' puan · Esnek puan hakkı';
+      return cost + ' puan';
+    };
+
+    const buildCard = (row, {isStepper = false, stepIndex = 0, stepTotal = 1} = {}) => {
+      const isRule = Boolean(row.kural_id);
       const isCluster = Boolean(row.kume_teklif_id);
       const next = result.skor_id === row.skor_id || result.parti_id === row.parti_id;
-      const card = node('article', '', 'coupon-choice' + (next ? ' is-next' : '') + (isCluster ? ' is-cluster' : ''));
-      const title = node(store && !product ? 'a' : 'b', row.urun_adi);
-      if (store && !product) title.href = '/magaza?urun=' + encodeURIComponent(row.urun_id);
+      const card = node('article', '', 'coupon-choice' + (next ? ' is-next' : '') + (isCluster || isRule ? ' is-cluster' : '') + (row.yildizli ? ' is-starred' : ''));
+      const badges = node('div', '', 'coupon-badges');
+      if (isRule) {
+        const scopeTag = row.urun_kapsami === 'kategori' ? row.kategori_adi + ' kategorisi'
+          : row.urun_kapsami === 'tum_urunler' ? 'Tüm ürünler' : 'Özel kupon';
+        badges.append(node('span', scopeTag, 'badge badge-primary'));
+        if (row.surekli) badges.append(node('span', 'Sürekli', 'badge badge-success'));
+        if (row.hedef_turu === 'herkes') badges.append(node('span', 'Tüm müşteriler', 'badge'));
+        else if (row.hedef_turu === 'kume') badges.append(node('span', row.kume_adi || ('Küme ' + row.cluster_id), 'badge'));
+      } else if (isCluster) {
+        badges.append(node('span', 'Küme kuponu · ' + (row.kume_adi || ('Küme ' + row.cluster_id)), 'badge badge-primary'));
+      }
+      if (row.yildizli) badges.append(node('span', '★ Yıldızlı', 'badge badge-star'));
+      if (row.puan_bedeli != null) {
+        badges.append(node('span', costLabel(row), 'badge' + (row.alinabilir === false ? ' badge-danger' : row.esnek ? ' badge-warning' : '')));
+      }
+      if (badges.childElementCount) card.append(badges);
+
+      const title = node(store && !product && row.urun_id ? 'a' : 'b', row.urun_adi || 'Kupon');
+      if (store && !product && row.urun_id) title.href = '/magaza?urun=' + encodeURIComponent(row.urun_id);
       const actions = node('div', '', 'coupon-actions');
       const unit = row.para_birimi;
-      const expiry = new Date(new Date(row.gecerlilik_bitisi).getTime()-1).toLocaleString('tr-TR',
-        {timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'});
-      if (isCluster) {
-        card.append(node('span', 'Küme kuponu · ' + (row.kume_adi || ('Küme ' + row.cluster_id)), 'badge badge-primary'));
-      }
-      card.append(title, node('strong', couponMoney(row.indirim_tutari, unit) + ' indirim'),
+      const expiry = row.gecerlilik_bitisi
+        ? new Date(new Date(row.gecerlilik_bitisi).getTime() - 1).toLocaleString('tr-TR',
+            {timeZone:'Europe/Istanbul', dateStyle:'short', timeStyle:'short'}) + ' tarihine kadar'
+        : 'Süresiz · iptal edilene kadar geçerli';
+      card.append(
+        title,
+        node('strong', couponMoney(row.indirim_tutari, unit) + ' indirim'),
         node('span', couponMoney(row.minimum_sepet_tutari, unit) + ' ve üzeri sepette'),
-        node('small', couponCode(row.kupon_id, row.kampanya_id) + ' · ' + expiry + ' tarihine kadar' +
-          (isCluster ? (store ? ' · Onaylarsanız siparişte kullanabilirsiniz' : ' · Müşteri onaylarsa siparişte kullanabilir')
-            : row.teklif_puani != null ? ' · ' + row.teklif_puani + ' puanla tanımlandı' : ''), 'muted'), actions);
-      // Kararı yalnız müşteri vitrinde verir; panel kuponu ve durumunu gösterir.
-      if (!store) actions.append(node('span', isCluster ? 'Müşteri onayı bekleniyor' : 'Müşterinin kararı bekleniyor', 'muted'));
-      const choices = !store ? []
-        : isCluster
-        ? [['kabul', 'Onayla'], ['ret', 'Reddet']]
-        : [['kabul', 'Kabul et'], ['ret', 'Reddet'], ['yeni', 'Yenisini iste']];
-      for (const [action, label] of choices) {
-        const btn = node('button', label, action === 'kabul' ? 'primary' : '');
-        btn.type = 'button';
-        btn.onclick = async () => {
-          const buttons = cards.querySelectorAll('button');
-          buttons.forEach(b => b.disabled = true);
-          try {
-            const extra = isCluster
-              ? {urun_id: row.urun_id, kume_teklif_id: row.kume_teklif_id}
-              : {urun_id: row.urun_id, skor_id: row.skor_id};
-            const response = await couponAction(customer, action, extra);
-            if (request !== root.inboxRequest) return;
-            document.dispatchEvent(new CustomEvent('kupon-karari', {detail:{customer, action, row, response}}));
-            await showInbox(root, customer, product, response);
-          } catch (err) {
-            status.textContent = err.message;
-            buttons.forEach(b => b.disabled = false);
-          }
-        };
-        actions.append(btn);
+        node('small', couponCode(row.kupon_id, row.kampanya_id) + ' · ' + expiry, 'muted'),
+        actions,
+      );
+
+      if (!store) {
+        actions.append(node('span', isCluster || isRule ? 'Müşteri onayı bekleniyor' : 'Müşterinin kararı bekleniyor', 'muted'));
+        return card;
       }
-      if (next) cards.prepend(card); else cards.append(card);
+
+      const cost = Number(row.puan_bedeli || 0);
+      const acceptLabel = (isCluster || isRule ? 'Onayla' : 'Kabul et') + (cost > 0 ? ' (-' + cost + 'p)' : '');
+      const extraBase = isRule
+        ? {urun_id: product || row.urun_id || '', kural_id: row.kural_id}
+        : isCluster
+          ? {urun_id: row.urun_id, kume_teklif_id: row.kume_teklif_id}
+          : {urun_id: row.urun_id, skor_id: row.skor_id};
+
+      const acceptBtn = node('button', acceptLabel, 'primary');
+      acceptBtn.type = 'button';
+      acceptBtn.disabled = row.alinabilir === false;
+      acceptBtn.onclick = () => runAction(row, 'kabul', extraBase, cards);
+      actions.append(acceptBtn);
+
+      if (!isCluster && !isRule) {
+        const starBtn = node('button', row.yildizli ? '★ Yıldızlı' : '☆ Yıldızla', row.yildizli ? 'is-starred-btn' : '');
+        starBtn.type = 'button';
+        starBtn.onclick = () => runAction(row, 'yildizla', extraBase, cards);
+        actions.append(starBtn);
+
+        const nextBtn = node('button', isStepper && stepTotal >= maxSteps ? 'Hak doldu (' + stepTotal + '/' + maxSteps + ')' : 'Yenisini iste');
+        nextBtn.type = 'button';
+        nextBtn.disabled = isStepper && (stepTotal >= maxSteps || Boolean(result.hak_doldu));
+        nextBtn.onclick = () => runAction(row, 'yeni', extraBase, cards);
+        actions.append(nextBtn);
+      }
+
+      const rejectBtn = node('button', 'Reddet');
+      rejectBtn.type = 'button';
+      rejectBtn.onclick = () => runAction(row, 'ret', extraBase, cards);
+      actions.append(rejectBtn);
+      return card;
+    };
+
+    const specialRows = data.kuponlar.filter(r => r.kural_id || r.kume_teklif_id);
+    const personalRows = data.kuponlar.filter(r => !r.kural_id && !r.kume_teklif_id);
+
+    for (const row of specialRows) {
+      cards.append(buildCard(row));
+    }
+
+    if (store && product && personalRows.length) {
+      let currentIdx = Number(root.dataset.offerIndex || 0);
+      if (result.skor_id) {
+        const found = personalRows.findIndex(r => r.skor_id === result.skor_id);
+        if (found >= 0) currentIdx = found;
+      } else if (result.parti_id) {
+        const found = personalRows.findIndex(r => r.parti_id === result.parti_id);
+        if (found >= 0) currentIdx = found;
+      }
+      currentIdx = Math.max(0, Math.min(currentIdx, personalRows.length - 1));
+      root.dataset.offerIndex = String(currentIdx);
+
+      const stepper = node('div', '', 'offer-stepper');
+      const renderStepper = () => {
+        stepper.replaceChildren();
+        const activeRow = personalRows[currentIdx];
+        const remaining = Math.max(0, maxSteps - personalRows.length);
+        const nav = node('div', '', 'offer-stepper-nav');
+        const prevBtn = node('button', '← Önceki teklif');
+        prevBtn.type = 'button';
+        prevBtn.disabled = currentIdx <= 0;
+        prevBtn.onclick = () => { currentIdx--; root.dataset.offerIndex = String(currentIdx); renderStepper(); };
+
+        const info = node('span', 'Teklif ' + (currentIdx + 1) + ' / ' + personalRows.length +
+          ' · Kalan hak: ' + remaining + ' / ' + maxSteps, 'offer-stepper-info');
+
+        const nextBtn = node('button', 'Sonraki teklif →');
+        nextBtn.type = 'button';
+        nextBtn.disabled = currentIdx >= personalRows.length - 1;
+        nextBtn.onclick = () => { currentIdx++; root.dataset.offerIndex = String(currentIdx); renderStepper(); };
+
+        nav.append(prevBtn, info, nextBtn);
+        stepper.append(nav, buildCard(activeRow, {isStepper: true, stepIndex: currentIdx, stepTotal: personalRows.length}));
+
+        if (personalRows.length > 1 || personalRows.some(r => r.yildizli)) {
+          const compare = node('div', '', 'offer-compare');
+          const starredCount = personalRows.filter(r => r.yildizli).length;
+          compare.append(node('h4', 'Görülen & yıldızlanan teklifler (' + personalRows.length +
+            (starredCount ? ' · ★ ' + starredCount + ' yıldızlı' : '') + ')'));
+          const strip = node('div', '', 'offer-compare-list');
+          const ordered = personalRows.map((row, idx) => ({row, idx}))
+            .sort((a, b) => Number(Boolean(b.row.yildizli)) - Number(Boolean(a.row.yildizli)) || a.idx - b.idx);
+          for (const {row, idx} of ordered) {
+            const pill = node('div', '', 'offer-compare-item' + (idx === currentIdx ? ' is-current' : '') + (row.yildizli ? ' is-starred' : ''));
+            pill.append(
+              node('b', (row.yildizli ? '★ ' : '') + (idx + 1) + '. ' + couponMoney(row.indirim_tutari, row.para_birimi) + ' indirim'),
+              node('small', couponMoney(row.minimum_sepet_tutari, row.para_birimi) + ' sepet · ' + costLabel(row), 'muted'),
+            );
+            const pillActions = node('div', '', 'offer-compare-actions');
+            const viewBtn = node('button', idx === currentIdx ? 'Gösteriliyor' : 'Göster');
+            viewBtn.type = 'button';
+            viewBtn.disabled = idx === currentIdx;
+            viewBtn.onclick = () => { currentIdx = idx; root.dataset.offerIndex = String(currentIdx); renderStepper(); };
+            const pickBtn = node('button', 'Seç (-' + Number(row.puan_bedeli || 0) + 'p)', 'primary');
+            pickBtn.type = 'button';
+            pickBtn.disabled = row.alinabilir === false;
+            pickBtn.onclick = () => runAction(row, 'kabul', {urun_id: row.urun_id, skor_id: row.skor_id}, cards);
+            pillActions.append(viewBtn, pickBtn);
+            pill.append(pillActions);
+            strip.append(pill);
+          }
+          compare.append(strip);
+          stepper.append(compare);
+        }
+      };
+      renderStepper();
+      cards.append(stepper);
+    } else {
+      for (const row of personalRows) {
+        cards.append(buildCard(row));
+      }
     }
   } catch (err) {
     if (root.inboxRequest === request) root.textContent = err.message || 'Kuponlar alınamadı.';

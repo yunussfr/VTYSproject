@@ -156,15 +156,27 @@ test.describe('Kupon girişi yönlendirmesi', () => {
 
   test('model tahminleri ekranı kaynaklı müşteriyi kupon girişine yönlendirir', async ({ page }) => {
     await page.goto(`/?musteri=${KAYNAKLI}#/tahminler`);
-    await expect(page.locator('#model-empty-hint')).toContainText('uygun kaynak oturumu var');
-    await page.getByRole('link', { name: 'Kupon girişinde puanla' }).click();
+    await expect(page.getByRole('heading', {name:'Kayıtlı tahmin yok'})).toBeVisible();
+    await page.getByRole('link', { name: 'Model tahmini yap' }).click();
     await expect(page.locator('#coupon-picker [data-list] li').first()).toBeVisible();
+  });
+
+  test('müşteri seçilmediyse tahminler küme seçimine göre yüklenir', async ({ page }) => {
+    await page.goto('/#/tahminler');
+    const clusters = page.locator('#model-cluster');
+    await expect(clusters.locator('option')).toHaveCount(4);
+    await clusters.selectOption({label:'Standart'});
+    await expect(page.getByRole('heading', {name:'Küme tahminleri', exact:true})).toBeVisible();
+    await expect(page.getByRole('heading', {name:'Kayıtlı küme teklifleri'})).toBeVisible();
+    await page.getByRole('link', {name:'Küme teklifi hazırla'}).click();
+    await expect(page.locator('#target-cluster')).toHaveValue('2');
+    await yatayTasmaYok(page);
   });
 
   test('kaynak verisi olmayan müşteride açıklama ve kümeye geçiş gösterilir', async ({ page }) => {
     await page.goto(`/?musteri=${KAYNAKSIZ}#/kupon-girisi?model=1`);
     const kutu = page.locator('#person-unavailable');
-    await expect(kutu).toContainText('kişiye özel model teklifi yapılamıyor');
+    await expect(kutu).toContainText('puanlanabilecek kupon bulunamadı');
     await kutu.getByRole('button', { name: 'Kümeye teklif yap' }).click();
     await expect(page.locator('#target-mode')).toHaveValue('member');
     await expect(page.locator('#target-mode')).toBeVisible();
@@ -174,20 +186,20 @@ test.describe('Kupon girişi yönlendirmesi', () => {
 
   test('aday eklemeden gönderim ne yapılacağını söyler', async ({ page }) => {
     await page.goto(`/?musteri=${KAYNAKLI}#/kupon-girisi?model=1`);
-    await page.getByRole('button', { name: 'Modelle puanla ve teklif al' }).click();
+    await page.getByRole('button', { name: 'Tahmini hesapla ve kaydet' }).click();
     await expect(page.locator('#result')).toContainText('En az bir kupon adayı ekleyin');
   });
 
-  test('kaynaklı müşteri için modelle puanlanmış teklif alınır', async ({ page, request }) => {
-    test.skip(!yazabilir, 'Veritabanına teklif yazar; VTYS_E2E_YAZ=1 ile çalıştırın.');
+  test('hesaplanan tahmin kaydedilir ve ekran yenilendiğinde görünür', async ({ page, request }) => {
+    test.skip(!yazabilir, 'Veritabanına tahmin yazar. VTYS_E2E_YAZ=1 ile çalıştırın.');
     const durum = await (await request.get('/dmbgn/durum')).json();
     test.skip(!durum.hazir, 'Model servisi veya kaynak arşivi hazır değil.');
     await page.goto(`/?musteri=${KAYNAKLI}#/kupon-girisi?model=1`);
     await page.locator('#coupon-picker [data-list] li button:not([disabled])').first().click();
-    await page.getByRole('button', { name: 'Modelle puanla ve teklif al' }).click();
-    const sonuc = page.locator('#offer-result');
-    await expect(sonuc).toBeVisible({ timeout: 60_000 });
-    await expect(sonuc.locator('.score-line').first()).toContainText('%');
-    await expect(sonuc.locator('.ticket')).toBeVisible();
+    await page.getByRole('button', { name: 'Tahmini hesapla ve kaydet' }).click();
+    await expect(page).toHaveURL(/#\/tahminler$/, { timeout:60_000 });
+    await expect(page.locator('#model-table-wrap .prob-cell').first()).toContainText('%');
+    await page.reload();
+    await expect(page.locator('#model-table-wrap .prob-cell').first()).toContainText('%');
   });
 });
