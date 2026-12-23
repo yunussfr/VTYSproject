@@ -518,7 +518,8 @@ def preview_candidate_scores(dsn, customer_id, items, predictor=_predict):
             prob = float(pred["skor"])
             if not math.isfinite(prob) or not 0 <= prob <= 1:
                 raise ModelUnavailable("Model geçersiz olasılık döndürdü.")
-            # Geçici ölçekleme (bkz. docs/dmbgn-kalibrasyonu.md): 20x çarpan, üst sınır %90.
+            # Geçici ölçekleme: geçmiş siparişi olmayan müşterilerde ham olasılık çok düşük kalır
+            # (tek düğümlü graf, USD ölçeğinde eğitilmiş tutarlar). 20x çarpan, üst sınır %90; bkz. README.
             scaled_prob = min(prob * 20.0, 0.90)
             results.append({
                 "urun_id": row["urun_id"],

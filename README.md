@@ -25,7 +25,10 @@ PostgreSQL üzerinde çalışan bir **kupon modülü** ve bu modülü kullanan �
 | `sunum1@kuponatolyesi.test` | `kupon2026` | Personel | Fatma Öztürk |
 | `sunum2@kuponatolyesi.test` | `vitrin2026` | Personel | Özlem Çelik |
 
-Ücretsiz sunucular boşta uyuduğu için ilk açılış yaklaşık bir dakika sürebilir. DMBGN model servisi ücretsiz sunuculara sığmadığı için proje ekibinin makinesinde çalışır; o makine kapalıyken panel model tahminlerinde "Model servisi hazır değil" uyarısı verir, diğer ekranlar çalışmaya devam eder. Kurulum ayrıntıları: [deploy/README.md](deploy/README.md).
+> [!WARNING]
+> **Model servisi Bekir Alataş'ın bilgisayarında çalışıyor.** DMBGN model servisi 1 GB belleği aştığı için onu canlıya alacak ücretsiz bir sunucu bulamadık. Bu yüzden model servisini Bekir Alataş'ın bilgisayarına bir tünelle bağladık. **Tünel aktif değilse ya da bilgisayar internete bağlı değilse model tahminlerine ve kişiye özel kupon üretimine canlıdan erişilemez;** panel bu durumda "Model servisi hazır değil" uyarısı verir, diğer ekranlar çalışmaya devam eder.
+
+Ücretsiz sunucular boşta uyuduğu için ilk açılış yaklaşık bir dakika sürebilir. Kurulum ayrıntıları: [deploy/README.md](deploy/README.md).
 
 ## Mimari
 
@@ -51,7 +54,7 @@ render.yaml                                  canlı ortamın Render servis tanı
 panel/            Kupon modülü (FastAPI)
   app.py            uygulama, oturum, güvenlik ve ara katmanlar (middleware.py, deps.py)
   routers/          uç noktalar: giriş (auth), katalog, teklifler, mağaza API'si (storefront)
-  *.html, *.js      personel paneli ve vitrin arayüzü; stil kuralları docs/tasarim-sistemi.md
+  *.html, *.js      personel paneli ve vitrin arayüzü (stil değişkenleri style.css başında)
 vitrin/           Örnek mağaza uygulaması (FastAPI); kupon modülüne mağaza anahtarıyla bağlanır
 autokdd/          İş mantığı: teklif, kabul, puan, müşteri, katalog, DMBGN eşleme, 3B harita, hesaplar
 model_worker/     DMBGN çıkarım servisi (PyTorch, sabit ağırlıklar)
@@ -67,7 +70,7 @@ scripts/          Veri hazırlama: DMBGN kurulumu, vitrin görünüm verisi, ak�
 notebooks/        Kupon kullanım skoru defteri
 tests/, e2e/      Python/PostgreSQL testleri ve Playwright tarayıcı testleri
 deploy/           Canlı ortam: veri küçültme ve Supabase'e yükleme
-docs/             Mimari, veritabanı ve ER diyagramı, kullanım, veri kurulumu, tasarım notları
+docs/             Mimari, veritabanı ve ER diyagramı, kullanım, veri kurulumu
 ```
 
 ## Yerelde çalıştırma
@@ -121,5 +124,5 @@ Tarayıcı testleri çalışan Compose yığınına bağlanır (`npm install`, `
 
 - DMBGN modeli yaklaşık 1 GB bellek ister ve ücretsiz sunuculara sığmaz; canlı ortamda model proje ekibinin makinesinde çalışır, panel ona geçici bir tünelle bağlanır ([deploy/README.md](deploy/README.md)).
 - Canlı ortam, ücretsiz katmana sığması için veritabanının küçültülmüş bir kopyasını kullanır: 3B haritadaki müşterilerin ham DMBGN geçmişi tutulur, diğerlerininki çıkarılır ([deploy/veri_kucult.sql](deploy/veri_kucult.sql)).
-- Geçmiş siparişi olmayan müşterilerde DMBGN olasılıkları çok düşük çıktığı için canlı aday puanlamasında geçici bir ölçekleme vardır: [docs/dmbgn-kalibrasyonu.md](docs/dmbgn-kalibrasyonu.md).
+- Canlı aday puanlamasında DMBGN olasılıkları geçici olarak 20 ile çarpılır ve %90 ile sınırlanır (`autokdd/dmbgn_teklif.py`). Geçmiş siparişi olmayan müşterilerde model çok düşük olasılık (%0,04–%0,9) üretir: davranış grafı tek düğümlü kalır, tutarlar modelin eğitildiği USD ölçeğinde değildir. Kalıcı çözüm, tutarların eğitim ölçeğine dönüştürülmesi ve bu müşteriler için ayrı bir kalibrasyondur.
 - Ad, şehir, e-posta ve ürün görselleri görünüm verisidir (`scripts/vitrin_susleme.py`); kimlikler ve model girdileri DMBGN veri setinden gelir.
