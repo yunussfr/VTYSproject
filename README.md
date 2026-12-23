@@ -2,6 +2,8 @@
 
 Veritabanı Yönetim Sistemleri dersi projesi. PostgreSQL üzerinde çalışan bir **kupon modülü** ve bu modülü kullanan örnek bir **mağaza vitrini**. Modül, müşterinin geçmiş alışveriş davranışından DMBGN modeliyle kuponu kullanma olasılığını hesaplar, en uygun kuponu teklif eder; kabul, ret, puan ve siparişleri PostgreSQL'de tutar.
 
+> **Vitrin neden var?** Asıl ürün kupon modülüdür; tek başına yalnız bir panel ve API'dir. Bir mağazaya takıldığında nasıl çalıştığını göstermek için `vitrin/` altında, tanıdık bir e-ticaret sitesinin akışını taklit eden **örnek bir mağaza** yazdık: ürün kataloğu, arama, ürün sayfası, sepet, sipariş ve "Hesabım" sayfaları. Vitrin, gerçek bir mağazanın yapacağı gibi kupon modülüne yalnız sunucudan sunucuya, mağaza anahtarıyla bağlanır; ürün sayfasında kuponu gösterir, müşterinin kabul ya da ret kararını ve gezinme, sepete ekleme, sipariş hareketlerini modüle gönderir. Sunumda personel vitrine girip bir müşteriyi (ör. Fatma Öztürk) canlandırır; panelde aynı müşterinin hareketleri, model tahminleri ve kupon kararları anında görünür. Ürün adları, görselleri ve müşteri adları görünüm verisidir; kimlikler ve model girdileri gerçek DMBGN veri setinden gelir.
+
 | | Adres |
 |---|---|
 | Kupon paneli (personel) | https://kupon-atolyesi-panel.onrender.com |
