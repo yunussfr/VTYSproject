@@ -2,15 +2,15 @@
 
 ## Canlı ortam
 
-Panel ve vitrine aynı personel hesaplarıyla girilir. Şifreler depoda yoktur; yalnız scrypt özetleri
-[`sql/026_sunum_hesaplari.sql`](../sql/026_sunum_hesaplari.sql) içindedir ve şifreler sunumda verilir.
+Panel ve vitrine aynı personel hesaplarıyla girilir. Veritabanında yalnız scrypt özetleri tutulur
+([`sql/026_sunum_hesaplari.sql`](../sql/026_sunum_hesaplari.sql)).
 
-| Kullanıcı | Rol | Vitrinde ilk canlandırılan müşteri |
-|---|---|---|
-| `sunum1@kuponatolyesi.test` | Personel | Fatma Öztürk (`dmbgn-6777`) |
-| `sunum2@kuponatolyesi.test` | Personel | Özlem Çelik (`dmbgn-3912`) |
+| Kullanıcı | Şifre | Rol | Vitrinde ilk canlandırılan müşteri |
+|---|---|---|---|
+| `sunum1@kuponatolyesi.test` | `kupon2026` | Personel | Fatma Öztürk (`dmbgn-6777`) |
+| `sunum2@kuponatolyesi.test` | `vitrin2026` | Personel | Özlem Çelik (`dmbgn-3912`) |
 
-Canlı veritabanında yerel geliştirme hesapları kapatılmıştır ([`deploy/canli_hesaplar.sql`](../deploy/canli_hesaplar.sql)).
+Canlı veritabanında yerel geliştirme hesapları kapatılmıştır ([`deploy/canli_hazirla.sql`](../deploy/canli_hazirla.sql)).
 
 ## Yerel kurulum
 

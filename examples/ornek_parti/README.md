@@ -1,6 +1,6 @@
 # Örnek parti: kupon senaryoları
 
-Anonim müşteri `b02-musteri` için tüm skorlar temsilidir. [Şema kurulumundan](../../sql/README.md) sonra `psql -X -d vtys -f sql/003_b02.sql -f sql/testler/ornek_parti_testi.sql` komutunu proje kökünden çalıştırın. İlk dosya kataloğu bir kez genişletir. İkinci dosya JSON girdilerini geçici tablolarda sınar. Docker testi iki adımı da içerir.
+Anonim müşteri `b02-musteri` için tüm skorlar temsilidir. [Şema kurulumundan](../../sql/README.md) sonra `psql -X -d vtys -f sql/003_ornek_parti.sql -f sql/testler/ornek_parti_testi.sql` komutunu proje kökünden çalıştırın. İlk dosya kataloğu bir kez genişletir. İkinci dosya JSON girdilerini geçici tablolarda sınar. Docker testi iki adımı da içerir.
 
 Python ve jsonschema ile `python scripts/ornek_partiler.py --check` kayıtlı partileri v1 sözleşmesine ve üretici çıktısına göre doğrular. Yeniden üretmek için aynı komutu --check olmadan çalıştırın.
 

@@ -20,3 +20,4 @@ e2e/.auth/
 
 # Teslim zip dosyası (git archive ile üretilir)
 /teslim/
+/deploy/sunum-notlari.md

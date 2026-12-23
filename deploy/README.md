@@ -6,9 +6,9 @@
 |---|---|---|
 | PostgreSQL | Supabase (ücretsiz, 500 MB) | Küçültülmüş kopya, yaklaşık 320 MB |
 | Kupon paneli ve vitrin | Render (2 ücretsiz Docker web servisi) | Depodaki `Dockerfile`; 15 dk boşta kalınca uyur |
-| DMBGN modeli | Sunum makinesi (yerel Compose) + Cloudflare geçici tüneli | Yaklaşık 1 GB bellek ister; ücretsiz sunuculara sığmaz |
+| DMBGN modeli | Yerel Compose yığını + Cloudflare geçici tüneli | Yaklaşık 1 GB bellek ister; ücretsiz sunuculara sığmaz |
 
-Sırlar ve sunum şifreleri `deploy/canli.env` dosyasındadır; bu dosya git'e girmez.
+Gizli anahtarlar `deploy/canli.env` dosyasında tutulur; bu dosya git'e girmez. Canlı giriş hesapları ana [README](../README.md#canlı-ortam-ve-hesaplar) dosyasındadır.
 
 ## 1. Veritabanı: Supabase
 
@@ -19,9 +19,9 @@ Sırlar ve sunum şifreleri `deploy/canli.env` dosyasındadır; bu dosya git'e g
    ```sh
    SUPABASE_DSN='postgresql://postgres.<ref>:<şifre>@aws-0-eu-central-1.pooler.supabase.com:5432/postgres' sh deploy/supabase_yukle.sh
    ```
-   Betik tam veritabanını geçici bir kopyaya alır, [veri_kucult.sql](veri_kucult.sql) ile küçültür, [test_kalintilari.sql](test_kalintilari.sql) ile geliştirme sırasında elle denenmiş kayıtları siler, [canli_hesaplar.sql](canli_hesaplar.sql) ile yerel hesapları kapatıp sunum hesaplarını açar ve dökümü Supabase'e yükler. Geçici kopya en sonda silinir.
+   Betik tam veritabanını geçici bir kopyaya alır, [veri_kucult.sql](veri_kucult.sql) ile küçültür, [canli_hazirla.sql](canli_hazirla.sql) ile geliştirme sırasında elle denenmiş kayıtları siler, yerel hesapları kapatıp canlı giriş hesaplarını (`sunum1`, `sunum2`) açar ve dökümü Supabase'e yükler. Geçici kopya en sonda silinir.
 
-## 2. Model: sunum makinesi ve tünel
+## 2. Model: yerel makine ve tünel
 
 DMBGN modeli PyTorch ile yaklaşık 1 GB bellek kullanır; Render'ın ücretsiz servisi 512 MB verir. Bu yüzden model, yerel Compose yığınındaki `dmbgn-model` servisinde çalışır ve Render'daki panel ona Cloudflare'in hesapsız geçici tüneliyle ulaşır:
 
@@ -65,24 +65,4 @@ Ortam değişkenleri (gizli değerler `deploy/canli.env` dosyasında):
 
 Herkese açık depodan kurulan servisler push ile kendiliğinden yenilenmez; **Manual Deploy → Deploy latest commit** kullanın.
 
-## Sunumdan önce
-
-1. Sunum makinesinde modeli ve tüneli başlatın (bölüm 2), yeni adresi Render'da panelin `VTYS_DMBGN_URL` değerine yazın.
-2. Ücretsiz Render servisleri uyur. Sunumdan 5 dakika önce şu adresleri açın ve yanıt gelmesini bekleyin:
-
-- `https://kupon-atolyesi-panel.onrender.com/durum`
-- `https://kupon-atolyesi-vitrin.onrender.com/durum`
-
-Panelde `/dmbgn/durum` `"hazir": true` göstermelidir. Supabase, 7 gün hiç kullanılmayan projeyi duraklatır; panelden **Restore** ile geri açılır.
-
-## Yedek: yerel makine ve tünel
-
-Canlı ortama ulaşılamazsa yerel Compose yığını iki geçici adresle açılabilir (hesap gerekmez):
-
-```sh
-docker compose up -d
-docker run --rm --network host cloudflare/cloudflared:2026.12.1 tunnel --url http://127.0.0.1:8030   # panel
-docker run --rm --network host cloudflare/cloudflared:2026.12.1 tunnel --url http://127.0.0.1:8031   # vitrin
-```
-
-Bu durumda panelin `/magaza` yönlendirmesi için `VTYS_VITRIN_URL` değeri vitrin tünelinin adresi olmalıdır.
+Ücretsiz Render servisleri 15 dakika boşta kalınca uyur; ilk istekte yaklaşık bir dakikada uyanır. Supabase, 7 gün hiç kullanılmayan projeyi duraklatır; Supabase panelinden **Restore** ile geri açılır.

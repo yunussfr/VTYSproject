@@ -1,15 +1,31 @@
 # Kupon Atölyesi
 
-Veritabanı Yönetim Sistemleri dersi projesi. PostgreSQL üzerinde çalışan bir **kupon modülü** ve bu modülü kullanan örnek bir **mağaza vitrini**. Modül, müşterinin geçmiş alışveriş davranışından DMBGN modeliyle kuponu kullanma olasılığını hesaplar, en uygun kuponu teklif eder; kabul, ret, puan ve siparişleri PostgreSQL'de tutar.
+**Veritabanı Yönetim Sistemleri dersi projesi**
+
+| Öğrenci | Numara |
+|---|---|
+| Yunus Emre Dertli | … |
+| Bekir Alataş | 240291039 |
+
+PostgreSQL üzerinde çalışan bir **kupon modülü** ve bu modülü kullanan örnek bir **mağaza vitrini**. Modül, müşterinin geçmiş alışveriş davranışından DMBGN modeliyle kuponu kullanma olasılığını hesaplar, en uygun kuponu teklif eder; kabul, ret, puan ve siparişleri PostgreSQL'de tutar.
 
 > **Vitrin neden var?** Asıl ürün kupon modülüdür; tek başına yalnız bir panel ve API'dir. Bir mağazaya takıldığında nasıl çalıştığını göstermek için `vitrin/` altında, tanıdık bir e-ticaret sitesinin akışını taklit eden **örnek bir mağaza** yazdık: ürün kataloğu, arama, ürün sayfası, sepet, sipariş ve "Hesabım" sayfaları. Vitrin, gerçek bir mağazanın yapacağı gibi kupon modülüne yalnız sunucudan sunucuya, mağaza anahtarıyla bağlanır; ürün sayfasında kuponu gösterir, müşterinin kabul ya da ret kararını ve gezinme, sepete ekleme, sipariş hareketlerini modüle gönderir. Sunumda personel vitrine girip bir müşteriyi (ör. Fatma Öztürk) canlandırır; panelde aynı müşterinin hareketleri, model tahminleri ve kupon kararları anında görünür. Ürün adları, görselleri ve müşteri adları görünüm verisidir; kimlikler ve model girdileri gerçek DMBGN veri setinden gelir.
+
+## Canlı ortam ve hesaplar
 
 | | Adres |
 |---|---|
 | Kupon paneli (personel) | https://kupon-atolyesi-panel.onrender.com |
 | Mağaza vitrini | https://kupon-atolyesi-vitrin.onrender.com/magaza |
 
-Canlı ortamın giriş bilgileri sunumda verilir. Ücretsiz sunucular boşta uyuduğu için ilk açılış yaklaşık bir dakika sürebilir. Canlı ortamın kurulumu: [deploy/README.md](deploy/README.md).
+İki hesap da hem panele hem vitrine girer. Vitrinde personel bir müşteriyi canlandırır; müşteri üst çubuktaki **Müşteri değiştir** ile değiştirilir.
+
+| Kullanıcı | Şifre | Rol | Vitrinde ilk müşteri |
+|---|---|---|---|
+| `sunum1@kuponatolyesi.test` | `kupon2026` | Personel | Fatma Öztürk |
+| `sunum2@kuponatolyesi.test` | `vitrin2026` | Personel | Özlem Çelik |
+
+Ücretsiz sunucular boşta uyuduğu için ilk açılış yaklaşık bir dakika sürebilir. DMBGN model servisi ücretsiz sunuculara sığmadığı için proje ekibinin makinesinde çalışır; o makine kapalıyken panel model tahminlerinde "Model servisi hazır değil" uyarısı verir, diğer ekranlar çalışmaya devam eder. Kurulum ayrıntıları: [deploy/README.md](deploy/README.md).
 
 ## Mimari
 
@@ -25,23 +41,34 @@ Personel tarayıcısı ───────────────────
 - **Model servisi** (`model_worker/`, PyTorch): sabit DMBGN ağırlıklarıyla kupon kullanım olasılığı üretir.
 - **PostgreSQL**: `vtysp` uygulama şeması; `kaynak` ham DMBGN veri seti ve onun 3NF görünümleri. Kurallar (puan, bütçe, tek kullanım, eşzamanlı kabul) veritabanında kısıt ve tetikleyicilerle korunur.
 
-Ayrıntılar: [docs/mimari.md](docs/mimari.md) · Veri modeli ve ER diyagramı: [docs/veritabani.md](docs/veritabani.md)
+Ayrıntılar: [docs/mimari.md](docs/mimari.md) · Veri modeli: [docs/veritabani.md](docs/veritabani.md) · ER diyagramı: [docs/er.svg](docs/er.svg)
 
-## Klasörler
+## Proje yapısı
 
-| Klasör | İçerik |
-|---|---|
-| `panel/` | Kupon modülü: FastAPI uygulaması (`app.py`, `routers/`), panel ve vitrin arayüzü (HTML/JS/CSS) |
-| `vitrin/` | Mağaza vitrini uygulaması |
-| `autokdd/` | İş mantığı: teklif, kabul, puan, müşteri, katalog, DMBGN eşleme, 3B müşteri haritası, hesaplar |
-| `model_worker/` | DMBGN çıkarım servisi |
-| `sql/` | Şema geçişleri (`001`–`026`, `migrate.sql`), uygulama sorguları (`sorgular/`), raporlar (`raporlar/`), SQL testleri (`testler/`) |
-| `contracts/` | Veri sözleşmeleri (JSON Schema) |
-| `examples/` | Örnek partiler, aday havuzu ve DMBGN ürün listeleri |
-| `scripts/` | Veri hazırlama ve bakım betikleri (DMBGN kurulumu, vitrin görünüm verisi, akış oynatma) |
-| `tests/`, `e2e/` | Python/PostgreSQL testleri ve Playwright tarayıcı testleri |
-| `deploy/` | Canlı ortam: veri küçültme, Supabase yükleme, Render ayarları |
-| `docs/` | Mimari, veritabanı, kullanım ve model notları |
+```
+compose.yaml, Dockerfile, Dockerfile.model   Docker Compose yığını ve imajları
+render.yaml                                  canlı ortamın Render servis tanımı
+panel/            Kupon modülü (FastAPI)
+  app.py            uygulama, oturum, güvenlik ve ara katmanlar (middleware.py, deps.py)
+  routers/          uç noktalar: giriş (auth), katalog, teklifler, mağaza API'si (storefront)
+  *.html, *.js      personel paneli ve vitrin arayüzü; stil kuralları docs/tasarim-sistemi.md
+vitrin/           Örnek mağaza uygulaması (FastAPI); kupon modülüne mağaza anahtarıyla bağlanır
+autokdd/          İş mantığı: teklif, kabul, puan, müşteri, katalog, DMBGN eşleme, 3B harita, hesaplar
+model_worker/     DMBGN çıkarım servisi (PyTorch, sabit ağırlıklar)
+sql/
+  001…026_*.sql     şema geçişleri; migrate.sql hepsini sırayla ve tekrar çalıştırılabilir biçimde uygular
+  tables.sql        veri alanlarında ortak tablo tanımları
+  sorgular/         uygulamanın çalıştırdığı SQL sorguları
+  raporlar/         özet ve kontrol raporları
+  testler/          SQL testleri
+contracts/        Veri sözleşmeleri (JSON Schema)
+examples/         Örnek partiler, aday havuzu ve DMBGN ürün listeleri
+scripts/          Veri hazırlama: DMBGN kurulumu, vitrin görünüm verisi, akış oynatma
+notebooks/        Kupon kullanım skoru defteri
+tests/, e2e/      Python/PostgreSQL testleri ve Playwright tarayıcı testleri
+deploy/           Canlı ortam: veri küçültme ve Supabase'e yükleme
+docs/             Mimari, veritabanı ve ER diyagramı, kullanım, veri kurulumu, tasarım notları
+```
 
 ## Yerelde çalıştırma
 

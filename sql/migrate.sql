@@ -15,9 +15,9 @@ SELECT NOT EXISTS (SELECT FROM vtysp.urunler WHERE urun_id='demo-urun-001') AS d
 \if :demo_missing
   \ir 002_demo.sql
 \endif
-SELECT NOT EXISTS (SELECT FROM vtysp.urunler WHERE urun_id='b02-urun') AS b02_missing \gset
-\if :b02_missing
-  \ir 003_b02.sql
+SELECT NOT EXISTS (SELECT FROM vtysp.urunler WHERE urun_id='b02-urun') AS ornek_parti_eksik \gset
+\if :ornek_parti_eksik
+  \ir 003_ornek_parti.sql
 \endif
 \ir 004_autokdd.sql
 \ir 005_dmbgn_katalog.sql

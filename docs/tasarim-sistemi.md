@@ -1,6 +1,6 @@
 # Kupon Atölyesi · Tasarım sistemi
 
-Panel (`/`) ve mağaza vitrini (`/magaza`) bu kurallara göre tasarlanır. Kaynak: UI/UX Pro Max kuralları (erişilebilirlik → etkileşim → performans → stil → yerleşim sırası). Değerler `panel/style.css` başındaki `:root` değişkenlerinde tanımlıdır. Bileşenler ham renk yerine bu değişkenleri kullanır.
+Panel (`/`) ve mağaza vitrini (`/magaza`) bu kurallara göre tasarlanır. Değerler `panel/style.css` başındaki `:root` değişkenlerinde tanımlıdır. Bileşenler ham renk yerine bu değişkenleri kullanır.
 
 ## Ürün ve stil
 

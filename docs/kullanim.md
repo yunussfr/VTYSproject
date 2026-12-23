@@ -113,7 +113,7 @@ Panel uçları personel oturumu ister; `python -m autokdd` komut satırı doğru
 
 #### PostgreSQL bağlantısı
 
-Bağlantı tanımlanmazsa panel yalnız doğrulama ve indirme yapar. [Şema kurulumunu](../sql/README.md) tamamlayıp örnek kataloğu henüz yüklemediyseniz bir kez `psql -X -d vtys -f sql/003_b02.sql` çalıştırın. Ardından aynı veritabanına bağlanın.
+Bağlantı tanımlanmazsa panel yalnız doğrulama ve indirme yapar. [Şema kurulumunu](../sql/README.md) tamamlayıp örnek kataloğu henüz yüklemediyseniz bir kez `psql -X -d vtys -f sql/003_ornek_parti.sql` çalıştırın. Ardından aynı veritabanına bağlanın.
 
 ```sh
 VTYS_DEMO_DSN='dbname=vtys' python -m panel
