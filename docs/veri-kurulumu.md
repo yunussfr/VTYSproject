@@ -11,7 +11,7 @@ Compose çalışırken, sırayla:
    python3 scripts/dmbgn_kur.py   # Windows'ta: python scripts/dmbgn_kur.py
    ```
    Betik; `kdd_data.pkl.zip` ve `artifacts/dmbgn/source/0ffe9f3001240389333d729ef50cb230f72cdc50/` altındaki 3 kaynak dosyasını (`DMBGN.py`, `VoucherGraphNet.py`, `util.py`) indirip SHA-256 ile doğrular, `dmbgn_postgresql.json` dosyasını üretir, `autokdd.dmbgn` ve `autokdd.dmbgn_kaynak` aktarımlarını yapar ve `dmbgn-model` servisini başlatır (elle adım adım yapmak için bkz. **DMBGN arşivini PostgreSQL’e aktarma**).
-2. **Görünüm verisi**: **Vitrin süs verisi** bölümündeki iki komut (adlar ve internetsiz sunum için ürün görselleri), ardından `docker compose up -d --build app vitrin`.
+2. **Görünüm verisi**: **Vitrin süs verisi** bölümündeki iki komut (adlar ve internet bağlantısı olmadan da görünen ürün görselleri), ardından `docker compose up -d --build app vitrin`.
 3. **3B harita**: `docker compose exec -T app python -m autokdd.uzay --limit 13150`.
 4. İsteğe bağlı: `python3 scripts/vitrin_oynat.py` ile örnek alışveriş hareketleri.
 
@@ -85,7 +85,7 @@ DMBGN arşivindeki ürün ve müşteriler anonimdir ("Ürün 123", "Müşteri 45
 docker compose run --rm -T --no-deps -v "$PWD/scripts:/work/scripts:ro" app python scripts/vitrin_susleme.py
 ```
 
-Ürün görsellerini internetsiz sunum için bir kez indirin (yaklaşık 22 MB, `vitrin/gorseller/`, git'e girmez; yeniden `docker compose up -d --build app vitrin` gerekir). İndirilmemişse görseller Open Food Facts'ten yüklenir:
+Ürün görsellerini internet bağlantısı olmadan da görünmeleri için bir kez indirin (yaklaşık 22 MB, `vitrin/gorseller/`, git'e girmez; yeniden `docker compose up -d --build app vitrin` gerekir). İndirilmemişse görseller Open Food Facts'ten yüklenir:
 
 ```bash
 python3 scripts/vitrin_susleme.py --gorseller vitrin/gorseller
@@ -93,10 +93,10 @@ python3 scripts/vitrin_susleme.py --gorseller vitrin/gorseller
 
 DMBGN demografi alanları yalnız kod içerir; ekranda okunur karşılıklar gösterilir ve bunlar varsayımdır: cinsiyet 0 = kadın, 1 = erkek; yaş seviyesi 0 = belirtilmemiş, 1–8 = yaş aralıkları (18 altı … 50 ve üzeri); alışveriş seviyesi 1–10 düşük/orta/yüksek. Veritabanındaki kodlar değişmez.
 
-Sunum öncesi panelde gerçek hareket görünmesi için vitrin akışı otomatik oynatılabilir; betik veritabanına doğrudan yazmaz, vitrinin kullandığı istekleri gönderir (ürün görüntüleme, sepet, kupon kabul/ret, sipariş):
+Panelde gerçek hareket görünmesi için vitrin akışı otomatik oynatılabilir; betik veritabanına doğrudan yazmaz, vitrinin kullandığı istekleri gönderir (ürün görüntüleme, sepet, kupon kabul/ret, sipariş):
 
 ```bash
-python3 scripts/vitrin_oynat.py            # dört sunum hesabıyla vitrine girer; --musteri eposta:kabul ... ile seçilebilir
+python3 scripts/vitrin_oynat.py            # dört örnek müşteriyle vitrine girer; --musteri eposta:kabul ... ile seçilebilir
 ```
 
 Kaynaklar ve lisanslar: [scripts/vitrin_veri/KAYNAKLAR.md](../scripts/vitrin_veri/KAYNAKLAR.md). `--geri` eski adlara döndürür.

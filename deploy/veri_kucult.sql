@@ -7,11 +7,11 @@
 --   * Bütün müşteri kayıtları, profiller, 3B harita koordinatları, kupon kataloğu ve
 --     vitrin/panel geçmişi (bunlar zaten küçüktür).
 --   * Ham DMBGN oturumları ve davranışları yalnız "tutulan" müşteriler için:
---     3B haritadaki müşteriler, hesabı olanlar, vitrin hareketi olanlar ve sunum müşterileri.
+--     3B haritadaki müşteriler, hesabı olanlar, vitrin hareketi olanlar ve örnek akışta kullanılan müşteriler.
 --   * Ürün kataloğu yalnız bu davranışlarda geçen ya da herhangi bir kayıtta
 --     (vitrin hareketi, sepet, puan, teklif, parti) kullanılmış ürünlerden oluşur.
 -- Ne gider: haritada olmayan müşterilerin ham geçmişi ve hiçbir yerde kullanılmayan ürünler.
--- Sonuç: haritada olmayan müşteriler "DMBGN geçmişi yok" gibi davranır; sunum akışları değişmez.
+-- Sonuç: haritada olmayan müşteriler "DMBGN geçmişi yok" gibi davranır; örnek akışlar değişmez.
 
 \set ON_ERROR_STOP on
 \timing off

@@ -497,7 +497,7 @@ DEMO_CUSTOMERS = {
 
 
 def seed_demo_customers(dsn, password):
-    """Sunum için birkaç içe aktarılmış müşterinin hesabını bilinen şifreyle açar."""
+    """Örnek akış için birkaç içe aktarılmış müşterinin hesabını bilinen şifreyle açar."""
     with db_connect(dsn) as conn, conn.transaction():
         for email, customer in DEMO_CUSTOMERS.items():
             if conn.execute(

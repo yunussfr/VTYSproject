@@ -73,4 +73,4 @@ http://127.0.0.1:8031/magaza giriş ekranı herkese açıktır; ancak içeriye y
 - Giriş sonrası yönetici, üst çubuktaki **Müşteri değiştir / Veri yükle** ekranından mevcut bir müşteriyi canlandırabilir, yeni simülasyon müşterisi oluşturabilir veya JSON dosyasıyla davranış verisi (`urun_goruntuleme`, `sepete_ekle`, `siparis_ver`) yükleyebilir.
 - Her giriş ve müşteri değişimi PostgreSQL'de yeni bir `vtysp.vitrin_oturumlari` kaydı açar; yapılan hareketler (`vtysp.vitrin_olaylari`), profil değişiklikleri (`vtysp.oturum_profil_degisiklikleri`) ve canlı model girdileri (`vtysp.vitrin_model_girdileri`) bu oturuma bağlanır.
 
-Hesap listesi: [sunum-hesaplari.md](sunum-hesaplari.md).
+Hesap listesi: [kullanim.md](kullanim.md#yerel-hesaplar).

@@ -18,7 +18,7 @@ echo "2/4 Küçültme ve canlı ortam hazırlığı"
 psql_db -d "$kopya" < deploy/veri_kucult.sql
 docker compose exec -T db mkdir -p /tmp/deploy /tmp/sql
 docker compose cp deploy/canli_hazirla.sql db:/tmp/deploy/canli_hazirla.sql
-docker compose cp sql/026_sunum_hesaplari.sql db:/tmp/sql/026_sunum_hesaplari.sql
+docker compose cp sql/026_canli_hesaplar.sql db:/tmp/sql/026_canli_hesaplar.sql
 psql_db -d "$kopya" -f /tmp/deploy/canli_hazirla.sql
 psql_db -d "$kopya" -qc "VACUUM FULL ANALYZE"
 psql_db -d "$kopya" -Atc "SELECT 'Boyut: ' || pg_size_pretty(pg_database_size(current_database()))"

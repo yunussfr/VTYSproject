@@ -4,12 +4,12 @@
 
 | Öğrenci | Numara |
 |---|---|
-| Yunus Emre Dertli | … |
+| Yunus Emre Dertli | 250291038 |
 | Bekir Alataş | 240291039 |
 
 PostgreSQL üzerinde çalışan bir **kupon modülü** ve bu modülü kullanan örnek bir **mağaza vitrini**. Modül, müşterinin geçmiş alışveriş davranışından DMBGN modeliyle kuponu kullanma olasılığını hesaplar, en uygun kuponu teklif eder; kabul, ret, puan ve siparişleri PostgreSQL'de tutar.
 
-> **Vitrin neden var?** Asıl ürün kupon modülüdür; tek başına yalnız bir panel ve API'dir. Bir mağazaya takıldığında nasıl çalıştığını göstermek için `vitrin/` altında, tanıdık bir e-ticaret sitesinin akışını taklit eden **örnek bir mağaza** yazdık: ürün kataloğu, arama, ürün sayfası, sepet, sipariş ve "Hesabım" sayfaları. Vitrin, gerçek bir mağazanın yapacağı gibi kupon modülüne yalnız sunucudan sunucuya, mağaza anahtarıyla bağlanır; ürün sayfasında kuponu gösterir, müşterinin kabul ya da ret kararını ve gezinme, sepete ekleme, sipariş hareketlerini modüle gönderir. Sunumda personel vitrine girip bir müşteriyi (ör. Fatma Öztürk) canlandırır; panelde aynı müşterinin hareketleri, model tahminleri ve kupon kararları anında görünür. Ürün adları, görselleri ve müşteri adları görünüm verisidir; kimlikler ve model girdileri gerçek DMBGN veri setinden gelir.
+> **Vitrin neden var?** Asıl ürün kupon modülüdür; tek başına yalnız bir panel ve API'dir. Bir mağazaya takıldığında nasıl çalıştığını göstermek için `vitrin/` altında, tanıdık bir e-ticaret sitesinin akışını taklit eden **örnek bir mağaza** yazdık: ürün kataloğu, arama, ürün sayfası, sepet, sipariş ve "Hesabım" sayfaları. Vitrin, gerçek bir mağazanın yapacağı gibi kupon modülüne yalnız sunucudan sunucuya, mağaza anahtarıyla bağlanır; ürün sayfasında kuponu gösterir, müşterinin kabul ya da ret kararını ve gezinme, sepete ekleme, sipariş hareketlerini modüle gönderir. Personel vitrine girip bir müşteriyi (ör. Fatma Öztürk) canlandırır; panelde aynı müşterinin hareketleri, model tahminleri ve kupon kararları anında görünür. Ürün adları, görselleri ve müşteri adları görünüm verisidir; kimlikler ve model girdileri gerçek DMBGN veri setinden gelir.
 
 ## Canlı ortam ve hesaplar
 
@@ -86,7 +86,7 @@ docker compose up -d --build
 | Mağaza vitrini | http://127.0.0.1:8031/magaza | aynı hesap (personel, müşteri canlandırır) |
 | PostgreSQL | `127.0.0.1:55432`, veritabanı ve kullanıcı `vtys` | şifre `local-demo-only` |
 
-Bu şifreler yalnız yerel kurulum içindir; `.env` ile değiştirilir (bkz. `.env.example`). Diğer yerel hesaplar: [docs/sunum-hesaplari.md](docs/sunum-hesaplari.md).
+Bu şifreler yalnız yerel kurulum içindir; `.env` ile değiştirilir (bkz. `.env.example`). Diğer yerel hesaplar ve örnek müşteriler: [docs/kullanim.md](docs/kullanim.md#yerel-hesaplar).
 
 **Model ve veri (bir kez):** model ağırlıkları ve DMBGN arşivi boyutları nedeniyle depoda yoktur. Kişiye özel kuponlar, müşteri adları ve 3B harita için [docs/veri-kurulumu.md](docs/veri-kurulumu.md) adımlarını uygulayın; özetle:
 
@@ -113,13 +113,13 @@ docker run --rm --network none --user postgres -v "$PWD/sql:/work/sql:ro" -v "$P
   -w /work postgres:17 sh sql/testler/calistir.sh    # yalnız SQL testleri
 ```
 
-İki betik de testleri geçici bir veritabanında çalıştırır ve bitince siler; sunum veritabanına dokunmaz.
+İki betik de testleri geçici bir veritabanında çalıştırır ve bitince siler; çalışan veritabanına dokunmaz.
 
 Tarayıcı testleri çalışan Compose yığınına bağlanır (`npm install`, `npx playwright install chromium`, `npm run test:e2e`). Veritabanına teklif yazan testler varsayılan olarak atlanır; `VTYS_E2E_YAZ=1` ile açılır.
 
 ## Bilinen sınırlar
 
-- DMBGN modeli yaklaşık 1 GB bellek ister ve ücretsiz sunuculara sığmaz; canlı ortamda model sunum makinesinde çalışır, panel ona geçici bir tünelle bağlanır ([deploy/README.md](deploy/README.md)).
+- DMBGN modeli yaklaşık 1 GB bellek ister ve ücretsiz sunuculara sığmaz; canlı ortamda model proje ekibinin makinesinde çalışır, panel ona geçici bir tünelle bağlanır ([deploy/README.md](deploy/README.md)).
 - Canlı ortam, ücretsiz katmana sığması için veritabanının küçültülmüş bir kopyasını kullanır: 3B haritadaki müşterilerin ham DMBGN geçmişi tutulur, diğerlerininki çıkarılır ([deploy/veri_kucult.sql](deploy/veri_kucult.sql)).
 - Geçmiş siparişi olmayan müşterilerde DMBGN olasılıkları çok düşük çıktığı için canlı aday puanlamasında geçici bir ölçekleme vardır: [docs/dmbgn-kalibrasyonu.md](docs/dmbgn-kalibrasyonu.md).
 - Ad, şehir, e-posta ve ürün görselleri görünüm verisidir (`scripts/vitrin_susleme.py`); kimlikler ve model girdileri DMBGN veri setinden gelir.

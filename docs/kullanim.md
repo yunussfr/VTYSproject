@@ -2,16 +2,42 @@
 
 Panel ve vitrin ekranları, kupon kuralları, komut satırı ve SQL raporları.
 
-## Sunum akışı
+## Örnek akış
 
 1. **Panel → Müşteriler → 3B harita**: müşteri kümeleri ve benzerlik bağları; Fatma Öztürk'e tıklayıp bilgi kartını gösterin.
 2. **Vitrin**: Fatma Öztürk olarak girin, **Yalnız bana uygun kuponlu ürünler** süzgeciyle bir ürün açın ve **Kuponu göster**. Kupon, sabit DMBGN ağırlıklarıyla o anda puanlanır.
 3. **Reddet → Başka Teklif İste → Kabul Et**, adedi sepet alt sınırına çıkarın, **Sipariş ver**. Üstü çizili fiyat ve ödenen tutar görünür; **Hesabım** altında Kuponlarım, Sepetim ve Siparişlerim güncellenir.
 4. **Panel → Genel bakış**: aynı müşterinin kabul ettiği kupon ve vitrin hareketleri. **Model tahminleri**: modelin teklif sıralaması ve hangi kuponun gösterildiği.
 5. **Panel → Kupon girişi** ekranını müşteri seçmeden açıp bir küme seçin. Kabul edilen küme teklifinin kupon geçmişinde göründüğünü kontrol edin.
-6. Yetkilendirme: README'deki iki `curl` örneğiyle mağaza anahtarının yalnız kendi müşterisine eriştiğini (200 / 403) gösterin.
+6. Yetkilendirme: [mimari belgesindeki](mimari.md) iki `curl` örneğiyle mağaza anahtarının yalnız kendi müşterisine eriştiğini (200 / 403) gösterin.
 
-Sunumdan önce panelde gerçek hareket birikmesi için `python3 scripts/vitrin_oynat.py` dört sunum hesabıyla vitrine girip alışveriş yapar.
+Panelde hareket birikmesi için `python3 scripts/vitrin_oynat.py` dört örnek müşteriyle vitrine girip alışveriş yapar.
+
+## Yerel hesaplar
+
+Hesaplar `docker compose up` ile kendiliğinden açılır (`VTYS_DEMO_HESAPLARI=1`); elle yeniden açmak için
+`docker compose exec app python -m autokdd.hesap`. Şifreler `.env` ile değiştirilebilir.
+
+| Kullanıcı | Şifre | Rol |
+|---|---|---|
+| `yonetici@kuponatolyesi.test` | `local-demo-only` | Personel |
+| `admin1@ornek.test` | `1234` | Personel (ilk müşteri Fatma Öztürk) |
+| `admin2@ornek.test` | `1234` | Personel (ilk müşteri Özlem Çelik) |
+
+Canlı ortamın hesapları ana [README](../README.md#canlı-ortam-ve-hesaplar) dosyasındadır.
+
+## Örnek müşteriler
+
+Hepsinin DMBGN geçmişi var ve 3B haritada görünüyorlar. Vitrinde üst çubuktaki **Müşteri değiştir** ile seçilir.
+
+| Müşteri no | Kimlik | Ad soyad | Şehir |
+|---|---|---|---|
+| 6777 | `dmbgn-6777` | Fatma Öztürk | Ankara |
+| 3912 | `dmbgn-3912` | Özlem Çelik | Kocaeli |
+| 11420 | `dmbgn-11420` | Hülya Bulut | Ankara |
+| 4875 | `dmbgn-4875` | Kamil Arslan | Ordu |
+
+Ad, şehir ve e-posta görünüm verisidir (`scripts/vitrin_susleme.py`); kimlikler ve model girdileri DMBGN'den gelir.
 
 ## Panel ekranları
 
@@ -62,7 +88,7 @@ psql -X -d vtys -v teklif_id=TEKLIF_ID -f sql/raporlar/kabul_kontrolu.sql
 
 [Kabul testleri](../tests/test_teklif_kabul.py) iki bağımsız bağlantı kullanır. İlk işlem tamamlanmadan ikinci bağlantının beklediğini PostgreSQL üzerinden denetler. Hata testi yalnızca kendi işlemi içinde ödül yazımını engelleyen geçici bir kısıt ekler. Geri alma sonrasında aynı teklif tekrar kabul edilir.
 
-Testler geçici bir veritabanında, sunum verisine dokunmadan çalışır:
+Testler geçici bir veritabanında, çalışan veriye dokunmadan çalışır:
 
 ```sh
 sh tests/calistir.sh discover -s tests -p test_teklif_kabul.py -v

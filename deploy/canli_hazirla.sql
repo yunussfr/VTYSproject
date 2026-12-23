@@ -2,7 +2,7 @@
 -- deploy/supabase_yukle.sh tarafından uygulanır.
 --   1. Geliştirme sırasında elle denenmiş akışların müşteri, parti, skor ve teklif kayıtlarını siler.
 --      Migration'ların kurduğu örnek kayıtlar (demo-musteri-001, b02-musteri) korunur.
---   2. Yerel geliştirme hesaplarını kapatır, yalnız sunum hesaplarını bırakır.
+--   2. Yerel geliştirme hesaplarını kapatır, yalnız canlı giriş hesaplarını (sunum1, sunum2) bırakır.
 \set ON_ERROR_STOP on
 BEGIN;
 
@@ -42,7 +42,7 @@ SELECT (SELECT count(*) FROM t_musteri) AS silinen_musteri, (SELECT count(*) FRO
        (SELECT count(*) FROM t_teklif) AS silinen_teklif;
 
 -- 2. Hesaplar
-\ir ../sql/026_sunum_hesaplari.sql
+\ir ../sql/026_canli_hesaplar.sql
 
 -- Yerel personel hesapları silinir; canlıda yalnız sunum1 ve sunum2 kalır.
 DELETE FROM vtysp.hesaplar

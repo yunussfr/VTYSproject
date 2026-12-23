@@ -14,7 +14,7 @@ playwright-report/
 /vitrin/gorseller/
 e2e/.auth/
 
-# Canlı ortam sırları ve sunum şifreleri
+# Canlı ortam sırları
 /deploy/canli.env
 /deploy/render-*.env
 

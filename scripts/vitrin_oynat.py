@@ -1,4 +1,4 @@
-"""Vitrin akışını gerçek uç noktalar üzerinden otomatik oynatır (sunum öncesi ısınma).
+"""Vitrin akışını gerçek uç noktalar üzerinden otomatik oynatır (panelde örnek hareket birikmesi için).
 
 Veritabanına doğrudan yazmaz: her müşteri vitrine e-posta ve şifresiyle giriş yapar,
 ardından vitrinin kullandığı istekleri aynı sırayla gönderir
