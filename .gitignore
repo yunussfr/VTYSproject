@@ -16,6 +16,7 @@ e2e/.auth/
 
 # Canlı ortam sırları ve sunum şifreleri
 /deploy/canli.env
+/deploy/render-*.env
 
 # Teslim zip dosyası (git archive ile üretilir)
 /teslim/
