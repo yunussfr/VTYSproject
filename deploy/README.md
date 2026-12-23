@@ -6,7 +6,7 @@
 |---|---|---|
 | PostgreSQL | Supabase (ücretsiz, 500 MB) | Küçültülmüş kopya, yaklaşık 320 MB |
 | Kupon paneli ve vitrin | Render (2 ücretsiz Docker web servisi) | Depodaki `Dockerfile`; 15 dk boşta kalınca uyur |
-| DMBGN modeli | Hugging Face Spaces (ücretsiz Docker, 16 GB RAM) | `deploy/hf-model/` |
+| DMBGN modeli | Sunum makinesi (yerel Compose) + Cloudflare geçici tüneli | Yaklaşık 1 GB bellek ister; ücretsiz sunuculara sığmaz |
 
 Sırlar ve sunum şifreleri `deploy/canli.env` dosyasındadır; bu dosya git'e girmez.
 
@@ -21,15 +21,17 @@ Sırlar ve sunum şifreleri `deploy/canli.env` dosyasındadır; bu dosya git'e g
    ```
    Betik tam veritabanını geçici bir kopyaya alır, [veri_kucult.sql](veri_kucult.sql) ile küçültür, [test_kalintilari.sql](test_kalintilari.sql) ile geliştirme sırasında elle denenmiş kayıtları siler, [canli_hesaplar.sql](canli_hesaplar.sql) ile yerel hesapları kapatıp sunum hesaplarını açar ve dökümü Supabase'e yükler. Geçici kopya en sonda silinir.
 
-## 2. Model: Hugging Face Spaces
+## 2. Model: sunum makinesi ve tünel
 
-1. Hugging Face'te **New Space → Docker → Blank**, donanım **CPU basic (free)**. Ad örneği: `kupon-atolyesi-dmbgn`.
-2. Yazma izinli bir erişim anahtarıyla giriş yapın (`hf auth login`), sonra:
-   ```sh
-   sh deploy/hf_model_paketle.sh /tmp/kupon-atolyesi-model
-   hf upload <kullanici>/kupon-atolyesi-dmbgn /tmp/kupon-atolyesi-model . --repo-type space
-   ```
-3. İlk derleme 5–10 dakika sürer. Hazır olunca `https://<kullanici>-kupon-atolyesi-dmbgn.hf.space/durum` adresi `"hazir": true` döndürür.
+DMBGN modeli PyTorch ile yaklaşık 1 GB bellek kullanır; Render'ın ücretsiz servisi 512 MB verir. Bu yüzden model, yerel Compose yığınındaki `dmbgn-model` servisinde çalışır ve Render'daki panel ona Cloudflare'in hesapsız geçici tüneliyle ulaşır:
+
+```sh
+docker compose up -d dmbgn-model
+docker compose --profile tunel up -d model-tuneli
+docker compose logs model-tuneli | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com'
+```
+
+Yazdırılan adres panelin `VTYS_DMBGN_URL` değeridir. Tünel her başlatıldığında yeni bir adres alır; adres değişince Render'da panelin bu değişkenini güncelleyin (Render servisi kendiliğinden yeniden başlatır). Yeni adresin DNS kaydının yayılması bir dakika kadar sürebilir. Tüneli kapatmak için `docker compose stop model-tuneli`.
 
 ## 3. Panel ve vitrin: Render
 
@@ -56,7 +58,7 @@ Ortam değişkenleri (gizli değerler `deploy/canli.env` dosyasında):
 | `VTYS_OTURUM_SIRRI` | `canli.env` | – |
 | `VTYS_VITRIN_SIRRI` | – | `canli.env` |
 | `VTYS_PERSONEL_KULLANICI` / `VTYS_PERSONEL_SIFRE` | `canli.env` (sunum1) | – |
-| `VTYS_DMBGN_URL` | `https://<kullanici>-kupon-atolyesi-dmbgn.hf.space` | – |
+| `VTYS_DMBGN_URL` | Tünel adresi (`https://….trycloudflare.com`) | – |
 | `VTYS_DMBGN_STATUS_TIMEOUT` | `5` | – |
 | `VTYS_VITRIN_URL` | `https://kupon-atolyesi-vitrin.onrender.com` | – |
 | `VTYS_KUPON_URL` | – | `https://kupon-atolyesi-panel.onrender.com` |
@@ -65,9 +67,9 @@ Herkese açık depodan kurulan servisler push ile kendiliğinden yenilenmez; **M
 
 ## Sunumdan önce
 
-Ücretsiz servisler uyur. Sunumdan 5 dakika önce şu üç adresi açın ve yanıt gelmesini bekleyin:
+1. Sunum makinesinde modeli ve tüneli başlatın (bölüm 2), yeni adresi Render'da panelin `VTYS_DMBGN_URL` değerine yazın.
+2. Ücretsiz Render servisleri uyur. Sunumdan 5 dakika önce şu adresleri açın ve yanıt gelmesini bekleyin:
 
-- `https://<kullanici>-kupon-atolyesi-dmbgn.hf.space/durum`
 - `https://kupon-atolyesi-panel.onrender.com/durum`
 - `https://kupon-atolyesi-vitrin.onrender.com/durum`
 
@@ -79,8 +81,8 @@ Canlı ortama ulaşılamazsa yerel Compose yığını iki geçici adresle açıl
 
 ```sh
 docker compose up -d
-cloudflared tunnel --url http://127.0.0.1:8030   # panel
-cloudflared tunnel --url http://127.0.0.1:8031   # vitrin
+docker run --rm --network host cloudflare/cloudflared:2026.12.1 tunnel --url http://127.0.0.1:8030   # panel
+docker run --rm --network host cloudflare/cloudflared:2026.12.1 tunnel --url http://127.0.0.1:8031   # vitrin
 ```
 
 Bu durumda panelin `/magaza` yönlendirmesi için `VTYS_VITRIN_URL` değeri vitrin tünelinin adresi olmalıdır.

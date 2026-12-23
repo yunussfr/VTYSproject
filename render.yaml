@@ -1,5 +1,5 @@
 # Render Blueprint: kupon paneli ve mağaza vitrini (ücretsiz plan, Docker).
-# Veritabanı Supabase'de, DMBGN modeli Hugging Face Spaces'te çalışır (bkz. deploy/README.md).
+# Veritabanı Supabase'de; DMBGN modeli sunum makinesinde çalışır ve tünelle bağlanır (bkz. deploy/README.md).
 # sync: false olan değerler Render panelinden girilir; deploy/canli.env dosyasında hazırdır.
 services:
   - type: web

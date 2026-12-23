@@ -40,7 +40,7 @@ Ayrıntılar: [docs/mimari.md](docs/mimari.md) · Veri modeli ve ER diyagramı: 
 | `examples/` | Örnek partiler, aday havuzu ve DMBGN ürün listeleri |
 | `scripts/` | Veri hazırlama ve bakım betikleri (DMBGN kurulumu, vitrin görünüm verisi, akış oynatma) |
 | `tests/`, `e2e/` | Python/PostgreSQL testleri ve Playwright tarayıcı testleri |
-| `deploy/` | Canlı ortam: veri küçültme, Supabase yükleme, Hugging Face model paketi |
+| `deploy/` | Canlı ortam: veri küçültme, Supabase yükleme, Render ayarları |
 | `docs/` | Mimari, veritabanı, kullanım ve model notları |
 
 ## Yerelde çalıştırma
@@ -92,6 +92,7 @@ Tarayıcı testleri çalışan Compose yığınına bağlanır (`npm install`, `
 
 ## Bilinen sınırlar
 
+- DMBGN modeli yaklaşık 1 GB bellek ister ve ücretsiz sunuculara sığmaz; canlı ortamda model sunum makinesinde çalışır, panel ona geçici bir tünelle bağlanır ([deploy/README.md](deploy/README.md)).
 - Canlı ortam, ücretsiz katmana sığması için veritabanının küçültülmüş bir kopyasını kullanır: 3B haritadaki müşterilerin ham DMBGN geçmişi tutulur, diğerlerininki çıkarılır ([deploy/veri_kucult.sql](deploy/veri_kucult.sql)).
 - Geçmiş siparişi olmayan müşterilerde DMBGN olasılıkları çok düşük çıktığı için canlı aday puanlamasında geçici bir ölçekleme vardır: [docs/dmbgn-kalibrasyonu.md](docs/dmbgn-kalibrasyonu.md).
 - Ad, şehir, e-posta ve ürün görselleri görünüm verisidir (`scripts/vitrin_susleme.py`); kimlikler ve model girdileri DMBGN veri setinden gelir.

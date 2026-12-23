@@ -108,5 +108,16 @@ services:
       retries: 12
       start_period: 180s
 
+  # Canlı ortamda model bu makinede çalışır; Render'daki panel modele bu geçici tünelle ulaşır.
+  # Başlatma: docker compose --profile tunel up -d model-tuneli (adres için deploy/README.md).
+  model-tuneli:
+    profiles: ["tunel"]
+    image: cloudflare/cloudflared:2026.12.1
+    command: tunnel --no-autoupdate --url http://dmbgn-model:8040
+    depends_on:
+      dmbgn-model:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   data:
