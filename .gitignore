@@ -13,3 +13,6 @@ playwright-report/
 # Vitrin ürün görsellerinin yerel kopyası (scripts/vitrin_susleme.py --gorseller)
 /vitrin/gorseller/
 e2e/.auth/
+
+# Canlı ortam sırları ve sunum şifreleri
+/deploy/canli.env

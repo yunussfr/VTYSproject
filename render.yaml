@@ -1,0 +1,50 @@
+# Render Blueprint: kupon paneli ve mağaza vitrini (ücretsiz plan, Docker).
+# Veritabanı Supabase'de, DMBGN modeli Hugging Face Spaces'te çalışır (bkz. deploy/README.md).
+# sync: false olan değerler Render panelinden girilir; deploy/canli.env dosyasında hazırdır.
+services:
+  - type: web
+    name: kupon-atolyesi-panel
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /durum
+    envVars:
+      - { key: VTYS_ENV, value: production }
+      - { key: VTYS_BIND, value: 0.0.0.0 }
+      - { key: VTYS_PORT, value: "8030" }
+      - { key: PORT, value: "8030" }
+      - { key: VTYS_WORKERS, value: "1" }
+      - { key: VTYS_DB_POOL_MIN, value: "1" }
+      - { key: VTYS_DB_POOL_MAX, value: "4" }
+      - { key: VTYS_DMBGN_STATUS_TIMEOUT, value: "5" }
+      - { key: VTYS_MAGAZA_ADI, value: vitrin }
+      - { key: VTYS_DEMO_DSN, sync: false }
+      - { key: VTYS_DMBGN_URL, sync: false }
+      - { key: VTYS_VITRIN_URL, sync: false }
+      - { key: VTYS_PERSONEL_KULLANICI, sync: false }
+      - { key: VTYS_PERSONEL_SIFRE, sync: false }
+      - { key: VTYS_MAGAZA_ANAHTARI, sync: false }
+      - { key: VTYS_OTURUM_SIRRI, sync: false }
+
+  - type: web
+    name: kupon-atolyesi-vitrin
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    dockerCommand: python -m vitrin
+    healthCheckPath: /durum
+    envVars:
+      - { key: VTYS_ENV, value: production }
+      - { key: VTYS_BIND, value: 0.0.0.0 }
+      - { key: VTYS_VITRIN_PORT, value: "8031" }
+      - { key: PORT, value: "8031" }
+      - { key: VTYS_WORKERS, value: "1" }
+      - { key: VTYS_DB_POOL_MIN, value: "1" }
+      - { key: VTYS_DB_POOL_MAX, value: "4" }
+      - { key: VTYS_MAGAZA_ADI, value: vitrin }
+      - { key: VTYS_DEMO_DSN, sync: false }
+      - { key: VTYS_KUPON_URL, sync: false }
+      - { key: VTYS_MAGAZA_ANAHTARI, sync: false }
+      - { key: VTYS_VITRIN_SIRRI, sync: false }

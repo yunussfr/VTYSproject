@@ -93,7 +93,7 @@ def main():
     parser.add_argument("--cikti", type=Path, default=ROOT / "examples/dmbgn")
     args = parser.parse_args()
     log, sessions, items = load_frames(args.arsiv)
-    coupons = pd.read_csv(ROOT / "examples/b01/kuponlar.csv", dtype=str)
+    coupons = pd.read_csv(ROOT / "examples/aday_havuzu/kuponlar.csv", dtype=str)
     products, pairs = build(log, sessions, items, coupons)
     args.cikti.mkdir(parents=True, exist_ok=True)
     write(args.cikti / "urunler.csv.gz",

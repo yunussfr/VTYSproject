@@ -9,8 +9,8 @@ CREATE TEMP TABLE dmbgn_aday (
 CREATE TEMP TABLE dmbgn_kupon (
     id text PRIMARY KEY, kombinasyon text, kaynak_kupon text, kayit integer
 ) ON COMMIT DROP;
-\copy dmbgn_aday FROM 'examples/b01/adaylar.csv' CSV HEADER
-\copy dmbgn_kupon FROM 'examples/b01/kuponlar.csv' CSV HEADER
+\copy dmbgn_aday FROM 'examples/aday_havuzu/adaylar.csv' CSV HEADER
+\copy dmbgn_kupon FROM 'examples/aday_havuzu/kuponlar.csv' CSV HEADER
 
 INSERT INTO vtysp.urun_kombinasyonlari (urun_id, kombinasyon_id, esleme_kaynagi)
 SELECT 'demo-urun-001', id, 'dmbgn_demo' FROM dmbgn_aday

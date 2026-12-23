@@ -1,31 +1,37 @@
-# O02 PostgreSQL kurulumu
+# SQL
 
-Müşteri profili ve vitrin olayları için model alanları artık doğrudan
-[`007`](007_musteri_profilleri.sql) ve [`008`](008_vitrin_olaylari.sql) içinde tanımlanır.
-Boş veritabanlarında ve 012'nin uygulandığı kurulumlarda `sql/migrate.sql` yeterlidir.
-Bu tabloları içeren ancak 012'yi hiç çalıştırmamış eski bir veritabanını yükseltirken
-önce 012'yi içeren önceki sürümün `sql/migrate.sql` dosyasını çalıştırın.
-`CREATE TABLE IF NOT EXISTS` mevcut tablolara eksik sütunları eklemez.
+| Yol | İçerik |
+|---|---|
+| `001`–`026_*.sql` | Sıralı şema geçişleri. `migrate.sql` hepsini doğru sırayla ve tekrar çalıştırılabilir biçimde uygular (Compose'daki `migrate` servisi). |
+| `tables.sql` | Çekirdek tablolar (`001_init.sql` içinden yüklenir). |
+| `urun_fiyatlari.csv` | Vitrin birim fiyatları (`021` yükler). |
+| `sorgular/` | Uygulamanın çalışırken okuduğu sorgular: teklif adayları, karar zinciri, atomik kabul, kupon geçmişi, DMBGN arşiv eşleşmesi. |
+| `raporlar/` | `psql` ile elle çalıştırılan denetim raporları: parti özeti, koşu özeti, teklif geçmişi, kabul kontrolü. |
+| `testler/` | Kendi değişikliklerini geri alan SQL testleri ve geçici PostgreSQL üzerinde çalıştıran `calistir.sh`. |
 
-Mağaza sepeti için mevcut demo veritabanına `sql/013_vitrin_sepet.sql` uygulanmalıdır;
-`sql/migrate.sql` bu adımı içerir. Önceki sepet hareketleri sepetin güncel durumunu
-göstermediğinden yeni tabloya otomatik aktarılmaz. Her sipariş tek ürün içindir ve
-varsa sepetten o ürünün bir adedi düşülür.
+## Şemalar
 
-Proje kökünde, boş bir geliştirme veritabanında ve UTF-8 istemciyle çalıştırın. İlk iki dosya tek seferliktir. Aynı şema veya örnek kayıtlar varsa işlem hata vererek geri alınır. Test dosyası kendi değişikliklerini geri alır.
+- `vtysp`: uygulamanın operasyonel şeması (müşteriler, ürünler, kampanyalar, kuponlar, partiler, skorlar, teklifler, atamalar, puanlar, vitrin olayları, hesaplar). Veri modeli: [docs/veritabani.md](../docs/veritabani.md).
+- `kaynak`: ham ve kayıpsız DMBGN veri seti (`016`) ile onun 3NF salt okunur görünümleri (`017`).
 
-```sh
-psql -X -v ON_ERROR_STOP=1 -d vtys -f sql/001_init.sql -f sql/002_demo.sql -f sql/test_o02.sql
-```
+## Kurulum
 
-Yerel veritabanına dokunmadan geçici PostgreSQL 17 üzerinde doğrulamak için proje kökünde çalıştırın.
+Compose kullanmadan, boş bir veritabanında ve proje kökünden:
 
 ```sh
-docker run --rm --network none --user postgres -v "$PWD/sql:/work/sql:ro" -v "$PWD/examples:/work/examples:ro" -w /work postgres:17 sh sql/test.sh
+psql -X -v ON_ERROR_STOP=1 -d vtys -f sql/migrate.sql
 ```
 
-[ER modeli](../docs/b01-er.md) operasyonel proje şeması olan `vtysp` içinde kurulur (`sql/tables.sql` + `004..017`). `kaynak` şeması yalnızca ham, kayıpsız DMBGN veri setini ve onun 3NF salt okunur görünümlerini barındırır (`sql/016_kaynak_dmbgn_ham.sql`, `sql/017_sema_ayrimi_ve_nf.sql`).
+`CREATE TABLE IF NOT EXISTS` mevcut tablolara eksik sütun eklemez; eski bir veritabanını yükseltirken `migrate.sql`'i değil, eksik geçişi tek başına uygulayın.
 
-[Demo yüklemesi](002_demo.sql) 4 kampanya, 87 kombinasyon, 183 kupon, 1 müşteri ve 1 ürün içerir. Kampanyalar örnek olarak aktif ve her biri 10.000 XTS bütçeli kabul edildi. Yalnızca 344 ve 319 atanabilir. İki kombinasyon demo ürününe bağlıdır. Kalıcı skor ve parti kayıtlarını Y03 aktaracak. Kampanya, tutarlar ve para birimi kombinasyon üzerinden okunur. Skorun model koşusu model_kosu_id alanına yazılır.
+## Testler
 
-[Test](test_o02.sql) şema ayrımını, katalog sayılarını, iki geçerli satırı ve sekiz ihlalin reddini denetler. Teklif sırasının iş kuralları, kabulün atomikliği ve eşzamanlı istek testleri B05, B07 ve O04 kapsamındadır.
+Yerel veritabanına dokunmadan geçici PostgreSQL 17 üzerinde:
+
+```sh
+docker run --rm --network none --user postgres -v "$PWD/sql:/work/sql:ro" -v "$PWD/examples:/work/examples:ro" -w /work postgres:17 sh sql/testler/calistir.sh
+```
+
+[Şema testi](testler/sema_testi.sql) şema ayrımını, katalog sayılarını, geçerli satırları ve kısıt ihlallerinin reddini denetler. [Örnek parti testi](testler/ornek_parti_testi.sql) `examples/ornek_parti/` girdilerini geçici tablolarda sınar. Teklif sırası, kabulün atomikliği ve eşzamanlı istekler Python testlerindedir (`tests/`).
+
+[Demo yüklemesi](002_demo.sql) 4 kampanya, 87 kombinasyon, 183 kupon, 1 müşteri ve 1 ürün içerir; kampanyalar aktif ve her biri 10.000 XTS bütçelidir.

@@ -19,7 +19,7 @@ SCHEMA = Draft202012Validator(read("contracts/autokdd-parti-v1.schema.json"),
 FIELDS = ("urun_id", "kampanya_id", "kombinasyon_id", "kupon_id", "indirim_tutari",
           "minimum_sepet_tutari", "para_birimi")
 CATALOG = {row["kupon_id"]: {k: row[k] for k in FIELDS}
-           for row in read("examples/b02/gecerli.json")["satirlar"]}
+           for row in read("examples/ornek_parti/gecerli.json")["satirlar"]}
 PREVIEW_CATALOG = {(row["urun_id"], row["kupon_id"]): row for row in CATALOG.values()}
 
 

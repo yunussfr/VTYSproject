@@ -120,6 +120,7 @@ test.describe('Kupon girişi yönlendirmesi', () => {
     await expect(page.locator('#target-mode')).toHaveValue('manual');
     await expect(page.locator('#target-mode option')).toHaveText([
       'Müşterinin kendisine', 'Müşterinin kümesine', 'En güçlü bağlantısı olan kişiye',
+      'Tüm müşterilere (Herkese açık)',
     ]);
     await expect(page.locator('#coupon-picker li button:enabled').nth(1)).toBeVisible({timeout:15000});
     await expect(page.locator('#coupon-picker')).not.toContainText(/Atanamaz|Kampanya pasif/);

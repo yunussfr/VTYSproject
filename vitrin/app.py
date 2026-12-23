@@ -46,6 +46,11 @@ CSRF_COOKIE = "vitrin_csrf"
 
 FILES = Path(__file__).resolve().parent.parent / "panel"
 IMAGES = Path(__file__).resolve().parent / "gorseller"
+# Yönetici girişte hangi müşteriyi canlandırarak başlar (listede yoksa Fatma Öztürk).
+DEFAULT_PERSONA = {
+    "admin2@ornek.test": "dmbgn-3912",
+    "sunum2@kuponatolyesi.test": "dmbgn-3912",
+}
 STATIC = {
     "/magaza": ("magaza.html", "text/html"),
     "/style.css": ("style.css", "text/css"),
@@ -184,7 +189,7 @@ def _signed_in_response(dsn: str, account: dict[str, Any], selection: dict[str, 
             )
             _ensure_space_coordinates(conn, customer, "Yeni", 0.0, 0)
         else:
-            default = "dmbgn-3912" if admin == "admin2@ornek.test" else "dmbgn-6777"
+            default = DEFAULT_PERSONA.get(admin, "dmbgn-6777")
             customer = str(selection.get("musteri_id", "")).strip() if selection is not None else default
             if customer.isdecimal():
                 customer = "dmbgn-" + customer

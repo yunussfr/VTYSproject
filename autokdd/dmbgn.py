@@ -11,7 +11,7 @@ from psycopg.types.json import Jsonb
 
 from .elle import read, ROOT
 
-IMPORT_SQL = (ROOT / "sql/dmbgn_arsiv.sql").read_text(encoding="utf-8")
+IMPORT_SQL = (ROOT / "sql/sorgular/dmbgn_arsiv_eslesme.sql").read_text(encoding="utf-8")
 
 
 def import_archive(conn, archive):

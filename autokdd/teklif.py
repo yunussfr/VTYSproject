@@ -12,7 +12,7 @@ from psycopg.rows import dict_row
 
 from .elle import ROOT, validate
 
-POOL = (ROOT / "sql/b05_adaylar.sql").read_text(encoding="utf-8")
+POOL = (ROOT / "sql/sorgular/teklif_adaylari.sql").read_text(encoding="utf-8")
 SQL = f"SELECT * FROM ({POOL}) AS aday WHERE parti_id=%s AND musteri_id=%s AND urun_id=%s"
 UNSHOWN = SQL + " AND NOT EXISTS (SELECT 1 FROM vtysp.teklifler t WHERE t.skor_id=aday.skor_id)"
 PENDING = f"""
@@ -20,8 +20,8 @@ PENDING = f"""
     FROM ({SQL}) a JOIN vtysp.teklifler t USING (skor_id)
     WHERE t.karar IS NULL ORDER BY t.sira DESC, t.teklif_id LIMIT 1
 """
-HISTORY = (ROOT / "sql/b06_gecmis.sql").read_text(encoding="utf-8")
-ACCEPT = (ROOT / "sql/b07_kabul.sql").read_text(encoding="utf-8")
+HISTORY = (ROOT / "sql/sorgular/teklif_kararlari.sql").read_text(encoding="utf-8")
+ACCEPT = (ROOT / "sql/sorgular/teklif_kabul.sql").read_text(encoding="utf-8")
 PREVIEWS = OrderedDict()
 LOCK = Lock()
 

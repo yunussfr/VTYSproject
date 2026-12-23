@@ -67,7 +67,7 @@ class DmbgnArchiveTests(unittest.TestCase):
         with psycopg.connect(DSN) as conn:
             import_archive(conn, archive)
 
-        batch = read("examples/b02/gecerli.json")
+        batch = read("examples/ornek_parti/gecerli.json")
         batch["parti_id"] = "test-selected-dmbgn-coupons"
         template = batch["satirlar"][0]
         customer = f"dmbgn-{user}"

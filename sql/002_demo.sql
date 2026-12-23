@@ -4,8 +4,8 @@ SET LOCAL search_path = vtysp;
 CREATE TEMP TABLE aday (id text PRIMARY KEY, kampanya text, kod text, indirim tutar,
     sepet tutar, birim text, kayit integer, adet integer) ON COMMIT DROP;
 CREATE TEMP TABLE kupon (id text PRIMARY KEY, kombinasyon text, kod text, kayit integer) ON COMMIT DROP;
-\copy aday FROM 'examples/b01/adaylar.csv' CSV HEADER
-\copy kupon FROM 'examples/b01/kuponlar.csv' CSV HEADER
+\copy aday FROM 'examples/aday_havuzu/adaylar.csv' CSV HEADER
+\copy kupon FROM 'examples/aday_havuzu/kuponlar.csv' CSV HEADER
 
 INSERT INTO kampanyalar (kampanya_id, kaynak_kampanya_id, para_birimi, aktif, butce)
 SELECT DISTINCT kampanya, kod, birim, true, 10000 FROM aday;

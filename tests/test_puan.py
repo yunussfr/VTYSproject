@@ -28,7 +28,7 @@ class AutoPointRulesTests(unittest.TestCase):
             self.assertGreaterEqual(start["baslangic"], 1)
             self.assertLessEqual(start["baslangic"], 100)
             self.assertEqual(start["puan"], start["baslangic"])
-            self.assertEqual(len(start["kurallar"]), 7)
+            self.assertEqual(len(start["kurallar"]), 6)  # kupon_kabul_edildi 025 ile kapatıldı
 
             # Aktif süre: 125 sn -> +2 dk puanı
             conn.execute("UPDATE vtysp.vitrin_puanlari SET aktif_saniye=125 WHERE musteri_id=%s", (cid,))

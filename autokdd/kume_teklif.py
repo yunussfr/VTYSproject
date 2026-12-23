@@ -10,7 +10,7 @@ from psycopg.rows import dict_row
 
 SCHEMA = json.loads((Path(__file__).resolve().parents[1] / "contracts/kume-teklif-v1.schema.json").read_text(encoding="utf-8"))
 VALIDATOR = Draft202012Validator(SCHEMA, format_checker=FormatChecker())
-HISTORY = (Path(__file__).resolve().parents[1] / "sql/kupon_gecmisi.sql").read_text(encoding="utf-8")
+HISTORY = (Path(__file__).resolve().parents[1] / "sql/sorgular/kupon_gecmisi.sql").read_text(encoding="utf-8")
 
 
 def cluster_scores(conn, cluster, cutoff, product="", coupons=None, limit=None):
