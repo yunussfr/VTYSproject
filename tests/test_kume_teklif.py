@@ -20,6 +20,14 @@ class ClusterOfferTests(unittest.TestCase):
                        ])
         with psycopg.connect(DSN) as conn:
             import_archive(conn, archive)
+            # Önceki testlerin aynı kupona skorladığı müşteriler (koordinatsız olanlar varsayılan
+            # olarak küme 2'dedir) kişi sayısını bozmasın: onları küme 0'a taşı.
+            conn.execute("""INSERT INTO vtysp.musteri_uzay_koordinatlari
+                (musteri_id,x,y,z,uniqueness_score,cluster_id)
+                SELECT DISTINCT musteri_id,0,0,0,0.5,0 FROM vtysp.parti_satirlari
+                WHERE kupon_id='demo-kupon-344'
+                  AND musteri_id NOT IN ('dmbgn-98977801','dmbgn-98977802')
+                ON CONFLICT (musteri_id) DO UPDATE SET cluster_id=0""")
             conn.execute("""INSERT INTO vtysp.musteri_uzay_koordinatlari
                 (musteri_id,x,y,z,uniqueness_score,cluster_id)
                 SELECT musteri_id,0,0,0,0.5,2

@@ -1,8 +1,7 @@
 -- Canlı ortam için veritabanını küçültür (Supabase ücretsiz katmanı: 500 MB).
 --
--- Tam veritabanının bir KOPYASI üzerinde çalıştırın; asıl geliştirme veritabanına uygulamayın:
---   createdb vtys_canli && pg_dump -Fc vtys | pg_restore -d vtys_canli --no-owner
---   psql -X -d vtys_canli -f deploy/veri_kucult.sql
+-- Tam veritabanının bir KOPYASI üzerinde çalışır; asıl geliştirme veritabanına uygulamayın.
+-- deploy/supabase_yukle.sh kopyayı açar, bu dosyayı uygular ve en sonda kopyayı siler.
 --
 -- Ne kalır:
 --   * Bütün müşteri kayıtları, profiller, 3B harita koordinatları, kupon kataloğu ve

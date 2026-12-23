@@ -62,10 +62,10 @@ psql -X -d vtys -v teklif_id=TEKLIF_ID -f sql/raporlar/kabul_kontrolu.sql
 
 [Kabul testleri](../tests/test_teklif_kabul.py) iki bağımsız bağlantı kullanır. İlk işlem tamamlanmadan ikinci bağlantının beklediğini PostgreSQL üzerinden denetler. Hata testi yalnızca kendi işlemi içinde ödül yazımını engelleyen geçici bir kısıt ekler. Geri alma sonrasında aynı teklif tekrar kabul edilir.
 
-**Örnek parti üretimi** bölümünde tarif edilen ayrı ve temiz test veritabanında, tabloların sahibiyle çalıştırın. Testler örnek kayıtlar ekler. `VTYS_TEST_DSN` verilmezse yalnız önizleme testi çalışır.
+Testler geçici bir veritabanında, sunum verisine dokunmadan çalışır:
 
 ```sh
-VTYS_TEST_DSN='dbname=vtys_test' python -m unittest discover -s tests -p test_teklif_kabul.py -v
+sh tests/calistir.sh discover -s tests -p test_teklif_kabul.py -v
 ```
 
 ## AutoKDD parti aktarımı
@@ -125,4 +125,4 @@ Bu modda elle giriş ve üretici geçerli partileri otomatik kaydeder. Üretici 
 psql -X -d vtys -v veri_alani=vtysp -v parti_id=b04-v1-42-21 -f sql/raporlar/parti_ozeti.sql
 ```
 
-Test için yalnız 001, 002 ve 003 SQL dosyalarının uygulandığı **ayrı, temiz bir test veritabanı** kullanın. `VTYS_TEST_DSN='dbname=vtys_test' python -m unittest discover -s tests` test partileri ekler. Bu değişken verilmezse PostgreSQL testi atlanır.
+Testler bu partileri geçici bir veritabanında üretir (`sh tests/calistir.sh`); `VTYS_TEST_DSN` verilmezse PostgreSQL testleri atlanır.

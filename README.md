@@ -79,12 +79,12 @@ Ekranların ve kuralların ayrıntısı: [docs/kullanim.md](docs/kullanim.md)
 ## Testler
 
 ```sh
-docker compose exec -T db psql -U vtys -d vtys -X -c "DROP DATABASE IF EXISTS vtys_test" -c "CREATE DATABASE vtys_test"
-docker compose run --rm -T -e PGDATABASE=vtys_test migrate
-docker compose run --rm -T --no-deps -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1 \
-  -e VTYS_TEST_DSN="host=db dbname=vtys_test user=vtys password=local-demo-only" app python -m unittest discover -s tests
-node tests/test_offer_card.cjs
+sh tests/calistir.sh                                   # Python + PostgreSQL testleri ve teklif kartı testi
+docker run --rm --network none --user postgres -v "$PWD/sql:/work/sql:ro" -v "$PWD/examples:/work/examples:ro" \
+  -w /work postgres:17 sh sql/testler/calistir.sh    # yalnız SQL testleri
 ```
+
+İki betik de testleri geçici bir veritabanında çalıştırır ve bitince siler; sunum veritabanına dokunmaz.
 
 Tarayıcı testleri çalışan Compose yığınına bağlanır (`npm install`, `npx playwright install chromium`, `npm run test:e2e`). Veritabanına teklif yazan testler varsayılan olarak atlanır; `VTYS_E2E_YAZ=1` ile açılır.
 

@@ -19,7 +19,7 @@ Sırlar ve sunum şifreleri `deploy/canli.env` dosyasındadır; bu dosya git'e g
    ```sh
    SUPABASE_DSN='postgresql://postgres.<ref>:<şifre>@aws-0-eu-central-1.pooler.supabase.com:5432/postgres' sh deploy/supabase_yukle.sh
    ```
-   Betik tam veritabanını `vtys_canli` adlı kopyaya alır, [veri_kucult.sql](veri_kucult.sql) ile küçültür, [canli_hesaplar.sql](canli_hesaplar.sql) ile yerel hesapları kapatıp sunum hesaplarını açar, dökümü Supabase'e yükler.
+   Betik tam veritabanını geçici bir kopyaya alır, [veri_kucult.sql](veri_kucult.sql) ile küçültür, [test_kalintilari.sql](test_kalintilari.sql) ile geliştirme sırasında elle denenmiş kayıtları siler, [canli_hesaplar.sql](canli_hesaplar.sql) ile yerel hesapları kapatıp sunum hesaplarını açar ve dökümü Supabase'e yükler. Geçici kopya en sonda silinir.
 
 ## 2. Model: Hugging Face Spaces
 
