@@ -1,4 +1,4 @@
-/* Kupon Atölyesi tasarım sistemi: renk, tipografi ve boşluk değişkenleri :root içinde. */
+/* Kupon Atölyesi tasarım sistemi. Kurallar: docs/tasarim-sistemi.md */
 :root{
   --color-primary:#0F6E56;--color-primary-hover:#0B5A46;--color-on-primary:#fff;
   --color-primary-soft:#E6F3EE;--color-primary-border:#B9DCCF;

@@ -54,7 +54,7 @@ render.yaml                                  canlı ortamın Render servis tanı
 panel/            Kupon modülü (FastAPI)
   app.py            uygulama, oturum, güvenlik ve ara katmanlar (middleware.py, deps.py)
   routers/          uç noktalar: giriş (auth), katalog, teklifler, mağaza API'si (storefront)
-  *.html, *.js      personel paneli ve vitrin arayüzü (stil değişkenleri style.css başında)
+  *.html, *.js      personel paneli ve vitrin arayüzü; stil kuralları docs/tasarim-sistemi.md
 vitrin/           Örnek mağaza uygulaması (FastAPI); kupon modülüne mağaza anahtarıyla bağlanır
 autokdd/          İş mantığı: teklif, kabul, puan, müşteri, katalog, DMBGN eşleme, 3B harita, hesaplar
 model_worker/     DMBGN çıkarım servisi (PyTorch, sabit ağırlıklar)
@@ -70,7 +70,7 @@ scripts/          Veri hazırlama: DMBGN kurulumu, vitrin görünüm verisi, ak�
 notebooks/        Kupon kullanım skoru defteri
 tests/, e2e/      Python/PostgreSQL testleri ve Playwright tarayıcı testleri
 deploy/           Canlı ortam: veri küçültme ve Supabase'e yükleme
-docs/             Mimari, veritabanı ve ER diyagramı, kullanım, veri kurulumu
+docs/             Mimari, veritabanı ve ER diyagramı, kullanım, veri kurulumu, tasarım notları
 ```
 
 ## Yerelde çalıştırma
@@ -124,5 +124,5 @@ Tarayıcı testleri çalışan Compose yığınına bağlanır (`npm install`, `
 
 - DMBGN modeli yaklaşık 1 GB bellek ister ve ücretsiz sunuculara sığmaz; canlı ortamda model proje ekibinin makinesinde çalışır, panel ona geçici bir tünelle bağlanır ([deploy/README.md](deploy/README.md)).
 - Canlı ortam, ücretsiz katmana sığması için veritabanının küçültülmüş bir kopyasını kullanır: 3B haritadaki müşterilerin ham DMBGN geçmişi tutulur, diğerlerininki çıkarılır ([deploy/veri_kucult.sql](deploy/veri_kucult.sql)).
-- Canlı aday puanlamasında DMBGN olasılıkları geçici olarak 20 ile çarpılır ve %90 ile sınırlanır (`autokdd/dmbgn_teklif.py`). Geçmiş siparişi olmayan müşterilerde model çok düşük olasılık (%0,04–%0,9) üretir: davranış grafı tek düğümlü kalır, tutarlar modelin eğitildiği USD ölçeğinde değildir. Kalıcı çözüm, tutarların eğitim ölçeğine dönüştürülmesi ve bu müşteriler için ayrı bir kalibrasyondur.
+- Geçmiş siparişi olmayan müşterilerde DMBGN olasılıkları çok düşük çıktığı için canlı aday puanlamasında geçici bir ölçekleme vardır: [docs/dmbgn-kalibrasyonu.md](docs/dmbgn-kalibrasyonu.md).
 - Ad, şehir, e-posta ve ürün görselleri görünüm verisidir (`scripts/vitrin_susleme.py`); kimlikler ve model girdileri DMBGN veri setinden gelir.
