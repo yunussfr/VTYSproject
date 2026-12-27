@@ -140,6 +140,12 @@ def create_scoped_coupons(dsn, payload):
     elif target_type == "kume":
         if cluster_id is None or int(cluster_id) not in (0, 1, 2):
             raise ValueError("Küme kuponu için geçerli bir küme seçin.")
+        if persistent or scope_type == "tum_urunler":
+            raise ValueError("Küme kuponu kategoriye veya kategoriden seçilen ürüne süreli olarak tanımlanabilir.")
+        if not category_name:
+            raise ValueError("Küme kuponu için bir ürün kategorisi seçin.")
+        if scope_type == "kategori" and product_id:
+            raise ValueError("Seçilen ürün için tekil ürün kapsamını kullanın.")
         cluster_id = int(cluster_id)
         customer_id = None
     else:
@@ -149,7 +155,8 @@ def create_scoped_coupons(dsn, payload):
     if scope_type == "urun":
         if not product_id:
             raise ValueError("Tekil ürün kuponu için ürün seçin.")
-        category_name = None
+        if target_type != "kume":
+            category_name = None
     elif scope_type == "kategori":
         if not category_name:
             raise ValueError("Kategori kuponu için bir ürün kategorisi seçin.")
@@ -165,21 +172,27 @@ def create_scoped_coupons(dsn, payload):
             if not conn.execute("SELECT 1 FROM vtysp.kullanicilar WHERE musteri_id=%s", (customer_id,)).fetchone():
                 raise ValueError("Seçilen müşteri bulunamadı.")
         elif target_type == "kume":
-            if not conn.execute("SELECT 1 FROM vtysp.musteri_kumeleri WHERE cluster_id=%s", (cluster_id,)).fetchone():
+            if not conn.execute(
+                "SELECT 1 FROM vtysp.musteri_kumeleri WHERE cluster_id=%s FOR NO KEY UPDATE", (cluster_id,)
+            ).fetchone():
                 raise ValueError("Seçilen küme bulunamadı.")
 
         product_name = None
         if scope_type == "urun":
-            prow = conn.execute("SELECT ad FROM vtysp.urunler WHERE urun_id=%s", (product_id,)).fetchone()
+            prow = conn.execute(
+                "SELECT ad, kategori_adi FROM vtysp.urunler WHERE urun_id=%s FOR SHARE", (product_id,)
+            ).fetchone()
             if not prow:
                 raise ValueError("Seçilen ürün bulunamadı.")
+            if target_type == "kume" and prow["kategori_adi"] != category_name:
+                raise ValueError("Seçilen ürün bu kategoriye ait değil.")
             product_name = prow["ad"]
         elif scope_type == "kategori":
             crow = conn.execute(
-                "SELECT count(*) AS n FROM vtysp.urunler WHERE kategori_adi=%s",
+                "SELECT 1 FROM vtysp.urunler WHERE kategori_adi=%s LIMIT 1 FOR SHARE",
                 (category_name,),
             ).fetchone()
-            if not crow or crow["n"] == 0:
+            if not crow:
                 raise ValueError("Seçilen kategoride ürün bulunamadı.")
 
         for item in selections:
@@ -219,7 +232,7 @@ def create_scoped_coupons(dsn, payload):
                 WHERE aktif AND hedef_turu=%s AND musteri_id IS NOT DISTINCT FROM %s
                   AND cluster_id IS NOT DISTINCT FROM %s
                   AND urun_kapsami=%s AND urun_id IS NOT DISTINCT FROM %s
-                  AND kategori_adi IS NOT DISTINCT FROM %s
+                  AND (urun_kapsami='urun' OR kategori_adi IS NOT DISTINCT FROM %s)
                   AND kupon_id=%s
                   AND (gecerlilik_bitisi IS NULL OR gecerlilik_bitisi > now())
                 LIMIT 1
@@ -412,9 +425,15 @@ def decide_scoped(conn, customer, rule_id, action, product=""):
               OR (kk.hedef_turu = 'kisi' AND kk.musteri_id = %s)
               OR (kk.hedef_turu = 'kume' AND kk.cluster_id = vtysp.musteri_kumesi(%s))
           )
+          AND (
+              %s = '' OR kk.urun_kapsami = 'tum_urunler'
+              OR (kk.urun_kapsami = 'urun' AND kk.urun_id = %s)
+              OR (kk.urun_kapsami = 'kategori' AND kk.kategori_adi =
+                  (SELECT kategori_adi FROM vtysp.urunler WHERE urun_id=%s))
+          )
         FOR SHARE OF kk, q, k, c
         """,
-        (str(rule_id), customer, customer),
+        (str(rule_id), customer, customer, product, product, product),
     ).fetchone()
     if not rule:
         raise OfferError("Bu kupon artık geçerli değil veya hesabınıza tanımlı değil.")

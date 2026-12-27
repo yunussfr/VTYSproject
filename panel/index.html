@@ -213,10 +213,10 @@
         <ol class="steps card-body">
           <li>
             <div class="step-head"><span class="step-num">1</span><h2>Kupon kapsamı, hedef ve ürün seçimi</h2></div>
-            <div class="flow-modes" id="coupon-flow-modes" role="tablist" aria-label="Kupon oluşturma adımları">
+            <div class="flow-modes" id="coupon-flow-modes" role="tablist" aria-label="Kupon oluşturma adımları" hidden>
               <button type="button" class="flow-mode-card is-active" data-flow="kisi" role="tab" aria-selected="true">
                 <strong>1. Kişiye özel kuponlar</strong>
-                <span>Seçili müşteriye, kümesine veya bağlantısına özel tanımla</span>
+                <span>Seçili müşteriye özel tanımla</span>
               </button>
               <button type="button" class="flow-mode-card" data-flow="kategori" role="tab" aria-selected="false">
                 <strong>2. Ürün çeşitlerine özel</strong>
@@ -230,11 +230,9 @@
             <div class="settings settings-target" style="margin-top:var(--space-4)">
               <label id="target-mode-label">Kupon alıcısı<select id="target-mode">
                 <option value="manual">Müşterinin kendisine</option>
-                <option value="member">Müşterinin kümesine</option>
-                <option value="linked">En güçlü bağlantısı olan kişiye</option>
                 <option value="everyone" hidden>Tüm müşterilere (Herkese açık)</option>
               </select></label>
-              <label id="cluster-label" hidden>Küme<select id="target-cluster"><option value="0">Premium · Sadık Müşteri Kümesi</option><option value="1">Yeni Müşteri Kümesi</option><option value="2">Standart Müşteri Kümesi</option></select></label>
+              <label id="cluster-label" hidden>Küme<select id="target-cluster"><option value="">Küme seçin</option><option value="0">Premium · Sadık Müşteri Kümesi</option><option value="1">Yeni Müşteri Kümesi</option><option value="2">Standart Müşteri Kümesi</option></select></label>
               <label id="product-scope-label" hidden>Uygulama kapsamı<select id="product-scope-mode">
                 <option value="urun">Kategoriden seçilen tekil ürün</option>
                 <option value="kategori">Doğrudan kategorinin tamamı</option>
@@ -243,14 +241,15 @@
             </div>
             <p id="target-detail" class="muted step-note" role="status" hidden></p>
             <div class="settings settings-product" style="margin-top:var(--space-4)">
-              <label id="category-picker-label">Ürün kategorisi<select id="product-category">
-                <option value="">Tüm kategoriler</option>
+              <label id="category-picker-label"><span id="category-picker-title">Kategori filtresi</span><select id="product-category">
+                <option value="">Tüm kategorilerde ara</option>
               </select></label>
               <div class="product-picker" id="product-picker-wrap">
-                <label for="product-search">Ürün ara ve seç</label>
+                <label for="product-search" id="product-search-label">Ürün ara ve seç</label>
                 <input id="product-search" type="search" placeholder="Ürün adı, numara veya kategori" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="product-results">
                 <div id="product-results" class="product-results" role="listbox" aria-label="Ürünler" hidden></div>
                 <select id="product" hidden tabindex="-1" aria-hidden="true"></select>
+                <button type="button" id="cluster-clear-product" class="btn-sm" hidden>Ürün seçimini kaldır</button>
               </div>
               <label>Başlangıç / teklif günü<input id="day" type="date" required></label>
             </div>

@@ -33,7 +33,8 @@ WITH yayinlar AS (
            CASE WHEN kk.surekli AND kk.urun_kapsami='kategori' THEN 'Sürekli · Kategori'
                 WHEN kk.surekli AND kk.urun_kapsami='tum_urunler' THEN 'Sürekli · Genel'
                 WHEN kk.surekli THEN 'Sürekli'
-                WHEN kk.urun_kapsami='kategori' THEN 'Kategori'
+                 WHEN kk.urun_kapsami='kategori' THEN 'Kategori'
+                 WHEN kk.urun_kapsami='urun' THEN 'Ürün'
                 ELSE 'Genel' END,
            NULL::float,
            kk.urun_kapsami, kk.kategori_adi, kk.surekli, kk.aktif, kk.puan_bedeli, kk.hedef_turu
@@ -44,7 +45,8 @@ WITH yayinlar AS (
         WHERE kural_id = kk.kural_id AND musteri_id = %(musteri)s
         ORDER BY karar_zamani DESC, karar_id DESC LIMIT 1
     ) kd ON %(musteri)s <> ''
-    WHERE %(kapsam)s NOT IN ('kisi', 'kume')
+    WHERE %(kapsam)s <> 'kisi'
+      AND (%(kapsam)s <> 'kume' OR kk.hedef_turu = 'kume')
       AND (
           %(musteri)s = ''
           OR kk.hedef_turu = 'herkes'

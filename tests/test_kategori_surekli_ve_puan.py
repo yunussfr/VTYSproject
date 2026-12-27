@@ -149,7 +149,87 @@ class CategoryPersistentAndPointsTests(unittest.TestCase):
         inbox_after = puan.inbox(DSN, self.customer, self.choco_2)
         self.assertFalse(any(r.get("kural_id") == rule_id for r in inbox_after["kuponlar"]))
 
+    def test_cluster_coupon_scope_from_creation_to_checkout(self):
+        self.conn.execute("""
+            INSERT INTO vtysp.musteri_uzay_koordinatlari(musteri_id,x,y,z,uniqueness_score,cluster_id)
+            VALUES (%s,0,0,0,1,1)
+        """, (self.other,))
+        period = {
+            "gecerlilik_baslangici": (self.now - timedelta(hours=1)).isoformat(),
+            "gecerlilik_bitisi": (self.now + timedelta(days=2)).isoformat(),
+        }
+        request = dict(hedef_turu="kume", kume=2, kategori_adi="Çikolata",
+                       urun_kapsami="kategori", kuponlar=[dict(kupon_id=self.c_small, **period)])
+        category = kapsamli_kupon.create_scoped_coupons(DSN, request)["kurallar"][0]
+        single = kapsamli_kupon.create_scoped_coupons(DSN, dict(
+            request, urun_kapsami="urun", urun_id=self.choco_1,
+            kuponlar=[dict(kupon_id=self.c_std, **period)],
+        ))["kurallar"][0]
+
+        def rule_ids(customer, product):
+            return {item["kural_id"] for item in puan.inbox(DSN, customer, product)["kuponlar"]
+                    if item.get("kural_id")}
+
+        self.assertIsNone(category["urun_id"])
+        self.assertEqual(single["kategori_adi"], "Çikolata")
+        self.assertEqual(rule_ids(self.customer, self.choco_1), {category["kural_id"], single["kural_id"]})
+        self.assertEqual(rule_ids(self.customer, self.choco_2), {category["kural_id"]})
+        self.assertEqual(rule_ids(self.customer, self.coffee_1), set())
+        self.assertEqual(rule_ids(self.other, self.choco_1), set())
+        history = kume_teklif.coupon_history(DSN, self.customer, "kume")["kayitlar"]
+        self.assertTrue({category["kural_id"], single["kural_id"]} <= {row["kayit_id"] for row in history})
+
+        def accept(rule, product, customer=self.customer):
+            return puan.decide(DSN, dict(islem="kabul", musteri_id=customer,
+                                         urun_id=product, kural_id=rule["kural_id"]), store=True)
+
+        with self.assertRaises(OfferError):
+            accept(single, self.choco_2)
+        with self.assertRaises(OfferError):
+            accept(category, self.choco_1, self.other)
+
+        def order(accepted, product):
+            return vitrin.record_event(DSN, dict(
+                musteri_id=self.customer, olay_turu="siparis_ver", urun_id=product,
+                teklif_id=accepted["teklif_id"], adet=1, indirimli=True,
+            ))["siparis_tutari"]
+
+        category_offer = accept(category, self.choco_1)
+        self.conn.execute("UPDATE vtysp.urunler SET kategori_adi='Kahve' WHERE urun_id=%s", (self.choco_1,))
+        with self.assertRaises(vitrin.StorefrontEventError):
+            order(category_offer, self.choco_1)
+        self.conn.execute("UPDATE vtysp.urunler SET kategori_adi='Çikolata' WHERE urun_id=%s", (self.choco_1,))
+        self.assertEqual(float(order(category_offer, self.choco_2)), 115)
+        single_offer = accept(single, self.choco_1)
+        with self.assertRaises(vitrin.StorefrontEventError):
+            order(single_offer, self.choco_2)
+        self.assertEqual(float(order(single_offer, self.choco_1)), 90)
+
+    def test_cluster_campaign_rejects_invalid_scope_in_api_and_database(self):
+        request = dict(
+            hedef_turu="kume", kume=2, urun_kapsami="urun", urun_id=self.choco_1, kategori_adi="Çikolata",
+            kuponlar=[dict(kupon_id=self.c_small, gecerlilik_bitisi=(self.now + timedelta(days=1)).isoformat())],
+        )
+        for invalid in (
+            dict(kategori_adi=None), dict(kategori_adi="Kahve"), dict(surekli=True),
+            dict(urun_kapsami="tum_urunler"), dict(urun_kapsami="kategori"),
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                kapsamli_kupon.create_scoped_coupons(DSN, dict(request, **invalid))
+        rule = kapsamli_kupon.create_scoped_coupons(DSN, request)["kurallar"][0]
+        for category in (None, "Kahve"):
+            with self.subTest(category=category), self.assertRaises(psycopg.errors.CheckViolation):
+                with self.conn.transaction():
+                    self.conn.execute(
+                        "UPDATE vtysp.kapsamli_kuponlar SET kategori_adi=%s WHERE kural_id=%s",
+                        (category, rule["kural_id"]),
+                    )
+
     def test_starry_offer_flow_and_point_deduction(self):
+        # Bu testte tüm çağrılar tek işlemde; PostgreSQL now() işlem başlangıcında sabitlenir.
+        transaction_now = self.conn.execute("SELECT now()").fetchone()[0]
+        clock = self.enterContext(patch.object(puan, "datetime", wraps=datetime))
+        clock.now.return_value = transaction_now
         # İlk teklif oluştur
         first_res = puan.decide(DSN, {"islem": "ornek", "musteri_id": self.customer, "urun_id": self.choco_1}, store=True)
         first_skor = first_res["skor_id"]

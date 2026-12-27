@@ -363,7 +363,7 @@ async function showInbox(root, customer, product = '', result = {}) {
         badges.append(node('span', scopeTag, 'badge badge-primary'));
         if (row.surekli) badges.append(node('span', 'Sürekli', 'badge badge-success'));
         if (row.hedef_turu === 'herkes') badges.append(node('span', 'Tüm müşteriler', 'badge'));
-        else if (row.hedef_turu === 'kume') badges.append(node('span', row.kume_adi || ('Küme ' + row.cluster_id), 'badge'));
+        else if (row.hedef_turu === 'kume') badges.append(node('span', 'Küme kuponu · ' + (row.kume_adi || ('Küme ' + row.cluster_id)), 'badge'));
       } else if (isCluster) {
         badges.append(node('span', 'Küme kuponu · ' + (row.kume_adi || ('Küme ' + row.cluster_id)), 'badge badge-primary'));
       }

@@ -242,7 +242,7 @@ main.content{padding:var(--space-8);max-width:1280px}
 .step-head{display:flex;align-items:center;gap:var(--space-3)}
 .step-num{display:grid;place-items:center;width:28px;height:28px;flex:none;border-radius:50%;background:var(--color-primary-soft);color:var(--color-primary-hover);font-size:var(--text-sm);font-weight:700}
 .settings{display:grid;gap:var(--space-4);grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 200px;align-items:end}
-.settings-product{grid-template-columns:minmax(0,1fr) 200px}
+.settings-product{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
 .product-picker{position:relative;min-width:0}
 .product-picker label{display:block}
 .product-picker input{width:100%}

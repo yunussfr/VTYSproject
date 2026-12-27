@@ -191,7 +191,7 @@ def record_event(dsn, raw, connection=None):
                     LEFT JOIN vtysp.kapsamli_kuponlar kk ON kk.kural_id = kd.kural_id
                     WHERE t.teklif_id=%s AND t.karar='kabul' AND r.musteri_id=%s
                       AND (
-                          r.urun_id=%s
+                          (coalesce(kk.urun_kapsami, 'urun') = 'urun' AND r.urun_id=%s)
                           OR kk.urun_kapsami = 'tum_urunler'
                           OR (
                               kk.urun_kapsami = 'kategori'

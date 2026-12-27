@@ -123,36 +123,106 @@ test.describe('Kupon girişi yönlendirmesi', () => {
     await expect(page.locator('#product-results')).toBeHidden();
   });
 
-  test('doğrudan tanımda en az iki uygun kupon ve müşterinin kendi kümesi görünür', async ({ page }) => {
+  test('kategori filtresi değişince seçili ürün yeni kategoriye uyar', async ({ page }) => {
+    const cikolata = {urun_id: 'cikolata', urun_adi: 'Bitter Çikolata', kategori_adi: 'Çikolata', kupon_sayisi: 2};
+    const icecek = {urun_id: 'maden-suyu', urun_adi: 'Maden Suyu', kategori_adi: 'İçecek', kupon_sayisi: 3};
+    await page.route('**/kategoriler', route => route.fulfill({json: {kategoriler: [
+      {kategori_adi: 'Çikolata', urun_sayisi: 1}, {kategori_adi: 'İçecek', urun_sayisi: 1},
+    ]}}));
+    await page.route('**/urunler?*', route => {
+      const kategori = new URL(route.request().url()).searchParams.get('kategori');
+      return route.fulfill({json: {urunler: kategori === 'İçecek' ? [icecek] : [cikolata]}});
+    });
+    await page.goto(`/?musteri=${KAYNAKLI}#/kupon-girisi`);
+
+    const filtre = page.getByRole('combobox', {name: 'Kategori filtresi'});
+    const arama = page.getByRole('combobox', {name: 'Ürün ara ve seç'});
+    await expect(filtre.locator('option:checked')).toHaveText('Tüm kategorilerde ara');
+    await expect(arama).toHaveValue('Bitter Çikolata · 2 kupon');
+    await filtre.selectOption('İçecek');
+    await expect(arama).toHaveValue('Maden Suyu · 3 kupon');
+    await expect(page.locator('#product')).toHaveValue('maden-suyu');
+
+    await page.getByRole('tab', {name: /Ürün çeşitlerine özel/}).click();
+    const kategori = page.getByRole('combobox', {name: 'Ürün kategorisi'});
+    await expect(kategori).toHaveValue('İçecek');
+    await expect(kategori.locator('option[value=""]')).toHaveText('Kategori seçin');
+    await expect(arama).toBeHidden();
+
+    await kategori.selectOption('Çikolata');
+    await page.getByRole('combobox', {name: 'Uygulama kapsamı'}).selectOption('urun');
+    await expect(filtre).toHaveValue('Çikolata');
+    await expect(arama).toHaveValue('Bitter Çikolata · 2 kupon');
+  });
+
+  test('kişisel kupon yalnız seçilen müşteriye tanımlanır', async ({ page }) => {
     await page.goto('/?musteri=dmbgn-10007#/kupon-girisi');
     await expect(page.locator('#target-mode')).toHaveValue('manual');
+    await expect(page.locator('#target-mode')).toBeHidden();
     await expect(page.locator('#target-mode option')).toHaveText([
-      'Müşterinin kendisine', 'Müşterinin kümesine', 'En güçlü bağlantısı olan kişiye',
-      'Tüm müşterilere (Herkese açık)',
+      'Müşterinin kendisine', 'Tüm müşterilere (Herkese açık)',
     ]);
     await expect(page.locator('#coupon-picker li button:enabled').nth(1)).toBeVisible({timeout:15000});
     await expect(page.locator('#coupon-picker')).not.toContainText(/Atanamaz|Kampanya pasif/);
     const group = await (await page.request.get('/kupon-gecmisi?musteri=dmbgn-10007')).json();
     await expect(page.locator('#history-hint')).toContainText(group.kume.segment_adi);
-    await page.locator('#target-mode').selectOption('member');
-    await expect(page.locator('#submit')).toContainText(group.kume.segment_adi);
-    await expect(page.locator('#coupon-picker li button:enabled').nth(1)).toBeVisible({timeout:15000});
     await page.locator('#history-scope').selectOption('kume');
     await expect(page.locator('#history-hint')).toContainText('dmbgn-10007');
     await page.locator('#history-scope').selectOption('tum');
     await expect(page.locator('#history-hint')).toContainText('Tüm müşteriler');
-    await expect(page.locator('#target-mode')).toHaveValue('member');
+    await expect(page.locator('#target-mode')).toHaveValue('manual');
     const history = await (await page.request.get('/kupon-gecmisi')).json();
     await expect(page.locator('#accepted-cluster-offers tbody tr')).toHaveCount(history.kayitlar.length);
-    await page.locator('#target-mode').selectOption('linked');
-    if (group.baglanti) {
-      await expect(page.locator('#target-detail')).toContainText(group.baglanti.musteri_id);
-      await expect(page.locator('#coupon-picker li button:enabled').first()).toBeVisible();
-    } else {
-      await expect(page.locator('#target-detail')).toContainText('kayıtlı bağlantısı yok');
-      await expect(page.locator('#submit')).toBeDisabled();
-    }
     await yatayTasmaYok(page);
+  });
+
+  test('müşteri yokken küme kuponunun kapsamını isteğe bağlı ürün seçimi belirler', async ({ page }) => {
+    const coupon = {kupon_id:'test-10', kampanya_id:'test', kombinasyon_id:'test-10',
+      indirim_tutari:'10.00', minimum_sepet_tutari:'50.00', para_birimi:'TRY', puan_bedeli:0};
+    await page.route('**/kategoriler', route => route.fulfill({json: {kategoriler: [
+      {kategori_adi:'Kahve', urun_sayisi:1}, {kategori_adi:'Çikolata', urun_sayisi:1},
+    ]}}));
+    await page.route('**/urunler?*', route => {
+      expect(new URL(route.request().url()).searchParams.get('kategori')).toBe('Kahve');
+      return route.fulfill({json: {urunler: [
+        {urun_id:'filtre-kahve', urun_adi:'Filtre Kahve', kategori_adi:'Kahve'},
+      ]}});
+    });
+    await page.route('**/kuponlar?*', route => route.fulfill({json:{kuponlar:[coupon]}}));
+    await page.route('**/kuponlar/hazirla?*', route => route.fulfill({json:{kuponlar:[coupon]}}));
+    await page.route('**/kapsamli-kupon', route => route.fulfill({json:{mesaj:'Kupon tanımlandı.'}}));
+    await page.goto('/#/kupon-girisi');
+
+    const submit = page.locator('#submit');
+    const category = page.getByRole('combobox', {name:'Ürün kategorisi'});
+    const product = page.getByRole('combobox', {name:/Ürün ara ve seç/});
+    const add = page.locator('#coupon-picker').getByRole('button', {name:/Adaya ekle/});
+    await expect(page.getByRole('tab', {name:/Kişiye özel/})).toBeHidden();
+    await expect(page.locator('#target-mode')).toBeHidden();
+    await expect(submit).toBeDisabled();
+    await page.getByRole('combobox', {name:'Küme', exact:true}).selectOption('1');
+    await expect(submit).toBeDisabled();
+    await category.selectOption('Kahve');
+    await expect(product).toHaveValue('');
+    await add.click();
+    const categoryPublish = page.waitForRequest(request => request.url().endsWith('/kapsamli-kupon') && request.method() === 'POST');
+    await submit.click();
+    expect((await categoryPublish).postDataJSON()).toMatchObject({
+      hedef_turu:'kume', kume:1, urun_kapsami:'kategori', kategori_adi:'Kahve', urun_id:null, surekli:false,
+    });
+    await expect(page.locator('#result')).toContainText('Kupon tanımlandı');
+
+    await product.click();
+    await page.getByRole('option', {name:/Filtre Kahve/}).click();
+    await add.click();
+    const productPublish = page.waitForRequest(request => request.url().endsWith('/kapsamli-kupon') && request.method() === 'POST');
+    await submit.click();
+    expect((await productPublish).postDataJSON()).toMatchObject({
+      hedef_turu:'kume', kume:1, urun_kapsami:'urun', kategori_adi:'Kahve', urun_id:'filtre-kahve', surekli:false,
+    });
+    await page.getByRole('button', {name:'Ürün seçimini kaldır'}).click();
+    await expect(product).toHaveValue('');
+    await expect(page.locator('#submit-hint')).toContainText('kategorinin tamamında');
   });
 
   test('kaynak verisi olan müşteride uygun ürün ve kuponlar kendiliğinden gelir', async ({ page }) => {
@@ -187,10 +257,11 @@ test.describe('Kupon girişi yönlendirmesi', () => {
     const kutu = page.locator('#person-unavailable');
     await expect(kutu).toContainText('puanlanabilecek kupon bulunamadı');
     await kutu.getByRole('button', { name: 'Kümeye teklif yap' }).click();
-    await expect(page.locator('#target-mode')).toHaveValue('member');
-    await expect(page.locator('#target-mode')).toBeVisible();
+    await expect(page.locator('#target-mode')).toBeHidden();
+    await expect(page.locator('#target-cluster')).toBeVisible();
+    await expect(page.locator('#current-customer')).toHaveText('Müşteri seçilmedi');
     await expect(kutu).toBeHidden();
-    await expect(page.locator('#coupon-picker [data-list] li').first()).toBeVisible();
+    await expect(page.locator('#submit')).toBeDisabled();
   });
 
   test('aday eklemeden gönderim ne yapılacağını söyler', async ({ page }) => {

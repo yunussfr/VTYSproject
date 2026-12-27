@@ -148,6 +148,9 @@ def post_inbox_action(payload: InboxActionRequest, request: Request):
 @router.post("/kume-teklif")
 def post_cluster_offer(payload: ClusterOfferRequest, request: Request):
     require_staff(request)
+    if payload.islem not in ("kabul", "ret"):
+        return JSONResponse({"mesaj": "Yeni küme kuponunu Kupon girişi ekranından kategori seçerek tanımlayın."},
+                            status_code=400)
     try:
         return cluster_offer(get_dsn(request), payload.model_dump(exclude_none=True))
     except ValueError as exc:

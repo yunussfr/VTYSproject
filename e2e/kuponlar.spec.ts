@@ -168,17 +168,25 @@ test('müşteri seçmeden küme kuponu tanımlama, onaylayan kullanır reddeden 
   await expect(page.locator('#current-customer')).toHaveText('Müşteri seçilmedi');
   await expect(page.locator('#target-mode')).toBeHidden();
   await expect(page.locator('#target-cluster')).toBeVisible();
-  await expect(page.locator('#submit')).toBeEnabled();
+  await expect(page.locator('#submit')).toBeDisabled();
 
   // 2. Doğrudan müşteri seçili olmadan Yeni Müşteri Kümesine (1) henüz tanımlı olmayan bir kupon tanımla
   await page.locator('#target-cluster').selectOption('1');
+  const product = 'b02-urun';
+  const {urunler} = await (await page.request.get('/urunler?ara=' + product)).json();
+  const sampleProduct = urunler.find((row: {urun_id: string}) => row.urun_id === product);
+  expect(sampleProduct?.kategori_adi).toBeTruthy();
+  await page.locator('#product-category').selectOption(sampleProduct.kategori_adi);
+  await page.getByRole('combobox', {name:/Ürün ara ve seç/}).fill(product);
+  await page.getByRole('option', {name:new RegExp(sampleProduct.urun_adi)}).click();
+  await expect(page.locator('#product')).toHaveValue(product);
   await expect(page.locator('#coupon-picker [data-list] li button:enabled').first()).toBeVisible({timeout: 15000});
-  const product = await page.locator('#product').inputValue();
-  const acceptedBefore = await (await page.request.get('/kabul-edilen-kume-teklifleri')).json();
-  const activeForCluster = new Set(acceptedBefore.filter((r: any) => r.cluster_id === 1).map((r: any) => r.kupon_id));
+  const acceptedBefore = await (await page.request.get('/kupon-gecmisi?kapsam=kume')).json();
+  const activeForCluster = new Set(acceptedBefore.kayitlar.filter((r: any) =>
+    r.cluster_id === 1 && r.urun_id === product && r.durum === 'Aktif').map((r: any) => r.kupon_id));
   const items = page.locator('#coupon-picker [data-list] li');
   const count = await items.count();
-  let picked = false;
+  let picked = '';
   for (let i = 0; i < count; i++) {
     const item = items.nth(i);
     const btn = item.locator('button:enabled');
@@ -188,20 +196,29 @@ test('müşteri seçmeden küme kuponu tanımlama, onaylayan kullanır reddeden 
     const text = await item.innerText();
     const match = text.match(/([\d.]+)(?:,\d+)?\s*TL ve üzeri/);
     const minSpend = match ? Number(match[1].replace(/\./g, '')) : 99999;
-    if (cid && !activeForCluster.has(cid) && minSpend <= 1000) {
+    if (cid && minSpend <= 1000) {
       await btn.click();
-      picked = true;
+      const candidate = page.locator('#rows .candidate');
+      const rawId = await candidate.locator('[name=kupon_id]').inputValue();
+      if (activeForCluster.has(rawId)) {
+        await candidate.locator('.remove').click();
+        continue;
+      }
+      picked = cid;
       break;
     }
   }
-  expect(picked).toBe(true);
+  expect(picked).toBeTruthy();
   await expect(page.locator('#rows .candidate')).toHaveCount(1);
+  await page.locator('#rows [name=puan_bedeli]').fill('0');
+  const publish = page.waitForResponse(response =>
+    response.url().endsWith('/kapsamli-kupon') && response.request().method() === 'POST');
   await page.locator('#submit').click();
-  await expect(page.locator('#result')).toContainText('seçilen kümeye tanımlandı', {timeout: 15000});
-
-  const acceptedAfter = await (await page.request.get('/kabul-edilen-kume-teklifleri')).json();
-  const published = acceptedAfter.find((r: any) => r.cluster_id === 1 && !activeForCluster.has(r.kupon_id));
-  expect(published).toBeTruthy();
+  const response = await publish;
+  expect(response.ok()).toBeTruthy();
+  expect((await response.json()).kurallar[0]).toMatchObject({
+    hedef_turu:'kume', kume:1, urun_kapsami:'urun', urun_id:product, kategori_adi:sampleProduct.kategori_adi,
+  });
 
   // 3. Vitrin yönetici girişi
   await page.context().clearCookies({name:'vitrin_oturum'});
@@ -212,10 +229,17 @@ test('müşteri seçmeden küme kuponu tanımlama, onaylayan kullanır reddeden 
   expect(login.ok()).toBeTruthy();
 
   // 4. Küme 1 üyesi #1: kuponu görür, onaylar ve siparişte kullanır
-  const simApprove = await page.request.post(VITRIN + '/simulasyon', {data: {ad_soyad: 'Küme Onaylayan'}});
+  const simulateCustomer = async (name: string) => {
+    const csrf = (await page.context().cookies(VITRIN)).find(cookie => cookie.name === 'vitrin_csrf');
+    expect(csrf).toBeDefined();
+    return page.request.post(VITRIN + '/simulasyon', {
+      data:{ad_soyad:name}, headers:{origin:VITRIN, 'x-csrf-token':csrf!.value},
+    });
+  };
+  const simApprove = await simulateCustomer('Küme Onaylayan');
   expect(simApprove.ok()).toBeTruthy();
   await page.goto(VITRIN + '/magaza?hesap=1');
-  const approveCard = page.locator('#account-coupons .coupon-choice.is-cluster').first();
+  const approveCard = page.locator('#account-coupons .coupon-choice.is-cluster').filter({hasText:picked}).first();
   await expect(approveCard).toBeVisible();
   await expect(approveCard).toContainText('Küme kuponu · Yeni');
   await approveCard.getByRole('button', { name: 'Onayla' }).click();
@@ -230,13 +254,13 @@ test('müşteri seçmeden küme kuponu tanımlama, onaylayan kullanır reddeden 
   await expect(page.locator('#store-action-status')).toContainText('Kupon uygulandı. Ödenen tutar:');
 
   // 5. Küme 1 üyesi #2: aynı kuponu görür, reddeder ve siparişte kullanamaz
-  const simReject = await page.request.post(VITRIN + '/simulasyon', {data: {ad_soyad: 'Küme Reddeden'}});
+  const simReject = await simulateCustomer('Küme Reddeden');
   expect(simReject.ok()).toBeTruthy();
   await page.goto(VITRIN + '/magaza?hesap=1');
-  const rejectCard = page.locator('#account-coupons .coupon-choice.is-cluster').first();
+  const rejectCard = page.locator('#account-coupons .coupon-choice.is-cluster').filter({hasText:picked}).first();
   await expect(rejectCard).toBeVisible();
   await rejectCard.getByRole('button', { name: 'Reddet' }).click();
-  await expect(page.locator('#account-coupons')).toContainText('Küme kuponu reddedildi');
+  await expect(page.locator('#account-coupons')).toContainText('Kupon reddedildi');
   await expect(page.locator('#store-accepted-list')).toContainText('Henüz kabul edilen kupon yok');
   await page.goto(VITRIN + '/magaza?urun=' + encodeURIComponent(product));
   await expect(page.locator('#applied-label')).toBeHidden();
