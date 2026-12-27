@@ -41,7 +41,6 @@ const simStatus = document.getElementById('sim-status');
 
 // Ekrandaki kupon: önerilen (kabul: false) ya da kabul edilmiş (kabul: true). Reddedilince silinir.
 let activeCoupon = null;
-const shownNames = new Set();
 const number = value => Number(value).toLocaleString('tr-TR');
 const actionStatus = document.getElementById('store-action-status');
 const cartList = document.getElementById('store-cart-list');
@@ -56,11 +55,13 @@ let activeProfile = null;
 let currentOfferSource = null;
 let acceptedOffersCache = [];
 let lastViewed = '';
+const pendingProductViews = new Set();
 let activeProduct = { urun_id: 'b02-urun', urun_adi: '' };
 let productCursor = null;
 let productTimer = null;
+let productRequest = null;
 let simSearchTimer = null;
-let productRevision = 0;
+let simSearchRevision = 0;
 let currentView = 'giris';
 let returnView = 'katalog';
 
@@ -105,6 +106,7 @@ function navigate(view, {push = true, focus = true} = {}) {
     document.getElementById('main').focus({preventScroll: true});
   }
   if (view === 'urun') Promise.resolve(logProductView()).then(() => refreshInbox());
+  else lastViewed = '';
   if (view === 'hesap') { refreshInbox(); loadAcceptedForStore(activeCustomer); }
   if (view === 'simulasyon') loadSimCustomers(simCustomerSearch?.value || '');
   if (pointsWidget) pointsWidget.open = false;
@@ -162,7 +164,9 @@ function logProductView() {
   const key = activeSessionId + '|' + activeCustomer + '|' + activeProduct.urun_id;
   if (!activeCustomer || key === lastViewed) return;
   lastViewed = key;
-  return logEvent('urun_goruntuleme', { urun_id: activeProduct.urun_id });
+  const request = logEvent('urun_goruntuleme', { urun_id: activeProduct.urun_id });
+  pendingProductViews.add(request);
+  return request.finally(() => pendingProductViews.delete(request));
 }
 
 const likeProduct = document.getElementById('like-product');
@@ -369,9 +373,9 @@ document.addEventListener('kupon-karari', async ({detail}) => {
   }
 });
 
-async function fetchJson(path, params = {}) {
+async function fetchJson(path, params = {}, signal) {
   const qs = new URLSearchParams(params).toString();
-  const res = await fetch(qs ? path + '?' + qs : path);
+  const res = await fetch(qs ? path + '?' + qs : path, {signal});
   const data = await res.json().catch(() => ({}));
   if (res.status === 401) {
     setSignedOut();
@@ -631,6 +635,9 @@ async function reloadStoreProfile() {
 }
 
 function setSignedOut() {
+  clearTimeout(productTimer);
+  productRequest?.abort();
+  productMore.hidden = true;
   activeAdmin = '';
   activeSessionId = '';
   activeCustomer = '';
@@ -680,6 +687,7 @@ async function setActiveCustomer(customerId) {
   profileEditor.replaceChildren();
   profileBox.textContent = 'Hesap bilgileri yükleniyor…';
   actionStatus.textContent = '';
+  loadProducts(true);
   try {
     activeProfile = await fetchJson('/musteri-profil', { musteri: clean });
     activePill.textContent = activeProfile.ad_soyad;
@@ -691,7 +699,6 @@ async function setActiveCustomer(customerId) {
   }
   if (currentView === 'urun') logProductView();
   await Promise.all([refreshOfferState(), loadAcceptedForStore(clean), loadCart(clean), loadOrders(clean, true)]);
-  loadProducts(true);
 }
 
 editBtn.onclick = () => {
@@ -786,8 +793,13 @@ async function switchSimulation(payload, successText) {
 
 async function loadSimCustomers(query = '') {
   if (!activeCustomer || !simCustomerList) return;
+  const revision = ++simSearchRevision;
+  const customer = activeCustomer;
   try {
+    await Promise.all(pendingProductViews);
+    if (revision !== simSearchRevision || customer !== activeCustomer) return;
     const data = await fetchJson('/simulasyon-musteriler', { ara: query.trim(), limit: '12' });
+    if (revision !== simSearchRevision || customer !== activeCustomer) return;
     simCustomerList.replaceChildren();
     if (!data.musteriler?.length) {
       simCustomerList.append(Object.assign(document.createElement('li'), { textContent: 'Eşleşen müşteri bulunamadı.' }));
@@ -821,12 +833,15 @@ async function loadSimCustomers(query = '') {
       simCustomerList.append(li);
     }
   } catch (err) {
-    setSimFeedback(err.message || 'Müşteri listesi alınamadı.', true);
+    if (revision === simSearchRevision && customer === activeCustomer) {
+      setSimFeedback(err.message || 'Müşteri listesi alınamadı.', true);
+    }
   }
 }
 
 if (simCustomerSearch) {
   simCustomerSearch.oninput = () => {
+    simSearchRevision++;
     clearTimeout(simSearchTimer);
     simSearchTimer = setTimeout(() => loadSimCustomers(simCustomerSearch.value), 200);
   };
@@ -1102,74 +1117,64 @@ function productCard(row) {
   return li;
 }
 
-// Katalogdaki 165 bin kayıt, vitrin kataloğundaki ürün adlarını paylaşır; aynı ad yalnız bir kez gösterilir.
-const PAGE_TARGET = 24;
-
 async function loadProducts(reset) {
   if (!activeCustomer) return;
-  const revision = reset ? ++productRevision : productRevision;
+  clearTimeout(productTimer);
+  productRequest?.abort();
+  const request = new AbortController();
+  productRequest = request;
+  const searching = productSearch.value.trim();
   if (reset) {
     productCursor = null;
-    shownNames.clear();
     productGrid.replaceChildren();
+    productMore.hidden = true;
   }
   catalogStatus.textContent = 'Ürünler yükleniyor…';
   if (reset) productGrid.append(...Array.from({length: 8}, () => Object.assign(document.createElement('li'), {className: 'store-skeleton'})));
   productMore.disabled = true;
   try {
-    const eligible = onlyEligibleToggle.checked && activeCustomer;
-    const fresh = [];
-    let data;
-    for (let round = 0; round < 8 && fresh.length < PAGE_TARGET; round++) {
-      const params = { ara: productSearch.value.trim(), sonra: productCursor || '', limit: '100' };
-      if (eligible) {
-        params.musteri = activeCustomer;
-        params.yalniz_uygun = '1';
-      }
-      data = await fetchJson('/urunler', params);
-      if (revision !== productRevision) return;
-      for (const row of data.urunler) {
-        if (shownNames.has(row.urun_adi) || fresh.length >= PAGE_TARGET) continue;
-        shownNames.add(row.urun_adi);
-        fresh.push(row);
-        // Sunucu ürünleri kupon sayısına göre sıralar; imleç "kupon_sayisi|urun_id" biçimindedir.
-        productCursor = (row.kupon_sayisi ?? 0) + '|' + row.urun_id;
-      }
-      if (fresh.length < PAGE_TARGET) productCursor = data.sonraki;
-      if (!productCursor) break;
-    }
-    if (reset && eligible && !fresh.length && !productSearch.value.trim()) {
+    let eligible = onlyEligibleToggle.checked;
+    const params = {ara: searching, sonra: productCursor || '', tekil_ad: '1'};
+    const eligibility = eligible ? {musteri: activeCustomer, yalniz_uygun: '1'} : {};
+    let data = await fetchJson('/urunler', {...params, ...eligibility}, request.signal);
+    if (request.signal.aborted) return;
+    const fallback = reset && eligible && !data.urunler.length && !searching;
+    if (fallback) {
+      data = await fetchJson('/urunler', params, request.signal);
+      if (request.signal.aborted) return;
+      eligible = false;
       onlyEligibleToggle.checked = false;
-      await loadProducts(true);
-      catalogStatus.textContent = 'Aktif müşteriye özel kuponlu ürün henüz yok; tüm ürünler gösteriliyor.';
-      return;
     }
+    productCursor = data.sonraki;
     productGrid.querySelectorAll('.store-skeleton').forEach(node => node.remove());
-    productGrid.append(...fresh.map(productCard));
-    const shown = productGrid.childElementCount;
-    const searching = productSearch.value.trim();
-    const catalogSize = typeof VITRIN_KATALOGU === 'object' ? Object.keys(VITRIN_KATALOGU).length : 0;
-    catalogStatus.textContent = !shown
+    productGrid.append(...data.urunler.map(productCard));
+    catalogStatus.textContent = fallback ? 'Aktif müşteriye özel kuponlu ürün henüz yok; tüm ürünler gösteriliyor.'
+      : !data.toplam
       ? eligible ? 'Aramanızla eşleşen kuponlu ürün yok.' : 'Aramanızla eşleşen ürün yok. Başka bir kelime deneyin.'
-      : searching ? number(shown) + (productCursor ? '+' : '') + ' ürün bulundu'
-      : eligible ? 'Aktif müşteriye uygun kuponlu ' + number(shown) + (productCursor ? '+' : '') + ' ürün'
-      : number(catalogSize || shown) + ' ürün';
+      : searching ? number(data.toplam) + ' ürün bulundu'
+      : eligible ? 'Aktif müşteriye uygun kuponlu ' + number(data.toplam) + ' ürün'
+      : number(data.toplam) + ' ürün';
     productMore.hidden = !productCursor;
   } catch {
-    if (revision === productRevision) {
+    if (!request.signal.aborted) {
       productGrid.querySelectorAll('.store-skeleton').forEach(node => node.remove());
       catalogStatus.textContent = 'Ürünler alınamadı. Sayfayı yenileyip tekrar deneyin.';
     }
   } finally {
-    productMore.disabled = false;
+    if (productRequest === request) {
+      productRequest = null;
+      productMore.disabled = false;
+    }
   }
 }
 
 productSearch.oninput = () => {
   if (!activeCustomer) return navigate('giris');
   if (currentView !== 'katalog') navigate('katalog', {focus: false});
+  productRequest?.abort();
+  productMore.hidden = true;
   clearTimeout(productTimer);
-  productTimer = setTimeout(() => loadProducts(true), 250);
+  productTimer = setTimeout(() => loadProducts(true), 150);
 };
 onlyEligibleToggle.onchange = () => loadProducts(true);
 productMore.onclick = () => loadProducts(false);

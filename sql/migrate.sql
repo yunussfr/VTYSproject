@@ -41,4 +41,5 @@ SELECT NOT EXISTS (SELECT FROM vtysp.urunler WHERE urun_id='b02-urun') AS ornek_
 \ir 024_baglantili_kuponlar.sql
 \ir 025_kategori_surekli_ve_puan_akisi.sql
 \ir 026_canli_hesaplar.sql
+\ir 027_urun_arama.sql
 SELECT pg_advisory_unlock(8042026);

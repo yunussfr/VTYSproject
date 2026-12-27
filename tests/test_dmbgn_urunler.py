@@ -35,6 +35,29 @@ class DmbgnProductTests(unittest.TestCase):
                          ("dmbgn", "3307", "92172", 3))
         self.assertGreater(detail["kupon_sayisi"], 0)
 
+    def test_search_pages_unique_names_after_matching_all_words(self):
+        prefix = "arama-" + uuid4().hex[:8]
+        with psycopg.connect(DSN) as conn:
+            with conn.cursor() as cursor:
+                cursor.executemany("""
+                    INSERT INTO vtysp.urunler (urun_id, ad, kategori_adi) VALUES (%s, %s, %s)
+                """, [(f"{prefix}-{i}", name, "Yoğurt") for i, name in enumerate((
+                    "Sütaş Doğal % Yoğurt", "Sütaş Doğal % Yoğurt", "Sütaş Tava Yoğurt", "Başka Yoğurt",
+                ))])
+        try:
+            search = f"YOGURT   {prefix} SUTAS"
+            first = products(DSN, search=search, limit=1, unique_names=True)
+            second = products(DSN, search=search, after=first["sonraki"], limit=1, unique_names=True)
+            self.assertEqual((first["toplam"], second["toplam"], second["sonraki"]), (2, 2, None))
+            self.assertEqual([page["urunler"][0]["urun_id"] for page in (first, second)], [f"{prefix}-0", f"{prefix}-2"])
+            self.assertEqual(products(DSN, search=search)["toplam"], 3)
+            self.assertEqual(products(DSN, search=search + " %", unique_names=True)["toplam"], 1)
+            self.assertEqual(products(DSN, search=f"{prefix} sutas", category="Yoğurt")["toplam"], 3)
+        finally:
+            with psycopg.connect(DSN) as conn:
+                conn.execute("DELETE FROM vtysp.urunler WHERE urun_id = ANY(%s)",
+                             ([f"{prefix}-{i}" for i in range(4)],))
+
     def test_storefront_offer_requires_eligible_source_session_and_rescores(self):
         # Kaynak oturumu olmayan müşteri için rastgele örnek skor üretilmez.
         with self.assertRaises(ProfileValidationError):

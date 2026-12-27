@@ -167,6 +167,10 @@ class VitrinSimulationTests(unittest.TestCase):
         )
         self.assertEqual(status, 200)
         self.assertEqual(uploaded["kaydedilen"], 4)
+        status, _, found, _ = self.call(f"/simulasyon-musteriler?ara={customer}", cookies=cookies)
+        self.assertEqual(status, 200)
+        self.assertEqual([(row["musteri_id"], row["vitrin_davranis_sayisi"]) for row in found["musteriler"]],
+                         [(customer, 4)])
 
         with psycopg.connect(DSN, row_factory=dict_row) as conn:
             unit_price = Decimal(

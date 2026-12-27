@@ -372,7 +372,7 @@ def create_app(
                        coalesce(p.profil_kaynagi, 'dmbgn') AS profil_kaynagi,
                        coalesce(p.uyelik_seviyesi, 'Standart') AS uyelik_seviyesi,
                        (SELECT count(*) FROM vtysp.vitrin_olaylari v
-                        WHERE v.musteri_id=k.musteri_id AND v.olay_turu IN ('sepete_ekle','siparis_ver'))::int AS vitrin_davranis_sayisi
+                        WHERE v.musteri_id=k.musteri_id)::int AS vitrin_davranis_sayisi
                 FROM vtysp.kullanicilar k
                 LEFT JOIN vtysp.musteri_profilleri p USING (musteri_id)
                 WHERE (%(ara)s = ''

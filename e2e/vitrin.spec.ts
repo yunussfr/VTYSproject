@@ -98,11 +98,76 @@ test.describe('Mağaza vitrini', () => {
     await expect(page.locator('#store-price')).toContainText('2 ×');
   });
 
-  test('arama sonuç sayısını gösterir', async ({ page }) => {
+  test('Sütaş yoğurt araması gerçek ürünleri ve sonuç sayısını tek istekle gösterir', async ({ page }) => {
     await page.goto(`${VITRIN}/magaza`);
     await page.locator('#store-only-eligible').uncheck();
-    await page.locator('#store-product-search').fill('çikolata');
-    await expect(page.locator('#store-catalog-status')).toContainText('bulundu');
+    const arama = page.locator('#store-product-search');
+    const kartlar = page.locator('#store-product-grid .store-card b');
+    await expect(kartlar.first()).toBeVisible();
+    const istekler: string[] = [];
+    page.on('request', req => {
+      const url = new URL(req.url());
+      if (url.pathname === '/urunler') istekler.push(url.searchParams.get('ara') || '');
+    });
+    await arama.fill('sütaş yoğurt');
+    await expect(kartlar.filter({hasText: 'Sütaş Tava Yoğurt'})).toBeVisible();
+    const adlar = await kartlar.allInnerTexts();
+    expect(adlar.length).toBeGreaterThan(1);
+    expect(new Set(adlar).size).toBe(adlar.length);
+    await expect(page.locator('#store-catalog-status')).toHaveText(`${adlar.length} ürün bulundu`);
+    expect(istekler).toEqual(['sütaş yoğurt']);
+
+    const yanit = page.waitForResponse(res => {
+      const url = new URL(res.url());
+      return url.pathname === '/urunler' && url.searchParams.get('ara') === 'YOGURT   SUTAS';
+    });
+    await arama.fill('YOGURT   SUTAS');
+    expect((await yanit).ok()).toBeTruthy();
+    await expect(page.locator('#store-catalog-status')).toHaveText(`${adlar.length} ürün bulundu`);
+    await expect(kartlar).toHaveText(adlar);
+    expect(istekler).toEqual(['sütaş yoğurt', 'YOGURT   SUTAS']);
+
+    await arama.fill('katalogda-olmayan-xyz');
+    await expect(page.locator('#store-catalog-status')).toContainText('eşleşen ürün yok');
+    await expect(kartlar).toHaveCount(0);
+  });
+
+  test('yeni müşterinin ürün görüntülemeleri ve sepeti vitrin hareketine eklenir', async ({ page }) => {
+    test.skip(!yazabilir, 'Yalnız test veritabanında müşteri ve hareket oluşturur.');
+    // Müşteri değiştirme önceki vitrin oturumunu kapatır; diğer testlerin oturumunu kullanma.
+    await page.context().clearCookies({name: 'vitrin_oturum'});
+    await page.goto(`${VITRIN}/magaza?giris=1`);
+    const giris = page.locator('#form-giris');
+    await giris.getByLabel('E-posta').fill(process.env.VTYS_DEMO_ADMIN_EPOSTA ?? 'admin1@ornek.test');
+    await giris.getByLabel('Şifre').fill(process.env.VTYS_DEMO_ADMIN_SIFRE ?? '1234');
+    await giris.getByRole('button', {name: 'Giriş yap'}).click();
+    const simulasyon = page.getByRole('link', {name: 'Müşteri değiştir / Veri yükle'});
+    await simulasyon.click();
+    const ad = `Tarayıcı Hareket ${Date.now()}`;
+    const form = page.locator('#sim-create-form');
+    await form.getByLabel('Ad soyad').fill(ad);
+    await form.getByRole('button', {name: 'Müşteri oluştur ve oturum aç'}).click();
+    const satir = page.locator('#sim-customer-list button').filter({hasText: ad});
+    await expect(satir).toContainText('0 vitrin hareketi');
+
+    await page.locator('a[data-nav="katalog"]').first().click();
+    const urun = page.locator('#store-product-grid .store-card').first();
+    const goruntuleme = () => page.waitForResponse(res => res.url().endsWith('/vitrin-olay')
+      && res.request().postDataJSON()?.olay_turu === 'urun_goruntuleme');
+    const ilk = goruntuleme();
+    await urun.click();
+    expect((await ilk).ok()).toBeTruthy();
+    await page.locator('#store-add-cart').click();
+    await expect(page.locator('#store-action-status')).toContainText('Ürün sepete eklendi');
+    await page.goBack();
+    const tekrar = goruntuleme();
+    await urun.click();
+    expect((await tekrar).ok()).toBeTruthy();
+
+    await simulasyon.click();
+    await expect(satir).toContainText('3 vitrin hareketi');
+    await page.reload();
+    await expect(satir).toContainText('3 vitrin hareketi');
   });
 
   test('hesap menüsünden hesap sayfası açılır', async ({ page }) => {

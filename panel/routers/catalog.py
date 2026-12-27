@@ -30,11 +30,12 @@ def list_products(
     musteri: str = "",
     yalniz_uygun: str = "",
     kategori: str = "",
+    tekil_ad: bool = False,
 ):
     authorize_access(request)
     only_eligible = yalniz_uygun in ("1", "true", "evet")
     eligible_customer = musteri if only_eligible else ""
-    return products(get_dsn(request), ara.strip(), sonra, limit, eligible_customer, kategori.strip())
+    return products(get_dsn(request), ara, sonra, limit, eligible_customer, kategori, unique_names=tekil_ad)
 
 
 @router.get("/urun")

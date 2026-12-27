@@ -1,4 +1,6 @@
 """PostgreSQL catalog and assignment counts used by the manual entry form."""
+from unicodedata import normalize
+
 from psycopg.rows import dict_row
 
 from .db import connect as db_connect
@@ -109,13 +111,19 @@ def category_coupons(dsn, category="", after="", search="", limit=20):
 
 
 PRODUCT_PAGE = 24
+_SEARCH_TRANSLATION = str.maketrans("ÇĞİIÖŞÜçğıöşü", "cgiiosucgiosu")
 
 
-def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer="", category=""):
+def _search_text(text):
+    return normalize("NFC", text).translate(_SEARCH_TRANSLATION).lower()
+
+
+def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer="", category="", *, unique_names=False):
     """Ürünleri atanabilir kupon sayısına göre azalan sırada sayfalar."""
     limit = max(1, min(int(limit), 100))
     eligible_customer = (eligible_customer or "").strip()
     category = (category or "").strip()
+    terms = sorted(set(_search_text(search).split()), key=lambda term: (-len(term), term))
     after_count, after_id = None, ""
     if after:
         count_text, separator, after_id = after.partition("|")
@@ -127,7 +135,7 @@ def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer="",
         names = {row["urun_id"]: row["urun_adi"] for row in catalog}
         rows = [dict(urun_id=key, urun_adi=value, kategori_id=None, marka_id=None, magaza_id=None, fiyat_seviyesi=None,
                      birim_fiyat=100.0, kaynak=None, kupon_sayisi=sum(row["urun_id"] == key for row in catalog))
-                for key, value in names.items() if search.lower() in (key + " " + value).lower()]
+                for key, value in names.items() if all(term in _search_text(f"{key} {value}") for term in terms)]
         rows.sort(key=lambda row: (-row["kupon_sayisi"], row["urun_id"]))
         total = len(rows)
         rows = [row for row in rows if after_count is None or row["kupon_sayisi"] < after_count or
@@ -135,15 +143,23 @@ def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer="",
         page = rows[:limit]
         return dict(toplam=total, urunler=page,
                     sonraki=f'{page[-1]["kupon_sayisi"]}|{page[-1]["urun_id"]}' if len(rows) > limit else None)
-    params = dict(search=search.strip().lower(), after_id=after_id, after_count=after_count, limit=limit + 1,
+    params = dict(after_id=after_id, after_count=after_count, limit=limit + 1,
                   customer=eligible_customer, archive=ARCHIVE_ID, category=category)
-    where = """(%(category)s = '' OR u.kategori_adi = %(category)s)
-               AND (%(search)s = '' OR strpos(lower(u.urun_id), %(search)s) > 0 OR strpos(lower(u.ad), %(search)s) > 0
-               OR strpos(lower(coalesce(u.kategori_adi, '')), %(search)s) > 0
-               OR u.kategori_id = %(search)s OR u.marka_id = %(search)s OR u.magaza_id = %(search)s)"""
+    filters = []
+    if category:
+        filters.append("u.kategori_adi = %(category)s")
+    if terms:
+        search_text = """vtysp.urun_arama_metni(u.urun_id || ' ' || u.ad || ' ' || coalesce(u.kategori_adi, '')
+            || ' ' || coalesce(u.kategori_id, '') || ' ' || coalesce(u.marka_id, '') || ' ' || coalesce(u.magaza_id, ''))"""
+        for i, term in enumerate(terms):
+            key = f"pattern_{i}"
+            params[key] = "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            filters.append(f"{search_text} LIKE %({key})s")
+    where = "WHERE " + " AND ".join(filters) if filters else ""
+    candidate_join = "JOIN adaylar a USING (urun_id)" if filters else ""
     if eligible_customer:
-        cte = """
-            WITH uygun_kombinasyonlar AS (
+        coupon_ctes = f"""
+            uygun_kombinasyonlar AS (
                 SELECT DISTINCT k.kombinasyon_id, q.kupon_id
                 FROM kaynak.dmbgn_ham_oturumlar s
                 JOIN vtysp.kullanicilar m ON m.kaynak = 'dmbgn' AND m.kaynak_kullanici_id = s.user_id
@@ -172,40 +188,20 @@ def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer="",
                 WHERE kupon_id NOT IN (SELECT kupon_id FROM vtysp.dolu_kuponlar(%(customer)s))
                 GROUP BY kombinasyon_id
             ),
-            uygun_urunler AS (
-                -- count(DISTINCT kupon_id) ile aynı sonuç (bkz. aşağıdaki kupon_sayilari), sıralama yapmadan.
-                SELECT uc.urun_id, sum(ks.sayi)::bigint AS uygun_kupon_sayisi
+            kupon_sayilari AS MATERIALIZED (
+                SELECT uc.urun_id, sum(ks.sayi)::bigint AS sayi
                 FROM vtysp.urun_kombinasyonlari uc
+                {candidate_join}
                 JOIN kombinasyon_sayilari ks USING (kombinasyon_id)
                 GROUP BY uc.urun_id
             )
         """
-        with db_connect(dsn, row_factory=dict_row) as conn:
-            total = query(conn, "uygun_urun_sayisi",
-                          f"{cte} SELECT count(*) AS n FROM uygun_urunler uu JOIN vtysp.urunler u USING (urun_id) WHERE {where}",
-                          params).fetchone()["n"]
-            rows = query(conn, "uygun_urunler", f"""
-                {cte}
-                SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.kategori_adi, u.marka_id, u.magaza_id, u.fiyat_seviyesi,
-                       u.birim_fiyat::float8 AS birim_fiyat, u.kaynak,
-                       uu.uygun_kupon_sayisi AS kupon_sayisi
-                FROM uygun_urunler uu
-                JOIN vtysp.urunler u USING (urun_id)
-                WHERE {where} AND (%(after_count)s::bigint IS NULL OR
-                      uu.uygun_kupon_sayisi < %(after_count)s OR
-                      (uu.uygun_kupon_sayisi = %(after_count)s AND u.urun_id > %(after_id)s))
-                ORDER BY uu.uygun_kupon_sayisi DESC, u.urun_id
-                LIMIT %(limit)s
-            """, params).fetchall()
     else:
-        with db_connect(dsn, row_factory=dict_row) as conn:
-            total = query(conn, "urun_sayisi", f"SELECT count(*) AS n FROM vtysp.urunler u WHERE {where}",
-                          params).fetchone()["n"]
-            rows = query(conn, "urunler", f"""
+        coupon_ctes = f"""
                 -- Geçerli kuponlar önce kombinasyon başına sayılır (~90 satır), sonra ürünlere toplanır.
                 -- Bir kupon tek kombinasyona bağlı ve (urun_id, kombinasyon_id) tekil olduğundan
                 -- sonuç count(DISTINCT kupon_id) ile aynıdır; 2 milyon satırı sıralamaz.
-                WITH gecerli_kuponlar AS (
+                gecerli_kuponlar AS (
                     SELECT q.kombinasyon_id, count(*) AS sayi
                     FROM vtysp.kuponlar q
                     JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
@@ -213,22 +209,43 @@ def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer="",
                     WHERE q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari AND c.kampanya_id NOT LIKE 'puan-%%'
                     GROUP BY q.kombinasyon_id
                 ),
-                kupon_sayilari AS (
+                kupon_sayilari AS MATERIALIZED (
                     SELECT uc.urun_id, sum(g.sayi)::bigint AS sayi
-                    FROM vtysp.urun_kombinasyonlari uc JOIN gecerli_kuponlar g USING (kombinasyon_id)
+                    FROM vtysp.urun_kombinasyonlari uc
+                    {candidate_join}
+                    JOIN gecerli_kuponlar g USING (kombinasyon_id)
                     GROUP BY uc.urun_id
                 )
-                SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.kategori_adi, u.marka_id, u.magaza_id, u.fiyat_seviyesi,
-                       u.birim_fiyat::float8 AS birim_fiyat, u.kaynak,
-                       coalesce(ks.sayi, 0) AS kupon_sayisi
-                FROM vtysp.urunler u
-                LEFT JOIN kupon_sayilari ks USING (urun_id)
-                WHERE {where} AND (%(after_count)s::bigint IS NULL OR
-                      coalesce(ks.sayi, 0) < %(after_count)s OR
-                      (coalesce(ks.sayi, 0) = %(after_count)s AND u.urun_id > %(after_id)s))
-                ORDER BY coalesce(ks.sayi, 0) DESC, u.urun_id
-                LIMIT %(limit)s
-            """, params).fetchall()
+        """
+    coupon_join = "JOIN" if eligible_customer else "LEFT JOIN"
+    # Aynı ad için en çok kuponu olan kaydı seç; imleç sadece bu seçimden sonra uygulanır.
+    listing = """SELECT DISTINCT ON (urun_adi) * FROM sirali
+                 ORDER BY urun_adi, kupon_sayisi DESC, urun_id""" if unique_names else "SELECT * FROM sirali"
+    with db_connect(dsn, row_factory=dict_row) as conn:
+        result = query(conn, "uygun_urunler" if eligible_customer else "urunler", f"""
+            WITH adaylar AS (
+                SELECT u.urun_id, u.ad AS urun_adi
+                FROM vtysp.urunler u {where}
+            ), {coupon_ctes},
+            sirali AS (
+                SELECT a.*, coalesce(ks.sayi, 0) AS kupon_sayisi
+                FROM adaylar a {coupon_join} kupon_sayilari ks USING (urun_id)
+            ), liste AS ({listing})
+            SELECT (SELECT count(*) FROM liste) AS toplam,
+                   ARRAY(SELECT row_to_json(sayfa) FROM (
+                       SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.kategori_adi, u.marka_id,
+                              u.magaza_id, u.fiyat_seviyesi, u.birim_fiyat::float8 AS birim_fiyat, u.kaynak, p.kupon_sayisi
+                       FROM (
+                           SELECT urun_id, kupon_sayisi FROM liste
+                           WHERE %(after_count)s::bigint IS NULL OR kupon_sayisi < %(after_count)s
+                                 OR (kupon_sayisi = %(after_count)s AND urun_id > %(after_id)s)
+                           ORDER BY kupon_sayisi DESC, urun_id
+                           LIMIT %(limit)s
+                       ) p JOIN vtysp.urunler u USING (urun_id)
+                       ORDER BY p.kupon_sayisi DESC, p.urun_id
+                   ) sayfa) AS urunler
+        """, params).fetchone()
+    total, rows = result["toplam"], result["urunler"]
     page = rows[:limit]
     return dict(toplam=total, urunler=page,
                 sonraki=f'{page[-1]["kupon_sayisi"]}|{page[-1]["urun_id"]}' if len(rows) > limit else None)
