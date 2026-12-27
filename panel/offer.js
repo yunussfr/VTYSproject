@@ -532,15 +532,28 @@ function setStoredCustomer(id) {
 }
 
 // DMBGN demografi kodlarının okunur karşılıkları. Kaynak veri kodların anlamını vermez;
-// cinsiyet 0/1 ve yaş seviyesi 1–8 için aşağıdaki eşleme varsayımdır (README: Vitrin süs verisi).
-const GENDER_LABELS = { '0': 'Kadın', '1': 'Erkek', 'default': 'Belirtilmemiş' };
-const AGE_LABELS = { '0': 'Belirtilmemiş', '1': '18 yaş altı', '2': '18–24 yaş', '3': '25–29 yaş', '4': '30–34 yaş',
+// aşağıdaki eşleme varsayımdır (docs/veri-kurulumu.md). 'default', 0 ve -1 modelin tanıdığı "bilinmiyor" kodlarıdır.
+const GENDER_LABELS = { 'default': 'Belirtilmedi', '0': 'Kadın', '1': 'Erkek' };
+const AGE_LABELS = { '0': 'Belirtilmedi', '1': '18 yaş altı', '2': '18–24 yaş', '3': '25–29 yaş', '4': '30–34 yaş',
   '5': '35–39 yaş', '6': '40–44 yaş', '7': '45–49 yaş', '8': '50 yaş ve üzeri' };
-function purchaseLabel(value) {
+// [etiket, aralığın üst kodu, formdan yazılan kod]
+const PURCHASE_BANDS = [['Seyrek', 3, 3], ['Düzenli', 7, 6], ['Sık', 10, 9]];
+function purchaseBand(value) {
   const level = Number(value);
-  if (value == null || value === '') return 'Belirtilmedi';
-  if (!Number.isFinite(level) || level < 1) return 'Belirsiz';
-  return (level <= 3 ? 'Düşük' : level <= 7 ? 'Orta' : 'Yüksek') + ' (' + level + '/10)';
+  if (value == null || value === '' || !Number.isFinite(level) || level < 1) return null;
+  return PURCHASE_BANDS.find(([, max]) => level <= max) || null;
+}
+function purchaseLabel(value) {
+  return purchaseBand(value)?.[0] || 'Belirtilmedi';
+}
+
+// Formlardaki [kod, etiket] seçenekleri. Kayıtlı alışveriş kodu kendi aralığında korunur; form kaydı onu değiştirmez.
+function demographicOptions(name, current = null) {
+  if (name === 'cinsiyet') return ['default', '0', '1'].map(code => [code, GENDER_LABELS[code]]);
+  if (name === 'yas_seviyesi') return Object.entries(AGE_LABELS);
+  const band = purchaseBand(current);
+  return [['-1', 'Belirtilmedi'],
+    ...PURCHASE_BANDS.map(row => [String(row === band ? current : row[2]), row[0]])];
 }
 
 function formatDemographic(labelMap, val, prefix = '') {
@@ -549,14 +562,14 @@ function formatDemographic(labelMap, val, prefix = '') {
   return prefix ? prefix + ' ' + val : String(val);
 }
 
-// customerView: müşteri vitrinden yalnız iletişim bilgilerini düzenler; mağaza alanları panelde kalır.
-function buildProfileEditor(container, { profile = null, isNew = false, onSaved, onCancel, customerView = false }) {
+// Vitrindeki profil formu: iletişim ve demografi alanları. Panel profili yalnız gösterir.
+function buildProfileEditor(container, { profile = null, onSaved, onCancel }) {
   container.replaceChildren();
   const form = document.createElement('form');
   form.className = 'profile-editor';
 
   const heading = document.createElement('h4');
-  heading.textContent = isNew ? 'Yeni müşteri' : customerView ? 'Bilgilerimi düzenle' : 'Müşteri bilgilerini düzenle';
+  heading.textContent = 'Bilgilerimi düzenle';
   form.append(heading);
 
   const grid = document.createElement('div');
@@ -582,72 +595,35 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
       if (attrs.readOnly) input.readOnly = true;
       if (attrs.min != null) input.min = String(attrs.min);
       if (attrs.step != null) input.step = String(attrs.step);
-      if (attrs.pattern) input.pattern = attrs.pattern;
     }
     label.append(input);
     grid.append(label);
     return input;
   }
 
-  const suggestedId = isNew
-    ? 'hesap-' + (crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10))
-    : (profile?.musteri_id || '');
-
-  addInput('musteri_id', 'Müşteri kodu *', suggestedId, {
+  addInput('musteri_id', 'Müşteri kodu *', profile?.musteri_id || '', {
     required: true,
-    readOnly: !isNew,
-    pattern: '[a-zA-Z0-9_-]{2,64}',
-    placeholder: 'orn-musteri-01',
+    readOnly: true,
   });
-  addInput('ad_soyad', 'Ad Soyad *', isNew ? '' : (profile?.ad_soyad || ''), {
+  addInput('ad_soyad', 'Ad Soyad *', profile?.ad_soyad || '', {
     required: true,
     placeholder: 'Örn: Ayşe Yılmaz',
   });
-  addInput('eposta', 'E-posta', isNew ? '' : (profile?.eposta || ''), {
+  addInput('eposta', 'E-posta', profile?.eposta || '', {
     type: 'email',
     placeholder: 'ornek@eposta.com',
   });
-  addInput('telefon', 'Telefon', isNew ? '' : (profile?.telefon || ''), {
+  addInput('telefon', 'Telefon', profile?.telefon || '', {
     placeholder: '05xx xxx xx xx',
   });
-  addInput('sehir', 'Şehir', isNew ? '' : (profile?.sehir || ''), {
+  addInput('sehir', 'Şehir', profile?.sehir || '', {
     placeholder: 'İstanbul',
   });
-  addInput('tercih_kategori', customerView ? 'İlgilendiğim kategori' : 'Tercih kategorisi', isNew ? '' : (profile?.tercih_kategori || ''), {
+  addInput('tercih_kategori', 'İlgilendiğim kategori', profile?.tercih_kategori || '', {
     placeholder: 'Kahve, Elektronik…',
   });
-  addInput('cinsiyet', 'Cinsiyet', isNew ? '' : (profile?.cinsiyet ?? ''), {
-    tag: 'select',
-    options: [
-      ['', 'Belirtilmedi'],
-      ['0', GENDER_LABELS['0']],
-      ['1', GENDER_LABELS['1']],
-      ['default', GENDER_LABELS.default],
-    ],
-  });
-  addInput('yas_seviyesi', 'Yaş aralığı', isNew ? '' : (profile?.yas_seviyesi ?? ''), {
-    tag: 'select',
-    options: [
-      ['', 'Belirtilmedi'],
-      ...Array.from({ length: 9 }, (_, i) => [String(i), AGE_LABELS[String(i)]]),
-    ],
-  });
-  addInput('alisveris_seviyesi', 'Alışveriş düzeyi', isNew ? '' : (profile?.alisveris_seviyesi ?? ''), {
-    tag: 'select',
-    options: [
-      ['', 'Belirtilmedi'],
-      ['-1', 'Belirsiz'],
-      ...Array.from({ length: 10 }, (_, i) => [String(i + 1), purchaseLabel(i + 1)]),
-    ],
-  });
-  if (!customerView) {
-    addInput('uyelik_seviyesi', 'Üyelik seviyesi', isNew ? 'Yeni' : (profile?.uyelik_seviyesi || 'Standart'), {
-      tag: 'select',
-      options: ['Yeni', 'Standart', 'Premium', 'VIP'],
-    });
-    addInput('notlar', 'Mağaza notu', isNew ? '' : (profile?.notlar || ''), {
-      placeholder: 'Kısa müşteri notu (isteğe bağlı)',
-    });
+  for (const [name, label] of [['cinsiyet', 'Cinsiyet'], ['yas_seviyesi', 'Yaş aralığı'], ['alisveris_seviyesi', 'Alışveriş sıklığı']]) {
+    addInput(name, label, profile?.[name] ?? '', { tag: 'select', options: demographicOptions(name, profile?.[name]) });
   }
 
   form.append(grid);
@@ -662,7 +638,7 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
   const submit = document.createElement('button');
   submit.type = 'submit';
   submit.className = 'primary';
-  submit.textContent = isNew ? 'Müşteriyi oluştur' : 'Kaydet';
+  submit.textContent = 'Kaydet';
   const cancel = document.createElement('button');
   cancel.type = 'button';
   cancel.textContent = 'Vazgeç';
@@ -676,8 +652,6 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
     status.className = 'profile-editor-status';
     status.textContent = 'Kaydediliyor…';
     const fd = new FormData(form);
-    const yasRaw = String(fd.get('yas_seviyesi') || '').trim();
-    const alisverisRaw = String(fd.get('alisveris_seviyesi') || '').trim();
     const body = {
       sozlesme_surumu: 1,
       musteri_id: String(fd.get('musteri_id') || '').trim(),
@@ -686,17 +660,12 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
       telefon: String(fd.get('telefon') || '').trim() || null,
       sehir: String(fd.get('sehir') || '').trim() || null,
       tercih_kategori: String(fd.get('tercih_kategori') || '').trim() || null,
-      cinsiyet: String(fd.get('cinsiyet') || '').trim() || null,
-      yas_seviyesi: yasRaw === '' ? null : Number(yasRaw),
-      alisveris_seviyesi: alisverisRaw === '' ? null : Number(alisverisRaw),
-      yeni_hesap: isNew,
+      cinsiyet: fd.get('cinsiyet'),
+      yas_seviyesi: Number(fd.get('yas_seviyesi')),
+      alisveris_seviyesi: Number(fd.get('alisveris_seviyesi')),
     };
-    if (!customerView) {
-      body.uyelik_seviyesi = String(fd.get('uyelik_seviyesi') || 'Standart');
-      body.notlar = String(fd.get('notlar') || '').trim() || null;
-    }
     try {
-      const response = await fetch(customerView ? '/hesabim' : '/musteri-profil', {
+      const response = await fetch('/hesabim', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -713,5 +682,5 @@ function buildProfileEditor(container, { profile = null, isNew = false, onSaved,
   };
 
   container.append(form);
-  form.querySelector(isNew ? '[name="ad_soyad"]' : '[name="ad_soyad"]')?.focus();
+  form.querySelector('[name="ad_soyad"]')?.focus();
 }

@@ -335,7 +335,6 @@ function updateContext(profile) {
   $('context-avatar').textContent = selectedCustomer ? initials(name) : '?';
   const meta = [customerNumber(selectedCustomer), selectedCustomer, profile?.uyelik_seviyesi, profile?.sehir].filter(Boolean);
   $('context-meta').textContent = selectedCustomer ? meta.join(' · ') : 'Müşteriler ekranından bir müşteri seçin.';
-  $('customer-edit-btn').hidden = !selectedCustomer;
   $('nav-customer-label').textContent = selectedCustomer ? name : 'Seçili müşteri';
   $('model-page-context').textContent = selectedCustomer ? name : 'Kayıtlı tahminleri incelemek için bir küme seçin.';
 }
@@ -433,7 +432,7 @@ function renderProfile(profile) {
     ['Demografi ve alışveriş', [
       ['Cinsiyet', formatDemographic(GENDER_LABELS, profile.cinsiyet)],
       ['Yaş aralığı', formatDemographic(AGE_LABELS, profile.yas_seviyesi)],
-      ['Alışveriş düzeyi', purchaseLabel(profile.alisveris_seviyesi)],
+      ['Alışveriş sıklığı', purchaseLabel(profile.alisveris_seviyesi)],
       ['Toplam sipariş', tl(profile.toplam_siparis)],
       ['En düşük / yüksek', tl(profile.en_dusuk_siparis) + ' / ' + tl(profile.en_yuksek_siparis)]]],
     ['Benzerlik haritası', space
@@ -460,7 +459,7 @@ function loadCustomerProfile(customer) {
     updateContext(profile);
     if (currentRoute() === 'tahminler' && !modelRuns.size) renderModelRun(null);
     if (currentRoute() === 'kupon-girisi' && personMode() && noModelOptions) renderGuidance();
-    $('customer-profile-badge').textContent = profile.profil_kayitli ? 'Kayıtlı profil' : 'Temel kayıt · profili düzenleyerek tamamlayın';
+    $('customer-profile-badge').textContent = profile.profil_kayitli ? 'Kayıtlı profil' : 'Temel kayıt';
     renderStats(profile);
     renderProfile(profile);
     renderGuidance();
@@ -533,38 +532,6 @@ function setStorefrontEvents(customer) {
     if (rev === eventsRevision) target.replaceChildren(el('p', {class:'card-body bad', text:'Vitrin hareketleri alınamadı.'}));
   });
 }
-
-/* Profil diyaloğu */
-const profileDialog = $('profile-dialog');
-function openProfileDialog(isNew) {
-  $('profile-dialog-title').textContent = isNew ? 'Yeni müşteri' : 'Profili düzenle';
-  buildProfileEditor($('customer-profile-editor'), {
-    profile: isNew ? null : currentProfile || {musteri_id: selectedCustomer, ad_soyad: selectedCustomer},
-    isNew,
-    onCancel: () => profileDialog.close(),
-    onSaved: saved => {
-      profileDialog.close();
-      if (isNew) {
-        customerPicker.restart();
-        if (customerSpace) customerSpace.refresh();
-        selectCustomer(saved.musteri_id, {open:true});
-      } else {
-        currentProfile = saved;
-        updateContext(saved);
-        renderStats(saved);
-        renderProfile(saved);
-        if (currentRoute() === 'kupon-girisi') loadCouponHistory();
-        $('customer-profile-badge').textContent = 'Profil güncellendi';
-        if (customerSpace) customerSpace.refresh();
-      }
-    },
-  });
-  profileDialog.showModal();
-}
-$('customer-edit-btn').onclick = () => openProfileDialog(false);
-$('customer-new-btn').onclick = () => openProfileDialog(true);
-$('profile-dialog-close').onclick = () => profileDialog.close();
-profileDialog.addEventListener('close', () => $('customer-profile-editor').replaceChildren());
 
 /* DMBGN canlı girdi sözleşmesi: modelin bu müşteri için ihtiyaç duyduğu alanlar hazır mı? */
 let readinessRevision = 0;

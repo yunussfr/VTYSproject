@@ -2,9 +2,10 @@
 
 | Yol | İçerik |
 |---|---|
-| `001`–`026_*.sql` | Sıralı şema geçişleri. `migrate.sql` hepsini doğru sırayla ve tekrar çalıştırılabilir biçimde uygular (Compose'daki `migrate` servisi). |
+| `001`–`028_*.sql` | Sıralı şema geçişleri. `migrate.sql` hepsini doğru sırayla ve tekrar çalıştırılabilir biçimde uygular (Compose'daki `migrate` servisi). |
 | `tables.sql` | Çekirdek tablolar (`001_init.sql` içinden yüklenir). |
 | `urun_fiyatlari.csv` | Vitrin birim fiyatları (`021` yükler). |
+| `urun_kategorileri.csv` | Ürün adı → kategori eşlemesi (`028` yükler). |
 | `sorgular/` | Uygulamanın çalışırken okuduğu sorgular: teklif adayları, karar zinciri, atomik kabul, kupon geçmişi, DMBGN arşiv eşleşmesi. |
 | `raporlar/` | `psql` ile elle çalıştırılan denetim raporları: parti özeti, koşu özeti, teklif geçmişi, kabul kontrolü. |
 | `testler/` | Kendi değişikliklerini geri alan SQL testleri ve geçici PostgreSQL üzerinde çalıştıran `calistir.sh`. |

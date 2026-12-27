@@ -155,14 +155,6 @@ button:disabled,.btn[aria-disabled=true]{opacity:.45;cursor:not-allowed;transfor
 .profile-editor-status{margin-top:var(--space-3);font-size:var(--text-sm)}
 .profile-editor-actions{display:flex;flex-direction:row-reverse;justify-content:flex-start;gap:var(--space-3);margin-top:var(--space-6)}
 
-/* ---------- Diyalog ---------- */
-dialog{width:min(640px,calc(100vw - 32px));max-height:calc(100dvh - 48px);padding:0;border:0;border-radius:var(--radius-lg);background:var(--color-surface);color:var(--color-text);box-shadow:var(--shadow-lg)}
-dialog::backdrop{background:rgba(14,28,23,.45)}
-dialog[open]{animation:dialog-in var(--dur) var(--ease)}
-.dialog-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);padding:var(--space-4) var(--space-6);border-bottom:1px solid var(--color-border)}
-.dialog-body{padding:var(--space-6);overflow:auto}
-.dialog-body .profile-editor h4{display:none}
-@keyframes dialog-in{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
 
 /* ======================================================================
    Panel uygulama kabuğu

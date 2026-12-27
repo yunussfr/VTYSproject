@@ -402,7 +402,7 @@ function renderStoreProfile(profile) {
     ['İlgilendiği kategori', profile.tercih_kategori],
     ['Cinsiyet', formatDemographic(GENDER_LABELS, profile.cinsiyet)],
     ['Yaş aralığı', formatDemographic(AGE_LABELS, profile.yas_seviyesi)],
-    ['Alışveriş düzeyi', purchaseLabel(profile.alisveris_seviyesi)],
+    ['Alışveriş sıklığı', purchaseLabel(profile.alisveris_seviyesi)],
     ['Sipariş geçmişi', `${Number(profile.alisveris_sikligi || 0).toLocaleString('tr-TR')} sipariş (${Number(profile.indirimli_siparis_sayisi || 0).toLocaleString('tr-TR')} indirimli)`],
     ['Ortalama / Toplam sepet', `${fmtMoney(profile.ortalama_sepet)} · Toplam ${fmtMoney(profile.toplam_siparis)}`],
   ];
@@ -707,8 +707,6 @@ editBtn.onclick = () => {
   editBtn.hidden = true;
   buildProfileEditor(profileEditor, {
     profile: activeProfile,
-    isNew: false,
-    customerView: true,
     onCancel: () => {
       profileEditor.hidden = true;
       profileEditor.replaceChildren();
@@ -867,6 +865,9 @@ if (simSwitchForm) {
 }
 
 if (simCreateForm) {
+  for (const name of ['cinsiyet', 'yas_seviyesi', 'alisveris_seviyesi']) {
+    simCreateForm.elements[name].replaceChildren(...demographicOptions(name).map(([code, label]) => new Option(label, code)));
+  }
   simCreateForm.onsubmit = async event => {
     event.preventDefault();
     const raw = Object.fromEntries(new FormData(simCreateForm));
@@ -880,11 +881,13 @@ if (simCreateForm) {
       setSimFeedback('E-posta adresi "@" içermelidir.', true);
       return;
     }
-    const payload = { ad_soyad: name };
+    const payload = {
+      ad_soyad: name,
+      cinsiyet: raw.cinsiyet,
+      yas_seviyesi: Number(raw.yas_seviyesi),
+      alisveris_seviyesi: Number(raw.alisveris_seviyesi),
+    };
     if (email) payload.eposta = email;
-    if (raw.cinsiyet) payload.cinsiyet = raw.cinsiyet;
-    if (raw.yas_seviyesi) payload.yas_seviyesi = Number(raw.yas_seviyesi);
-    if (raw.alisveris_seviyesi) payload.alisveris_seviyesi = Number(raw.alisveris_seviyesi);
     const btn = simCreateForm.querySelector('button[type=submit]');
     btn.disabled = true;
     try {

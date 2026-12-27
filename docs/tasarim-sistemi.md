@@ -50,7 +50,7 @@ Inter (yoksa sistem sans-serif). Ölçek: 12 · 13 · 14 · 16 · 18 · 22 · 28
 
 Neredeyse her şey seçili müşteriye bağlıdır. Seçili müşteri üst bağlam çubuğunda her ekranda görünür.
 
-1. **Müşteriler**: liste (varsayılan) veya 3B harita ile arama ve seçim, yeni müşteri.
+1. **Müşteriler**: liste (varsayılan) veya 3B harita ile arama ve seçim.
 2. **Genel bakış**: profil, özet sayılar, kabul edilen teklifler, vitrin hareketleri.
 3. **Kupon girişi**: 1) ürün ve teklif günü, 2) katalogdan kupon seçimi, 3) adaylar ve kaydetme, sonuç ve teklif akışı.
 4. **Kayıtlı adaylar**: kaydedilmiş partiler ve teklif akışı.

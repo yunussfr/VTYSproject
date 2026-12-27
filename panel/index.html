@@ -20,7 +20,6 @@
   <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/></symbol>
   <symbol id="i-store" viewBox="0 0 24 24"><path d="M3 9 4.5 4h15L21 9"/><path d="M4 10v10h16V10"/><path d="M3 9h18v1a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0Z"/><path d="M10 20v-5h4v5"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
-  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/></symbol>
   <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
@@ -65,7 +64,6 @@
       </div>
     </div>
     <div class="context-actions">
-      <button type="button" class="btn" id="customer-edit-btn" aria-label="Profili düzenle" hidden><svg class="icon icon-sm" aria-hidden="true"><use href="#i-edit"/></svg><span class="btn-label">Profili düzenle</span></button>
       <a class="btn" id="customer-change" href="#/musteriler" aria-label="Müşteri değiştir"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-swap"/></svg><span class="btn-label">Müşteri değiştir</span></a>
     </div>
   </header>
@@ -78,9 +76,6 @@
         <div>
           <h1 id="h-musteriler">Müşteriler</h1>
           <p id="space-subtitle">Kupon hazırlamak için bir müşteri seçin.</p>
-        </div>
-        <div class="page-actions">
-          <button type="button" class="btn primary" id="customer-new-btn"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-plus"/></svg>Yeni müşteri</button>
         </div>
       </div>
       <div class="card" id="customer-picker">
@@ -386,14 +381,6 @@
   </main>
   <div id="accept-notification" class="accept-notification" role="status" aria-live="polite" hidden></div>
 </div>
-
-<dialog id="profile-dialog" aria-labelledby="profile-dialog-title">
-  <div class="dialog-head">
-    <h2 id="profile-dialog-title">Profili düzenle</h2>
-    <button type="button" class="icon-btn btn-ghost" id="profile-dialog-close" aria-label="Kapat"><svg class="icon"><use href="#i-x"/></svg></button>
-  </div>
-  <div class="dialog-body" id="customer-profile-editor"></div>
-</dialog>
 
 <template id="candidate">
 <section class="candidate">

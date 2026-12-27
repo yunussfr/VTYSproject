@@ -93,13 +93,6 @@ def get_storefront_orders(request: Request, musteri: str = "demo-musteri-001", s
     return customer_orders(get_dsn(request), musteri, cursor)
 
 
-@router.post("/musteri-profil")
-def post_customer_profile(payload: CustomerProfileRequest, request: Request):
-    staff = require_staff(request)
-    body = payload.model_dump(exclude_unset=True)
-    return save_customer_profile(get_dsn(request), body, yonetici=staff["kullanici_adi"])
-
-
 @router.post("/vitrin-olay")
 def post_storefront_event(payload: StorefrontEventRequest, request: Request):
     body = payload.model_dump(exclude_unset=True)

@@ -87,18 +87,26 @@ test.describe('Panel gezintisi', () => {
     await expect(page.locator('#space-callout')).toBeHidden();
   });
 
-  test('profil düzenleme penceresi açılır ve Escape ile kapanır', async ({ page }) => {
+  test('panel müşteri bilgilerini yalnız gösterir', async ({ page }) => {
     await page.goto('/?musteri=demo-musteri-001#/genel');
-    await page.getByRole('button', { name: 'Profili düzenle' }).click();
-    const pencere = page.getByRole('dialog');
-    await expect(pencere).toBeVisible();
-    await expect(pencere.locator('select[name=yas_seviyesi]')).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(pencere).toBeHidden();
+    await expect(page.locator('#customer-profile-box')).toContainText('Yaş aralığı');
+    await expect(page.getByRole('button', { name: 'Profili düzenle' })).toHaveCount(0);
+    await page.goto('/#/musteriler');
+    await expect(page.getByRole('button', { name: 'Yeni müşteri' })).toHaveCount(0);
   });
 });
 
 test.describe('Kupon girişi yönlendirmesi', () => {
+  test('kategori listesi dolu gelir ve ürünleri süzer', async ({ page }) => {
+    await page.goto('/#/kupon-girisi');
+    const secenekler = page.locator('#product-category option');
+    await expect(secenekler.filter({hasText: /^Çikolata \(/})).toHaveCount(1);
+    expect(await secenekler.count()).toBeGreaterThan(20);
+    const sonuc = await (await page.request.get('/urunler?kategori=' + encodeURIComponent('Çikolata'))).json();
+    expect(sonuc.urunler.length).toBeGreaterThan(0);
+    expect(new Set(sonuc.urunler.map((row: {kategori_adi: string}) => row.kategori_adi))).toEqual(new Set(['Çikolata']));
+  });
+
   test('ürün tek alanda aranıp seçilir', async ({ page }) => {
     await page.route('**/urunler?*', async route => {
       const query = new URL(route.request().url()).searchParams.get('ara');

@@ -110,6 +110,8 @@ test.describe('Mağaza vitrini', () => {
       if (url.pathname === '/urunler') istekler.push(url.searchParams.get('ara') || '');
     });
     await arama.fill('sütaş yoğurt');
+    // Aranan ürün ilk sayfada da olabilir; kartları okumadan önce arama sonucunu bekle.
+    await expect(page.locator('#store-catalog-status')).toContainText('ürün bulundu');
     await expect(kartlar.filter({hasText: 'Sütaş Tava Yoğurt'})).toBeVisible();
     const adlar = await kartlar.allInnerTexts();
     expect(adlar.length).toBeGreaterThan(1);
@@ -168,6 +170,33 @@ test.describe('Mağaza vitrini', () => {
     await expect(satir).toContainText('3 vitrin hareketi');
     await page.reload();
     await expect(satir).toContainText('3 vitrin hareketi');
+  });
+
+  test('yeni müşteri formu okunur seçenekler gösterir ve model kodlarını gönderir', async ({ page }) => {
+    await page.goto(`${VITRIN}/magaza`);
+    await page.getByRole('link', {name: 'Müşteri değiştir / Veri yükle'}).click();
+    const form = page.locator('#sim-create-form');
+    await expect(form.locator('select[name=yas_seviyesi] option')).toContainText(['Belirtilmedi', '18 yaş altı', '18–24 yaş']);
+    await expect(form.locator('select[name=alisveris_seviyesi] option')).toHaveText(['Belirtilmedi', 'Seyrek', 'Düzenli', 'Sık']);
+    // İstek yakalanır; veritabanına müşteri yazılmaz.
+    const gonderilen: object[] = [];
+    await page.route('**/simulasyon', async route => {
+      gonderilen.push(route.request().postDataJSON());
+      await route.fulfill({status: 400, json: {mesaj: 'deneme'}});
+    });
+    const gonder = form.getByRole('button', {name: 'Müşteri oluştur ve oturum aç'});
+    await form.getByLabel('Ad soyad').fill('Deniz Kaya');
+    await gonder.click();
+    await expect.poll(() => gonderilen.length).toBe(1);
+    await expect(gonder).toBeEnabled();
+    await form.getByLabel('Yaş aralığı').selectOption('25–29 yaş');
+    await form.getByLabel('Alışveriş sıklığı').selectOption('Düzenli');
+    await gonder.click();
+    await expect.poll(() => gonderilen.length).toBe(2);
+    expect(gonderilen).toEqual([
+      {ad_soyad: 'Deniz Kaya', cinsiyet: 'default', yas_seviyesi: 0, alisveris_seviyesi: -1},
+      {ad_soyad: 'Deniz Kaya', cinsiyet: 'default', yas_seviyesi: 3, alisveris_seviyesi: 6},
+    ]);
   });
 
   test('hesap menüsünden hesap sayfası açılır', async ({ page }) => {

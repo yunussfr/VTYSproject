@@ -91,7 +91,7 @@ docker compose run --rm -T --no-deps -v "$PWD/scripts:/work/scripts:ro" app pyth
 python3 scripts/vitrin_susleme.py --gorseller vitrin/gorseller
 ```
 
-DMBGN demografi alanları yalnız kod içerir; ekranda okunur karşılıklar gösterilir ve bunlar varsayımdır: cinsiyet 0 = kadın, 1 = erkek; yaş seviyesi 0 = belirtilmemiş, 1–8 = yaş aralıkları (18 altı … 50 ve üzeri); alışveriş seviyesi 1–10 düşük/orta/yüksek. Veritabanındaki kodlar değişmez.
+DMBGN demografi alanları yalnız kod içerir; ekranda okunur karşılıklar gösterilir ve bunlar varsayımdır: cinsiyet 0 = kadın, 1 = erkek, default = belirtilmedi; yaş kodu 0 = belirtilmedi, 1–8 = yaş aralıkları (18 altı … 50 ve üzeri); alışveriş kodu -1 = belirtilmedi, 1–3 seyrek, 4–7 düzenli, 8–10 sık. Veritabanındaki kodlar değişmez.
 
 Panelde gerçek hareket görünmesi için vitrin akışı otomatik oynatılabilir; betik veritabanına doğrudan yazmaz, vitrinin kullandığı istekleri gönderir (ürün görüntüleme, sepet, kupon kabul/ret, sipariş):
 
