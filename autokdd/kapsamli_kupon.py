@@ -46,6 +46,12 @@ def max_affordable_cost(points):
     return p + flex_allowance(p)
 
 
+def required_points(cost):
+    """Bu bedeldeki kuponun esnek hakla alınabildiği en düşük müşteri puanı."""
+    c = max(0, int(cost))
+    return next(p for p in range(c + 1) if max_affordable_cost(p) >= c)
+
+
 def affordability(points, cost):
     """Teklifin müşteri puanına göre erişilebilirlik durumunu döndürür."""
     p = max(0, int(points))
@@ -56,7 +62,9 @@ def affordability(points, cost):
         "dusulecek_puan": min(p, c),
         "alinabilir": c <= cap,
         "esnek": p < c <= cap,
-        "eksik_puan": max(0, c - cap),
+        # Eksik puan bedelden müşterinin kendi puanı çıkarılarak bulunur; esnek hak ayrıca bildirilir.
+        "eksik_puan": max(0, c - p),
+        "esnek_icin_puan": max(0, required_points(c) - p),
         "esnek_ust_sinir": cap,
     }
 
@@ -85,7 +93,7 @@ def spend_points(conn, customer, cost, *, teklif_id=None, kural_id=None, urun_id
     if c > cap:
         raise OfferError(
             f"Bu kupon {c} puan gerektiriyor. Mevcut puanınız {points} (esnek üst sınır {cap}); "
-            f"en az {c - cap} puan daha kazanmalısınız."
+            f"{c - points} puan eksik. Esnek hakla almak için en az {required_points(c) - points} puan daha kazanmalısınız."
         )
     spent = min(points, c)
     if spent > 0:

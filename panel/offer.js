@@ -302,6 +302,7 @@ async function showInbox(root, customer, product = '', result = {}, actionReques
     root.replaceChildren();
     root.dataset.customer = customer;
     root.dataset.product = product;
+    root.inboxPoints = null;
   }
   const request = Symbol();
   root.inboxRequest = request;
@@ -311,6 +312,8 @@ async function showInbox(root, customer, product = '', result = {}, actionReques
     const data = await res.json();
     if (root.inboxRequest !== request) return;
     if (!res.ok) throw new Error(data.mesaj);
+    // Yetersiz ve esnek kuponların metni puana bağlıdır; puan değişince vitrin listeyi yeniler.
+    root.inboxPoints = data.kuponlar.some(row => row.alinabilir === false || row.esnek) ? Number(data.puan) : null;
     document.dispatchEvent(new CustomEvent('puan-guncellendi', { detail: data }));
     const maxSteps = Number(data.teklif_hakki || 5);
     const status = node('p', result.mesaj || '', result.hak_doldu ? 'status-note' : '');
@@ -353,10 +356,12 @@ async function showInbox(root, customer, product = '', result = {}, actionReques
       }
     };
 
+    // Alınamayan kuponda düşecek puan yoktur; düğme kuponun tam bedelini gösterir.
+    const spendOf = row => Number((row.alinabilir === false ? null : row.dusulecek_puan) ?? row.puan_bedeli ?? 0);
     const costLabel = row => {
       const cost = Number(row.puan_bedeli || 0);
       if (cost <= 0) return 'Ücretsiz (0 puan)';
-      if (row.alinabilir === false) return cost + ' puan · Yetersiz (+' + (row.eksik_puan || 0) + ' puan gerekli)';
+      if (row.alinabilir === false) return cost + ' puan · ' + (row.eksik_puan || 0) + ' puan eksik';
       if (row.esnek) return cost + ' puan bedel · ' + (row.dusulecek_puan ?? cost) + ' puan düşer (esnek hak)';
       return cost + ' puan';
     };
@@ -396,15 +401,18 @@ async function showInbox(root, customer, product = '', result = {}, actionReques
         node('strong', couponMoney(row.indirim_tutari, unit) + ' indirim'),
         node('span', couponMoney(row.minimum_sepet_tutari, unit) + ' ve üzeri sepette'),
         node('small', couponCode(row.kupon_id, row.kampanya_id) + ' · ' + expiry, 'muted'),
-        actions,
       );
+      if (row.alinabilir === false && row.esnek_icin_puan) {
+        card.append(node('small', 'Esnek hakla ' + row.esnek_icin_puan + ' puan daha kazanınca alabilirsiniz.', 'muted'));
+      }
+      card.append(actions);
 
       if (!store) {
         actions.append(node('span', isCluster || isRule ? 'Müşteri onayı bekleniyor' : 'Müşterinin kararı bekleniyor', 'muted'));
         return card;
       }
 
-      const cost = Number(row.dusulecek_puan ?? row.puan_bedeli ?? 0);
+      const cost = spendOf(row);
       const acceptLabel = (isCluster || isRule ? 'Onayla' : 'Kabul et') + (cost > 0 ? ' (-' + cost + 'p)' : '');
       const extraBase = isRule
         ? {urun_id: product || row.urun_id || '', kural_id: row.kural_id}
@@ -498,7 +506,7 @@ async function showInbox(root, customer, product = '', result = {}, actionReques
             viewBtn.type = 'button';
             viewBtn.disabled = idx === currentIdx;
             viewBtn.onclick = () => { currentIdx = idx; root.dataset.offerIndex = String(currentIdx); renderStepper(); };
-            const pickBtn = node('button', 'Seç (-' + Number(row.dusulecek_puan ?? row.puan_bedeli ?? 0) + 'p)', 'primary');
+            const pickBtn = node('button', 'Seç (-' + spendOf(row) + 'p)', 'primary');
             pickBtn.type = 'button';
             pickBtn.disabled = row.alinabilir === false;
             pickBtn.onclick = () => runAction(row, 'kabul', {urun_id: row.urun_id, skor_id: row.skor_id}, cards);

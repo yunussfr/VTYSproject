@@ -15,6 +15,22 @@ from autokdd.teklif import OfferError
 DSN = os.getenv("VTYS_TEST_DSN")
 
 
+class AffordabilityTests(unittest.TestCase):
+    def test_missing_points_are_cost_minus_balance(self):
+        # 50 puanla: 12 alınır, 62 esnek hakla alınır, 65 için 15 ve 390 için 340 puan eksiktir.
+        cases = {12: (True, False, 0, 0), 62: (True, True, 12, 0), 65: (False, False, 15, 2), 390: (False, False, 340, 320)}
+        for cost, expected in cases.items():
+            row = kapsamli_kupon.affordability(50, cost)
+            self.assertEqual((row["alinabilir"], row["esnek"], row["eksik_puan"], row["esnek_icin_puan"]), expected, cost)
+
+    def test_required_points_is_the_exact_unlock_balance(self):
+        for cost in range(0, 500):
+            needed = kapsamli_kupon.required_points(cost)
+            self.assertTrue(kapsamli_kupon.affordability(needed, cost)["alinabilir"], cost)
+            if needed:
+                self.assertFalse(kapsamli_kupon.affordability(needed - 1, cost)["alinabilir"], cost)
+
+
 @unittest.skipUnless(DSN, "VTYS_TEST_DSN gerekli")
 class CategoryPersistentAndPointsTests(unittest.TestCase):
     def setUp(self):
@@ -303,6 +319,8 @@ class CategoryPersistentAndPointsTests(unittest.TestCase):
             }],
         })["kurallar"][0]["kural_id"]
 
+        # Sıradaki eşik teklifin bedelini (55) değil açıldığı puanı gösterir: 44 + 11 = 55.
+        self.assertEqual(puan.inbox(DSN, self.other)["sonraki_esik"], 44)
         # 80 puanlık teklif engellenir
         with self.assertRaises(OfferError):
             puan.decide(DSN, {"islem": "kabul", "musteri_id": self.other, "urun_id": self.choco_1, "kural_id": r_high}, store=True)

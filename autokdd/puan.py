@@ -13,6 +13,7 @@ from .kapsamli_kupon import (
     coupon_point_cost,
     decide_scoped,
     max_affordable_cost,
+    required_points,
     scoped_pending,
     spend_points,
 )
@@ -105,7 +106,8 @@ def summary(conn, customer, product=""):
         raise ValueError("Müşteri bulunamadı.")
     cap = max_affordable_cost(row["puan"])
     row["esnek_ust_sinir"] = cap
-    row["sonraki_esik"] = next((cost for cost, _, _ in LEVELS if cost > cap), None)
+    # Eşik, sıradaki teklifin bedeli değil o teklifin açıldığı müşteri puanıdır.
+    row["sonraki_esik"] = next((required_points(cost) for cost, _, _ in LEVELS if cost > cap), None)
     row["sonraki_dakika_kalan"] = 60 - (int(row["aktif_saniye"]) % 60)
     row["kurallar"] = rules(conn)
     row["puan_dokumu"] = breakdown(conn, row)

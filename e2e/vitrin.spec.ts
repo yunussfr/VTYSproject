@@ -208,6 +208,33 @@ test.describe('Mağaza vitrini', () => {
     await expect(page.locator('#store-profile')).toContainText('Ad Soyad');
   });
 
+  test('kabul edilen kuponlar sepet toplamına yansır', async ({ page }) => {
+    // Yanıtlar sahtedir; veritabanına yazılmaz.
+    const urun = (id: string, kategori: string, fiyat: number, adet: number) =>
+      ({ urun_id: id, urun_adi: 'Ürün ' + id, kategori_adi: kategori, birim_fiyat: fiyat, adet });
+    const kupon = (id: string, kapsam: object, indirim: number, min: number, ek = {}) =>
+      ({ teklif_id: id, kupon_id: id, urun_adi: id, urun_id: 'baska', indirim_tutari: String(indirim),
+        minimum_sepet_tutari: String(min), para_birimi: 'TRY', kullanildi: false, atama_zamani: '2026-12-01T10:00:00+03:00',
+        gecerlilik_baslangici: '2026-12-01T00:00:00+03:00', gecerlilik_bitisi: '2099-01-01T00:00:00+03:00', ...kapsam, ...ek });
+    await page.route('**/vitrin-sepet?*', route => route.fulfill({ json: [
+      urun('cay', 'Çay', 60, 2), urun('kahve', 'Kahve', 90, 1), urun('su', 'Su', 10, 1)] }));
+    await page.route('**/musteri-atamalari?*', route => route.fulfill({ json: [
+      kupon('k-cay', { urun_kapsami: 'kategori', kategori_adi: 'Çay' }, 10, 100),
+      kupon('k-kahve', { urun_kapsami: 'urun', urun_id: 'kahve' }, 20, 150),
+      kupon('k-eski', { urun_kapsami: 'tum_urunler' }, 50, 60, { kullanildi: true })] }));
+    await page.goto(`${VITRIN}/magaza?hesap=1`);
+    const satirlar = page.locator('.store-cart-item');
+    await expect(satirlar.nth(0)).toContainText('10,00 TL kupon indirimi uygulandı');
+    await expect(satirlar.nth(0).locator('.store-cart-line-total')).toHaveText('120,00 TL 110,00 TL');
+    await expect(satirlar.nth(1)).toContainText('60,00 TL daha ekleyin');
+    await expect(satirlar.nth(2)).not.toContainText('kupon');
+    await expect(page.locator('#store-cart-total')).toContainText('−10,00 TL');
+    await expect(page.locator('#store-cart-total strong')).toHaveText('210,00 TL');
+    // Ürün sayfası sepetteki adet ve kuponla açılır.
+    await satirlar.nth(0).locator('.store-cart-name').click();
+    await expect(page.locator('#store-price .price-now')).toHaveText('110,00 TL');
+  });
+
   test('önerilen kupon indirimli fiyatı gösterir, ret fiyatı geri getirir', async ({ page }) => {
     test.skip(!yazabilir, 'Veritabanına teklif yazar; VTYS_E2E_YAZ=1 ile çalıştırın.');
     await page.goto(`${VITRIN}/magaza`);

@@ -38,6 +38,7 @@ class StorefrontEventTests(unittest.TestCase):
         for who in (customer, customer, other):
             record_event(DSN, dict(musteri_id=who, urun_id=product, olay_turu="sepete_ekle"))
         self.assertEqual(customer_cart(DSN, customer)[0]["adet"], 2)
+        self.assertIn("kategori_adi", customer_cart(DSN, customer)[0])  # kategori kuponu sepette eşleşebilsin
         # İstemci 0.01 gönderse bile sunucu DB birim_fiyat * adet kullanır!
         res = record_event(
             DSN,

@@ -399,7 +399,7 @@ def customer_cart(dsn, customer):
             conn,
             "vitrin_sepet_oku",
             """
-            SELECT s.urun_id, u.ad AS urun_adi, u.kategori_id, u.marka_id,
+            SELECT s.urun_id, u.ad AS urun_adi, u.kategori_id, u.kategori_adi, u.marka_id,
                    u.fiyat_seviyesi, u.birim_fiyat::float8 AS birim_fiyat, s.adet
             FROM vtysp.vitrin_sepeti s JOIN vtysp.urunler u USING (urun_id)
             WHERE s.musteri_id=%s ORDER BY s.guncelleme_zamani DESC, s.urun_id
