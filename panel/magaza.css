@@ -109,22 +109,21 @@ button.store-menu-link{width:100%;border:0;background:transparent;font:inherit;f
 .store-cart-row{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;padding:var(--space-2) 0;border-bottom:1px solid var(--color-border)}
 .store-cart-row:last-child{border-bottom:0}
 .store-cart-row span{flex:1 1 220px}
-.store-cart-item{display:grid;grid-template-columns:56px minmax(0,1fr) auto minmax(84px,auto);align-items:center;gap:var(--space-3);padding:var(--space-3) 0;border-bottom:1px solid var(--color-border)}
+.store-cart-item{display:grid;grid-template-columns:56px minmax(0,1fr) auto;align-items:center;gap:var(--space-2) var(--space-3);padding:var(--space-3) 0;border-bottom:1px solid var(--color-border)}
 .store-cart-item:last-child{border-bottom:0}
+.store-cart-item > div:nth-child(2){grid-column:2 / -1}
 .store-cart-thumb{width:56px;height:56px;border:1px solid var(--color-border);border-radius:var(--radius-sm);overflow:hidden}
 .store-cart-thumb img{width:100%;height:100%;object-fit:contain}
 .store-cart-name{display:block;color:var(--color-text);font-weight:600;text-decoration:none;overflow-wrap:anywhere}
 .store-cart-name:hover{text-decoration:underline}
-.store-cart-qty{display:flex;align-items:center;gap:var(--space-2)}
+.store-cart-qty{grid-column:2;width:max-content}
+.store-cart-qty span{display:grid;place-items:center;min-width:36px;border-inline:1px solid var(--color-border);font-weight:600;font-variant-numeric:tabular-nums}
+.store-cart-qty button{display:grid;place-items:center;padding:0}
 .store-cart-line-total{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .store-cart-error{margin:0;padding:0 var(--space-6) var(--space-3)}
 .store-cart-total{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-3);padding:var(--space-4) var(--space-6);border-top:1px solid var(--color-border);font-variant-numeric:tabular-nums}
 .store-cart-total strong{font-size:var(--text-xl);color:var(--color-primary)}
 .store-cart-error[hidden],.store-cart-total[hidden]{display:none}
-@media (max-width:480px){
-  .store-cart-item{grid-template-columns:56px minmax(0,1fr) auto}
-  .store-cart-qty{grid-column:2}
-}
 .store-sim-bar{border-top:1px solid var(--color-border);background:var(--color-surface-2)}
 .store-sim-bar-inner{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2) var(--space-4);width:min(var(--store-max),100% - 32px);margin:0 auto;padding:8px 0;font-size:var(--text-sm)}
 .store-sim-bar-inner .btn{margin-left:auto}

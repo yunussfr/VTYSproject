@@ -397,10 +397,23 @@ def customer_cart(dsn, customer):
     return list(rows)
 
 
-def remove_cart_item(dsn, customer, product):
+def remove_cart_item(dsn, customer, product, quantity=None):
+    """Sepetten istenen adet kadar düşer; adet verilmezse veya kalan yoksa ürünü tümüyle çıkarır."""
     if not dsn or not customer or not product:
         raise StorefrontEventError("Sepet için müşteri ve ürün gereklidir.")
     with db_connect(dsn) as conn:
+        if quantity is not None:
+            reduced = query(
+                conn,
+                "vitrin_sepet_azalt",
+                """
+                UPDATE vtysp.vitrin_sepeti SET adet=adet-%(adet)s, guncelleme_zamani=now()
+                WHERE musteri_id=%(cid)s AND urun_id=%(urun)s AND adet > %(adet)s
+                """,
+                {"adet": quantity, "cid": customer, "urun": product},
+            )
+            if reduced.rowcount:
+                return {"silindi": False}
         result = query(
             conn,
             "vitrin_sepetten_cikar",

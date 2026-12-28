@@ -49,6 +49,13 @@ class StorefrontEventTests(unittest.TestCase):
         orders = customer_orders(DSN, customer)
         self.assertEqual([(o["urun_id"], o["siparis_tutari"]) for o in orders["siparisler"]], [(product, str(expected_price))])
         self.assertEqual(customer_orders(DSN, other)["siparisler"], [])
+        # Adet verilince o kadar azalır, son adette ürün sepetten çıkar.
+        record_event(DSN, dict(musteri_id=customer, urun_id=product, olay_turu="sepete_ekle"))
+        self.assertFalse(remove_cart_item(DSN, customer, product, 1)["silindi"])
+        self.assertEqual(customer_cart(DSN, customer)[0]["adet"], 1)
+        self.assertTrue(remove_cart_item(DSN, customer, product, 1)["silindi"])
+        self.assertEqual(customer_cart(DSN, customer), [])
+        record_event(DSN, dict(musteri_id=customer, urun_id=product, olay_turu="sepete_ekle"))
         self.assertTrue(remove_cart_item(DSN, customer, product)["silindi"])
         self.assertEqual(customer_cart(DSN, customer), [])
         self.assertEqual(customer_cart(DSN, other)[0]["adet"], 1)

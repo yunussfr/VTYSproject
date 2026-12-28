@@ -485,31 +485,58 @@ function renderCart() {
   cartTotal.replaceChildren(text('span', '', 'Toplam (' + number(count) + ' ürün)'), text('strong', '', formatTL(total)));
 }
 
+// Artırma, ürün sayfasındaki "Sepete ekle" ile aynı hareketi yazar; adet 1 iken azaltma ürünü sepetten çıkarır.
 function buildCartQuantity(row) {
   const box = document.createElement('div');
-  box.className = 'store-cart-qty';
-  const remove = document.createElement('button');
-  remove.type = 'button';
-  remove.className = 'btn-sm';
-  remove.textContent = 'Sepetten çıkar';
-  remove.onclick = async () => {
-    const customer = activeCustomer;
-    remove.disabled = true;
-    cartError.hidden = true;
-    try {
-      const response = await fetch('/vitrin-sepetten-cikar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ musteri_id: customer, urun_id: row.urun_id }) });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.mesaj);
-      if (customer === activeCustomer) await loadCart(customer);
-    } catch (err) {
-      remove.disabled = false;
-      cartError.textContent = err.message || 'Ürün çıkarılamadı.';
-      cartError.hidden = false;
-    }
+  box.className = 'store-qty-control store-cart-qty';
+  box.setAttribute('role', 'group');
+  box.setAttribute('aria-label', row.urun_adi + ' adedi');
+  const button = (step, label, content) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.step = step;
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+    btn.innerHTML = content;
+    btn.onclick = () => changeCartQuantity(row, step, box);
+    return btn;
   };
-  box.append(Object.assign(document.createElement('span'), { textContent: number(row.adet) + ' adet' }), remove);
+  const adet = Number(row.adet);
+  const minus = adet > 1 ? button(-1, 'Adedi azalt', '−')
+    : button(-1, 'Sepetten çıkar', '<svg class="icon icon-sm" aria-hidden="true"><use href="#i-trash"/></svg>');
+  const plus = button(1, 'Adedi artır', '+');
+  plus.disabled = adet >= 99;
+  box.append(minus, Object.assign(document.createElement('span'), { textContent: number(adet) }), plus);
   return box;
+}
+
+async function changeCartQuantity(row, step, box) {
+  const customer = activeCustomer;
+  const index = cartRows.indexOf(row);
+  cartError.hidden = true;
+  for (const btn of box.querySelectorAll('button')) btn.disabled = true;
+  try {
+    const [path, body] = step > 0
+      ? ['/vitrin-olay', { olay_turu: 'sepete_ekle' }]
+      : ['/vitrin-sepetten-cikar', { adet: 1 }];
+    const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ musteri_id: customer, urun_id: row.urun_id, ...body }) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.mesaj);
+    if (customer !== activeCustomer) return;
+    // Satır yerinde güncellenir; sunucudan yeniden okumak satırların sırasını değiştirirdi.
+    row.adet = Number(row.adet) + step;
+    if (row.adet < 1) cartRows = cartRows.filter(item => item !== row);
+    renderCart();
+    const line = cartList.children[Math.min(index, cartRows.length - 1)];
+    line?.querySelector(`[data-step="${row.adet < 1 ? -1 : step}"]`)?.focus();
+    if (step > 0) await Promise.all([refreshOfferState(), refreshPoints()]);
+  } catch (err) {
+    if (customer !== activeCustomer) return;
+    renderCart();
+    cartError.textContent = err.message || 'Sepet güncellenemedi.';
+    cartError.hidden = false;
+  }
 }
 
 async function loadCart(customer) {
