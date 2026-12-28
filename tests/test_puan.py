@@ -10,7 +10,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from autokdd import hesap, puan, vitrin
-from autokdd.katalog import gold_candidates
+from autokdd.katalog import gold_candidates, set_gold_candidate
 from autokdd.teklif import OfferError
 
 DSN = os.environ.get("VTYS_TEST_DSN")
@@ -119,6 +119,36 @@ class AutoPointRulesTests(unittest.TestCase):
         self.assertEqual(entry["puan"], -accepted["harcanan_puan"])
         self.assertEqual(final["harcanan_puan"], -entry["puan"])
         self.assertEqual(final["puan"], 50 + entry["puan"])
+
+    def test_toggle_gold_candidate_add_and_remove(self):
+        suffix = uuid4().hex[:8]
+        campaign = f"altin-toggle-kamp-{suffix}"
+        coupon = f"altin-toggle-kupon-{suffix}"
+        product = f"altin-toggle-urun-{suffix}"
+        with psycopg.connect(DSN) as conn:
+            conn.execute("INSERT INTO vtysp.urunler(urun_id,ad) VALUES (%s,'Altın Toggle Ürün')", (product,))
+            conn.execute("INSERT INTO vtysp.kampanyalar(kampanya_id,para_birimi,aktif,butce) VALUES (%s,'TRY',true,1000)",
+                         (campaign,))
+            conn.execute("""INSERT INTO vtysp.kombinasyonlar(kombinasyon_id,kampanya_id,indirim_tutari,minimum_sepet_tutari)
+                            VALUES (%s,%s,15,150)""", (coupon, campaign))
+            conn.execute("INSERT INTO vtysp.kuponlar(kupon_id,kombinasyon_id,atanabilir) VALUES (%s,%s,true)", (coupon, coupon))
+        try:
+            added = set_gold_candidate(DSN, coupon, True)
+            self.assertEqual(added, {"kupon_id": coupon, "altin_aday": True})
+            self.assertIn(coupon, {row["kupon_id"] for row in gold_candidates(DSN)})
+            # İdempotent ekleme
+            self.assertEqual(set_gold_candidate(DSN, coupon, True), {"kupon_id": coupon, "altin_aday": True})
+            # Ürün kapsamında klonlanmış altın aday kimliği üzerinden de kaldırılabilir
+            product_gold = gold_candidates(DSN, product)
+            cloned = next(row["kupon_id"] for row in product_gold if row["kupon_id"].startswith(coupon + "-"))
+            removed = set_gold_candidate(DSN, cloned, False)
+            self.assertEqual(removed, {"kupon_id": coupon, "altin_aday": False})
+            self.assertNotIn(coupon, {row["kupon_id"] for row in gold_candidates(DSN)})
+            self.assertFalse(any(row["kupon_id"].startswith(coupon + "-") for row in gold_candidates(DSN, product)))
+            with self.assertRaises(ValueError):
+                set_gold_candidate(DSN, "olmayan-kupon-" + suffix, True)
+        finally:
+            set_gold_candidate(DSN, coupon, False)
 
 
 if __name__ == "__main__":

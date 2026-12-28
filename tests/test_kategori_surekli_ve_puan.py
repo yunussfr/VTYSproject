@@ -165,6 +165,55 @@ class CategoryPersistentAndPointsTests(unittest.TestCase):
         inbox_after = puan.inbox(DSN, self.customer, self.choco_2)
         self.assertFalse(any(r.get("kural_id") == rule_id for r in inbox_after["kuponlar"]))
 
+    def test_coupon_history_ranks_acceptances_and_distinct_customers(self):
+        period = {
+            "gecerlilik_baslangici": (self.now - timedelta(hours=1)).isoformat(),
+            "gecerlilik_bitisi": (self.now + timedelta(days=2)).isoformat(),
+            "puan_bedeli": 0,
+        }
+        shared = kapsamli_kupon.create_scoped_coupons(DSN, dict(
+            hedef_turu="herkes", urun_kapsami="kategori", kategori_adi="Çikolata", surekli=True,
+            kuponlar=[dict(kupon_id=self.c_small, **period)],
+        ))["kurallar"][0]
+        cluster = kapsamli_kupon.create_scoped_coupons(DSN, dict(
+            hedef_turu="kume", kume=2, urun_kapsami="kategori", kategori_adi="Kahve",
+            kuponlar=[dict(kupon_id=self.c_std, **period)],
+        ))["kurallar"][0]
+
+        def accept(customer, product, rule):
+            return puan.decide(DSN, dict(islem="kabul", musteri_id=customer, urun_id=product,
+                                         kural_id=rule["kural_id"]), store=True)
+
+        first = accept(self.customer, self.choco_1, shared)
+        vitrin.record_event(DSN, dict(olay_turu="siparis_ver", musteri_id=self.customer,
+                                    urun_id=self.choco_1, teklif_id=first["teklif_id"], adet=1, indirimli=True))
+        accept(self.customer, self.choco_2, shared)
+        accept(self.other, self.choco_1, shared)
+        accept(self.customer, self.coffee_1, cluster)
+
+        summary = kume_teklif.coupon_history(DSN, category="Çikolata", detailed=True)
+        ranked = next(row for row in summary["siralama"] if row["kupon_id"] == self.c_small)
+        self.assertEqual((ranked["kabul_sayisi"], ranked["kisi_sayisi"]), (3, 2))
+        self.assertNotIn(self.c_std, [row["kupon_id"] for row in summary["siralama"]])
+        publication, = [r for r in summary["kayitlar"] if r["kupon_id"] == self.c_small]
+        self.assertEqual((publication["onay"], publication["secen_kisi"]), (3, 2))
+
+        personal = kume_teklif.coupon_history(DSN, self.customer, detailed=True, category="Çikolata")
+        ranked = next(row for row in personal["siralama"] if row["kupon_id"] == self.c_small)
+        self.assertEqual((ranked["kabul_sayisi"], ranked["kisi_sayisi"]), (2, 1))
+        kume = kume_teklif.coupon_history(DSN, scope="kume", cluster=2, category="Kahve", detailed=True)
+        ranked = next(row for row in kume["siralama"] if row["kupon_id"] == self.c_std)
+        self.assertEqual((ranked["kabul_sayisi"], ranked["kisi_sayisi"]), (1, 1))
+        other_cluster = kume_teklif.coupon_history(
+            DSN, scope="kume", cluster=1, category="Kahve", detailed=True,
+        )["siralama"]
+        self.assertNotIn(self.c_std, [row["kupon_id"] for row in other_cluster])
+
+        by_accept = kume_teklif.coupon_history(DSN, category="Çikolata", sort="kabul", detailed=True)["siralama"]
+        by_recent = kume_teklif.coupon_history(DSN, category="Çikolata", sort="son", detailed=True)["siralama"]
+        self.assertTrue(any(row["kupon_id"] == self.c_small and row["kabul_sayisi"] == 3 for row in by_accept))
+        self.assertEqual(by_recent[0]["kupon_id"], self.c_small)
+
     def test_rejecting_persistent_personal_coupon_ends_it_for_the_customer(self):
         payload = {"hedef_turu": "kisi", "musteri_id": self.customer, "urun_kapsami": "kategori",
                    "kategori_adi": "Çikolata", "surekli": True, "mevcutlari_atla": True,
@@ -378,6 +427,86 @@ class CategoryPersistentAndPointsTests(unittest.TestCase):
         # Önizleme hiçbir şey yayınlamaz (onay veya iptal kullanıcıya bırakılır)
         after_count = self.conn.execute("SELECT count(*) FROM vtysp.kume_teklifleri").fetchone()[0]
         self.assertEqual(before_count, after_count)
+
+    def test_customer_detailed_history_includes_pending_accepted_expired_and_sorts_by_recent(self):
+        from autokdd.elle import FIELDS
+        choice = katalog.coupon_page(DSN, self.choco_1, "", "", self.customer, prepare=True)["kuponlar"][0]
+        # 1) Bekleyen kişisel kupon (henüz karar verilmedi -> teklif_id IS NULL, puan_kaynagi = 'panel')
+        pending_row = dict(
+            {k: choice[k] for k in FIELDS},
+            satir_anahtari="aday-bekleyen",
+            musteri_id=self.customer,
+            gecerlilik_baslangici=(self.now - timedelta(hours=1)).isoformat(),
+            gecerlilik_bitisi=(self.now + timedelta(days=2)).isoformat(),
+        )
+        puan.decide(DSN, {
+            "islem": "tanimla",
+            "musteri_id": self.customer,
+            "urun_id": self.choco_1,
+            "parti": {"satirlar": [pending_row], "teklif_kesimi": self.now.isoformat()},
+        })
+        # 2) Süresi dolmuş kural
+        expired_rule = kapsamli_kupon.create_scoped_coupons(DSN, {
+            "hedef_turu": "kisi",
+            "musteri_id": self.customer,
+            "urun_kapsami": "kategori",
+            "kategori_adi": "Kahve",
+            "surekli": False,
+            "kuponlar": [{
+                "kupon_id": self.c_high,
+                "gecerlilik_baslangici": (self.now - timedelta(days=3)).isoformat(),
+                "gecerlilik_bitisi": (self.now + timedelta(days=1)).isoformat(),
+                "puan_bedeli": 0,
+            }],
+        })["kurallar"][0]
+        self.conn.execute(
+            "UPDATE vtysp.kapsamli_kuponlar SET gecerlilik_bitisi=%s WHERE kural_id=%s",
+            (self.now - timedelta(hours=2), expired_rule["kural_id"]),
+        )
+        # 3) Önce 2 kez kabul edilen kupon, ardından daha yeni 1 kez kabul edilen kupon
+        older_rule = kapsamli_kupon.create_scoped_coupons(DSN, {
+            "hedef_turu": "kisi",
+            "musteri_id": self.customer,
+            "urun_kapsami": "kategori",
+            "kategori_adi": "Çikolata",
+            "surekli": True,
+            "kuponlar": [{
+                "kupon_id": self.c_std,
+                "gecerlilik_baslangici": (self.now - timedelta(hours=2)).isoformat(),
+                "gecerlilik_bitisi": (self.now + timedelta(days=3)).isoformat(),
+                "puan_bedeli": 0,
+            }],
+        })["kurallar"][0]
+        newer_rule = kapsamli_kupon.create_scoped_coupons(DSN, {
+            "hedef_turu": "kisi",
+            "musteri_id": self.customer,
+            "urun_kapsami": "kategori",
+            "kategori_adi": "Kahve",
+            "surekli": False,
+            "kuponlar": [{
+                "kupon_id": self.c_small,
+                "gecerlilik_baslangici": (self.now - timedelta(hours=1)).isoformat(),
+                "gecerlilik_bitisi": (self.now + timedelta(days=3)).isoformat(),
+                "puan_bedeli": 0,
+            }],
+        })["kurallar"][0]
+        first = puan.decide(DSN, {"islem": "kabul", "musteri_id": self.customer, "urun_id": self.choco_1, "kural_id": older_rule["kural_id"]}, store=True)
+        vitrin.record_event(DSN, {"olay_turu": "siparis_ver", "musteri_id": self.customer, "urun_id": self.choco_1, "teklif_id": first["teklif_id"], "adet": 1, "indirimli": True})
+        puan.decide(DSN, {"islem": "kabul", "musteri_id": self.customer, "urun_id": self.choco_2, "kural_id": older_rule["kural_id"]}, store=True)
+        # İlk kuralın kabul zamanlarını geriye çek, ikinci kural daha yeni kalsın
+        self.conn.execute(
+            "UPDATE vtysp.kapsamli_kupon_kararlari SET karar_zamani=%s WHERE kural_id=%s AND musteri_id=%s",
+            (self.now - timedelta(hours=1), older_rule["kural_id"], self.customer),
+        )
+        puan.decide(DSN, {"islem": "kabul", "musteri_id": self.customer, "urun_id": self.coffee_1, "kural_id": newer_rule["kural_id"]}, store=True)
+
+        history = kume_teklif.coupon_history(DSN, self.customer, detailed=True, sort="kabul")
+        records = history["kayitlar"]
+        self.assertTrue(any(r["kapsam"] == "kisi" and r["kupon_id"] == choice["kupon_id"] and r["durum"] == "Aktif" and r["karar"] is None for r in records))
+        self.assertTrue(any(r["kayit_id"] == expired_rule["kural_id"] and r["durum"] == "Süresi doldu" for r in records))
+        self.assertTrue(any(r["kayit_id"] == newer_rule["kural_id"] and r["karar"] == "kabul" for r in records))
+        # Kişi görünümünde sıralama "kabul" istense dahi en son kabul edilene göre gelir
+        self.assertEqual([row["kupon_id"] for row in history["siralama"][:2]], [self.c_small, self.c_std])
 
 
 if __name__ == "__main__":
