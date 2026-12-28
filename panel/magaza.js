@@ -44,6 +44,8 @@ let activeCoupon = null;
 const number = value => Number(value).toLocaleString('tr-TR');
 const actionStatus = document.getElementById('store-action-status');
 const cartList = document.getElementById('store-cart-list');
+const cartTotal = document.getElementById('store-cart-total');
+const cartError = document.getElementById('store-cart-error');
 const orderList = document.getElementById('store-order-list');
 const orderMore = document.getElementById('store-order-more');
 let orderCursor = null, orderRevision = 0;
@@ -203,6 +205,8 @@ function renderLivePoints() {
   const liveMinutes = Math.floor(liveSec / 60);
   const rem = 60 - (liveSec % 60);
   const liveTotal = Math.max(0, pointsState.basePoints + liveMinutes * pointsState.minuteWeight);
+  const minuteChanged = pointsState.liveMinutes !== liveMinutes;
+  pointsState.liveMinutes = liveMinutes;
   pointsWidget.hidden = false;
   pointsTotalEl.textContent = number(liveTotal) + ' puan';
   pointsBigEl.textContent = number(liveTotal) + ' puan';
@@ -218,6 +222,31 @@ function renderLivePoints() {
     pointsGainTimer = setTimeout(() => pointsPill.classList.remove('is-gain'), 900);
   }
   pointsState.lastRendered = liveTotal;
+  if (minuteChanged) renderPointsBreakdown();
+}
+
+// Toplamı oluşturan satırlar: "27 × 2 = 54". Süren dakika canlı sayaçla birlikte ilerler, toplam hep tutar.
+function renderPointsBreakdown() {
+  const { data, serverSeconds, minuteWeight, lastRendered } = pointsState;
+  const extraMinutes = pointsState.liveMinutes - Math.floor(serverSeconds / 60);
+  const line = (label, detail, points, className = '') => {
+    const li = document.createElement('li');
+    li.className = className;
+    const left = document.createElement('span');
+    left.append(label);
+    if (detail) left.append(Object.assign(document.createElement('small'), { textContent: detail }));
+    li.append(left, Object.assign(document.createElement('strong'), { textContent: points }));
+    return li;
+  };
+  const rows = (data.puan_dokumu || []).map(item => {
+    const live = item.kod === 'aktif_dakika' ? extraMinutes : 0;
+    const adet = item.adet == null ? null : Number(item.adet) + live;
+    const puan = Number(item.puan) + live * minuteWeight;
+    const unit = adet ? puan / adet : 0;
+    const detail = adet == null ? '' : Number.isInteger(unit) && unit ? number(adet) + ' × ' + unit : number(adet) + ' adet';
+    return line(item.ad, detail, (item.kod !== 'baslangic' && puan >= 0 ? '+' : '') + number(puan), puan < 0 ? 'is-spent' : '');
+  });
+  pointsBreakdownEl.replaceChildren(...rows, line('Toplam', '', number(lastRendered) + ' puan', 'is-total'));
 }
 
 function applyPointsData(data) {
@@ -240,23 +269,6 @@ function applyPointsData(data) {
   pointsThresholdEl.textContent = data.sonraki_esik
     ? 'Sonraki teklif eşiği: ' + number(data.sonraki_esik) + ' puan'
     : 'Tüm teklif eşikleri açık';
-  if (pointsBreakdownEl) {
-    pointsBreakdownEl.replaceChildren();
-    const chips = [
-      ['Başlangıç', data.baslangic],
-      ['Aktif süre', Math.floor(serverSeconds / 60) * minuteWeight, 'live-points-minute-value'],
-      ['Etkinlik puanı', data.davranis_puani ?? 0],
-      ['Kupon harcaması', -Number(data.harcanan_puan || 0)],
-    ];
-    for (const [label, val, id] of chips) {
-      const span = document.createElement('span');
-      span.className = 'points-chip';
-      const value = Object.assign(document.createElement('b'), {textContent:number(val || 0)});
-      if (id) value.id = id;
-      span.append(label + ': ', value);
-      pointsBreakdownEl.append(span);
-    }
-  }
   if (pointsRulesEl && Array.isArray(data.kurallar)) {
     pointsRulesEl.replaceChildren();
     for (const r of data.kurallar) {
@@ -264,6 +276,9 @@ function applyPointsData(data) {
       const left = document.createElement('span');
       left.textContent = r.ad;
       left.title = r.aciklama;
+      if (r.tekrar_politikasi === 'urun_basi') {
+        left.append(Object.assign(document.createElement('small'), { textContent: 'ürün başına bir kez' }));
+      }
       const right = document.createElement('strong');
       right.textContent = '+' + r.puan + (r.tekrar_politikasi === 'dakika_basi' ? ' / dk' : ' puan');
       li.append(left, right);
@@ -454,44 +469,106 @@ applied.onchange = () => {
   renderPrice();
 };
 
+// Sepet: ürün, birim fiyat, adet ve satır toplamı; altta genel toplam.
+let cartRows = [];
+
+function renderCart() {
+  cartList.replaceChildren();
+  cartTotal.hidden = !cartRows.length;
+  if (!cartRows.length) { cartList.textContent = 'Sepet boş.'; return; }
+  const text = (tag, className, textContent) => Object.assign(document.createElement(tag), { className, textContent });
+  let total = 0;
+  let count = 0;
+  for (const row of cartRows) {
+    const unitPrice = unitPriceFor(row) ?? 0;
+    const adet = Number(row.adet);
+    total += unitPrice * adet;
+    count += adet;
+    const line = document.createElement('div');
+    line.className = 'store-cart-item';
+    const thumb = document.createElement('div');
+    thumb.className = 'store-cart-thumb';
+    const img = document.createElement('img');
+    img.alt = '';
+    thumb.append(img);
+    setImage(img, row, false);
+    const name = text('a', 'store-cart-name', row.urun_adi);
+    name.href = storeUrl('urun', row.urun_id);
+    name.onclick = event => { event.preventDefault(); openProduct(row); };
+    const info = document.createElement('div');
+    info.append(name, text('small', 'muted', formatTL(unitPrice) + ' / adet'));
+    line.append(thumb, info, buildCartQuantity(row), text('strong', 'store-cart-line-total', formatTL(unitPrice * adet)));
+    cartList.append(line);
+  }
+  cartTotal.replaceChildren(text('span', '', 'Toplam (' + number(count) + ' ürün)'), text('strong', '', formatTL(total)));
+}
+
+// Artırma, ürün sayfasındaki "Sepete ekle" ile aynı hareketi yazar; adet 1 iken azaltma ürünü sepetten çıkarır.
+function buildCartQuantity(row) {
+  const box = document.createElement('div');
+  box.className = 'store-qty-control store-cart-qty';
+  box.setAttribute('role', 'group');
+  box.setAttribute('aria-label', row.urun_adi + ' adedi');
+  const button = (step, label, content) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.step = step;
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+    btn.innerHTML = content;
+    btn.onclick = () => changeCartQuantity(row, step, box);
+    return btn;
+  };
+  const adet = Number(row.adet);
+  const minus = adet > 1 ? button(-1, 'Adedi azalt', '−')
+    : button(-1, 'Sepetten çıkar', '<svg class="icon icon-sm" aria-hidden="true"><use href="#i-trash"/></svg>');
+  const plus = button(1, 'Adedi artır', '+');
+  plus.disabled = adet >= 99;
+  box.append(minus, Object.assign(document.createElement('span'), { textContent: number(adet) }), plus);
+  return box;
+}
+
+async function changeCartQuantity(row, step, box) {
+  const customer = activeCustomer;
+  const index = cartRows.indexOf(row);
+  cartError.hidden = true;
+  for (const btn of box.querySelectorAll('button')) btn.disabled = true;
+  try {
+    const [path, body] = step > 0
+      ? ['/vitrin-olay', { olay_turu: 'sepete_ekle' }]
+      : ['/vitrin-sepetten-cikar', { adet: 1 }];
+    const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ musteri_id: customer, urun_id: row.urun_id, ...body }) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.mesaj);
+    if (customer !== activeCustomer) return;
+    // Satır yerinde güncellenir; sunucudan yeniden okumak satırların sırasını değiştirirdi.
+    row.adet = Number(row.adet) + step;
+    if (row.adet < 1) cartRows = cartRows.filter(item => item !== row);
+    renderCart();
+    const line = cartList.children[Math.min(index, cartRows.length - 1)];
+    line?.querySelector(`[data-step="${row.adet < 1 ? -1 : step}"]`)?.focus();
+    if (step > 0) await Promise.all([refreshOfferState(), refreshPoints()]);
+  } catch (err) {
+    if (customer !== activeCustomer) return;
+    renderCart();
+    cartError.textContent = err.message || 'Sepet güncellenemedi.';
+    cartError.hidden = false;
+  }
+}
+
 async function loadCart(customer) {
   try {
     const rows = await fetchJson('/vitrin-sepet', { musteri: customer });
     if (customer !== activeCustomer) return;
-    cartList.replaceChildren();
-    if (!rows.length) { cartList.textContent = 'Sepet boş.'; return; }
-    for (const row of rows) {
-      const line = document.createElement('div');
-      line.className = 'store-cart-row';
-      const name = document.createElement('span');
-      name.textContent = row.urun_adi + ' · ' + number(row.adet) + ' adet';
-      const open = document.createElement('a');
-      open.className = 'btn btn-sm';
-      open.href = storeUrl('urun', row.urun_id);
-      open.textContent = 'Ürüne git';
-      open.onclick = event => { event.preventDefault(); openProduct({ urun_id: row.urun_id, urun_adi: row.urun_adi }); };
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.className = 'btn-sm';
-      remove.textContent = 'Sepetten çıkar';
-      remove.onclick = async () => {
-        remove.disabled = true;
-        try {
-          const response = await fetch('/vitrin-sepetten-cikar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ musteri_id: customer, urun_id: row.urun_id }) });
-          const data = await response.json();
-          if (!response.ok) throw new Error(data.mesaj);
-          if (customer === activeCustomer) await loadCart(customer);
-        } catch (err) {
-          remove.disabled = false;
-          cartList.append(Object.assign(document.createElement('p'), { className: 'bad', textContent: err.message || 'Ürün çıkarılamadı.' }));
-        }
-      };
-      line.append(name, open, remove);
-      cartList.append(line);
-    }
+    cartRows = rows;
+    cartError.hidden = true;
+    renderCart();
   } catch {
-    if (customer === activeCustomer) cartList.textContent = 'Sepet alınamadı.';
+    if (customer !== activeCustomer) return;
+    cartRows = [];
+    cartTotal.hidden = true;
+    cartList.textContent = 'Sepet alınamadı.';
   }
 }
 
@@ -660,6 +737,8 @@ function setSignedOut() {
   onlyEligibleToggle.disabled = true;
   productGrid.replaceChildren();
   catalogStatus.textContent = '';
+  cartRows = [];
+  cartTotal.hidden = true;
   cartList.textContent = 'Yönetici girişi yapın.';
   orderList.textContent = 'Yönetici girişi yapın.';
   orderMore.hidden = true;
@@ -959,10 +1038,11 @@ if (simUploadForm) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.mesaj || 'Hareketler yüklenemedi.');
       if (data.puan_ozeti) applyPointsData(data.puan_ozeti);
-      const gainText = Number(data.kazanilan_puan || 0) > 0
-        ? ` (+${data.kazanilan_puan} puan otomatik eklendi; toplam ${data.yeni_puan} puan)`
-        : ` (toplam ${data.yeni_puan ?? '—'} puan)`;
-      setSimFeedback(`${data.kaydedilen} hareket PostgreSQL’e kaydedildi${gainText}. Artık ürün sayfalarında canlı model teklifleri üretilebilir.`);
+      const gains = (data.puan_kazanimlari || []).map(g => `${g.ad}${g.adet ? ' ' + g.adet + ' adet' : ''} ${g.puan >= 0 ? '+' : ''}${g.puan}`);
+      const gainText = ` Puan: ${data.onceki_puan} + ${data.kazanilan_puan} = ${data.yeni_puan}` +
+        (gains.length ? ` (${gains.join(', ')})` : '') + '.' +
+        (data.puansiz_tekrar > 0 ? ` ${data.puansiz_tekrar} tekrar hareket puan vermedi; ürün inceleme ve sepete ekleme ürün başına bir kez puanlanır.` : '');
+      setSimFeedback(`${data.kaydedilen} hareket PostgreSQL’e kaydedildi.${gainText} Artık ürün sayfalarında canlı model teklifleri üretilebilir.`);
       await Promise.all([reloadStoreProfile(), loadCart(activeCustomer), loadOrders(activeCustomer, true), refreshOfferState()]);
       loadProducts(true);
       loadSimCustomers(simCustomerSearch?.value || '');

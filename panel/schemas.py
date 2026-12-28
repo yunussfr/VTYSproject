@@ -43,6 +43,7 @@ class CartRemoveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     musteri_id: str = Field(min_length=1, max_length=120)
     urun_id: str = Field(min_length=1, max_length=120)
+    adet: int | None = Field(default=None, ge=1, le=99)
 
 
 class StorefrontOfferRequest(BaseModel):

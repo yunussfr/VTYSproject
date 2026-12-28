@@ -66,3 +66,14 @@ Ortam değişkenleri (gizli değerler `deploy/canli.env` dosyasında):
 Herkese açık depodan kurulan servisler push ile kendiliğinden yenilenmez; **Manual Deploy → Deploy latest commit** kullanın.
 
 Ücretsiz Render servisleri 15 dakika boşta kalınca uyur; ilk istekte yaklaşık bir dakikada uyanır. Supabase, 7 gün hiç kullanılmayan projeyi duraklatır; Supabase panelinden **Restore** ile geri açılır.
+
+## 4. Sunum için örnek davranış (isteğe bağlı)
+
+Vitrinde hiç hareketi olmayan müşteriler panelde boş görünür. `sunum_verisi_ekle.sql`, sunumda açılacak yaklaşık 400 müşteriye (tanıtılan müşteriler, panel listesinin ilk 100'ü, 3B haritanın ilk 300 noktası) uydurma görüntüleme, beğeni, sepet ve sipariş ekler. `sunum_verisi_geri_al.sql` yalnız bu kayıtları siler; sunumda yapılan gerçek hareketler kalır.
+
+```sh
+docker compose exec -T db psql -X -U vtys -d vtys < deploy/sunum_verisi_ekle.sql
+docker compose exec -T db psql -X -U vtys -d vtys < deploy/sunum_verisi_geri_al.sql
+```
+
+Canlıda aynı dosyalar `psql "$SUPABASE_DSN"` ile çalıştırılır.

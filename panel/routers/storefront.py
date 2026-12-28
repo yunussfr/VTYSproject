@@ -104,7 +104,7 @@ def post_storefront_event(payload: StorefrontEventRequest, request: Request):
 def post_remove_cart_item(payload: CartRemoveRequest, request: Request):
     body = payload.model_dump()
     authorize_access(request, body)
-    return remove_cart_item(get_dsn(request), payload.musteri_id.strip(), payload.urun_id.strip())
+    return remove_cart_item(get_dsn(request), payload.musteri_id.strip(), payload.urun_id.strip(), payload.adet)
 
 
 @router.post("/hesabim")

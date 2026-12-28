@@ -19,6 +19,7 @@
   <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
   <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2M13 17v2M13 11v2"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/></symbol>
 </svg>
 <a class="skip-link" href="#main">İçeriğe geç</a>
@@ -68,7 +69,7 @@
             </div>
             <div class="points-progress" aria-hidden="true"><span id="live-points-bar" style="width:0%"></span></div>
           </div>
-          <div class="points-breakdown" id="live-points-breakdown"></div>
+          <ul class="points-rules points-breakdown" id="live-points-breakdown" aria-label="Puan dökümü"></ul>
           <div class="points-section">
             <h3>Otomatik Puan Kuralları</h3>
             <ul class="points-rules" id="live-points-rules"></ul>
@@ -244,7 +245,9 @@
       </section>
       <section class="card" id="store-cart" aria-labelledby="cart-title">
         <div class="card-head"><div><h2 id="cart-title">Sepet</h2><p>Sipariş verilen adet kadar sepetten düşer</p></div></div>
-        <div id="store-cart-list" class="card-body" aria-live="polite">Yükleniyor…</div>
+        <div id="store-cart-list" class="card-body">Yükleniyor…</div>
+        <p id="store-cart-error" class="store-cart-error bad" role="alert" hidden></p>
+        <div id="store-cart-total" class="store-cart-total" aria-live="polite" hidden></div>
       </section>
       <section class="card" id="store-orders" aria-labelledby="orders-title">
         <div class="card-head"><div><h2 id="orders-title">Sipariş geçmişi</h2><p>Ödenen tutar, kupon indirimi düşülmüş hâlidir</p></div></div>
