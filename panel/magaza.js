@@ -44,6 +44,8 @@ let activeCoupon = null;
 const number = value => Number(value).toLocaleString('tr-TR');
 const actionStatus = document.getElementById('store-action-status');
 const cartList = document.getElementById('store-cart-list');
+const cartTotal = document.getElementById('store-cart-total');
+const cartError = document.getElementById('store-cart-error');
 const orderList = document.getElementById('store-order-list');
 const orderMore = document.getElementById('store-order-more');
 let orderCursor = null, orderRevision = 0;
@@ -449,44 +451,79 @@ applied.onchange = () => {
   renderPrice();
 };
 
+// Sepet: ürün, birim fiyat, adet ve satır toplamı; altta genel toplam.
+let cartRows = [];
+
+function renderCart() {
+  cartList.replaceChildren();
+  cartTotal.hidden = !cartRows.length;
+  if (!cartRows.length) { cartList.textContent = 'Sepet boş.'; return; }
+  const text = (tag, className, textContent) => Object.assign(document.createElement(tag), { className, textContent });
+  let total = 0;
+  let count = 0;
+  for (const row of cartRows) {
+    const unitPrice = unitPriceFor(row) ?? 0;
+    const adet = Number(row.adet);
+    total += unitPrice * adet;
+    count += adet;
+    const line = document.createElement('div');
+    line.className = 'store-cart-item';
+    const thumb = document.createElement('div');
+    thumb.className = 'store-cart-thumb';
+    const img = document.createElement('img');
+    img.alt = '';
+    thumb.append(img);
+    setImage(img, row, false);
+    const name = text('a', 'store-cart-name', row.urun_adi);
+    name.href = storeUrl('urun', row.urun_id);
+    name.onclick = event => { event.preventDefault(); openProduct(row); };
+    const info = document.createElement('div');
+    info.append(name, text('small', 'muted', formatTL(unitPrice) + ' / adet'));
+    line.append(thumb, info, buildCartQuantity(row), text('strong', 'store-cart-line-total', formatTL(unitPrice * adet)));
+    cartList.append(line);
+  }
+  cartTotal.replaceChildren(text('span', '', 'Toplam (' + number(count) + ' ürün)'), text('strong', '', formatTL(total)));
+}
+
+function buildCartQuantity(row) {
+  const box = document.createElement('div');
+  box.className = 'store-cart-qty';
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'btn-sm';
+  remove.textContent = 'Sepetten çıkar';
+  remove.onclick = async () => {
+    const customer = activeCustomer;
+    remove.disabled = true;
+    cartError.hidden = true;
+    try {
+      const response = await fetch('/vitrin-sepetten-cikar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ musteri_id: customer, urun_id: row.urun_id }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.mesaj);
+      if (customer === activeCustomer) await loadCart(customer);
+    } catch (err) {
+      remove.disabled = false;
+      cartError.textContent = err.message || 'Ürün çıkarılamadı.';
+      cartError.hidden = false;
+    }
+  };
+  box.append(Object.assign(document.createElement('span'), { textContent: number(row.adet) + ' adet' }), remove);
+  return box;
+}
+
 async function loadCart(customer) {
   try {
     const rows = await fetchJson('/vitrin-sepet', { musteri: customer });
     if (customer !== activeCustomer) return;
-    cartList.replaceChildren();
-    if (!rows.length) { cartList.textContent = 'Sepet boş.'; return; }
-    for (const row of rows) {
-      const line = document.createElement('div');
-      line.className = 'store-cart-row';
-      const name = document.createElement('span');
-      name.textContent = row.urun_adi + ' · ' + number(row.adet) + ' adet';
-      const open = document.createElement('a');
-      open.className = 'btn btn-sm';
-      open.href = storeUrl('urun', row.urun_id);
-      open.textContent = 'Ürüne git';
-      open.onclick = event => { event.preventDefault(); openProduct({ urun_id: row.urun_id, urun_adi: row.urun_adi }); };
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.className = 'btn-sm';
-      remove.textContent = 'Sepetten çıkar';
-      remove.onclick = async () => {
-        remove.disabled = true;
-        try {
-          const response = await fetch('/vitrin-sepetten-cikar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ musteri_id: customer, urun_id: row.urun_id }) });
-          const data = await response.json();
-          if (!response.ok) throw new Error(data.mesaj);
-          if (customer === activeCustomer) await loadCart(customer);
-        } catch (err) {
-          remove.disabled = false;
-          cartList.append(Object.assign(document.createElement('p'), { className: 'bad', textContent: err.message || 'Ürün çıkarılamadı.' }));
-        }
-      };
-      line.append(name, open, remove);
-      cartList.append(line);
-    }
+    cartRows = rows;
+    cartError.hidden = true;
+    renderCart();
   } catch {
-    if (customer === activeCustomer) cartList.textContent = 'Sepet alınamadı.';
+    if (customer !== activeCustomer) return;
+    cartRows = [];
+    cartTotal.hidden = true;
+    cartList.textContent = 'Sepet alınamadı.';
   }
 }
 
@@ -655,6 +692,8 @@ function setSignedOut() {
   onlyEligibleToggle.disabled = true;
   productGrid.replaceChildren();
   catalogStatus.textContent = '';
+  cartRows = [];
+  cartTotal.hidden = true;
   cartList.textContent = 'Yönetici girişi yapın.';
   orderList.textContent = 'Yönetici girişi yapın.';
   orderMore.hidden = true;
