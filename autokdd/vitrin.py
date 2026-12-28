@@ -38,7 +38,8 @@ def import_events(dsn, session, rows):
         raise StorefrontEventError("1 ile 100 hareket içeren bir JSON listesi seçin.")
     from autokdd.puan import summary as point_summary
     with db_connect(dsn, row_factory=dict_row) as conn:
-        before = point_summary(conn, session["musteri_id"])["puan"]
+        start = point_summary(conn, session["musteri_id"])
+        before = start["puan"]
         for idx, item in enumerate(rows, 1):
             if (
                 not isinstance(item, dict)
@@ -53,8 +54,19 @@ def import_events(dsn, session, rows):
                 connection=conn,
             )
         after = point_summary(conn, session["musteri_id"])
+    previous = {line["kod"]: line for line in start["puan_dokumu"]}
+    gains = []
+    for line in after["puan_dokumu"]:
+        old = previous.get(line["kod"], {"adet": 0, "puan": 0})
+        if line["puan"] != old["puan"]:
+            gains.append({"kod": line["kod"], "ad": line["ad"],
+                          "adet": (line["adet"] or 0) - (old["adet"] or 0), "puan": line["puan"] - old["puan"]})
+    scored = sum(line["adet"] for line in gains if line["kod"] in PRODUCT_EVENT_TYPES)
     return {
         "kaydedilen": len(rows),
+        "puan_kazanimlari": gains,
+        # Ürün inceleme ve sepete ekleme ürün başına bir kez puanlanır; tekrarlar kaydedilir ama puan vermez.
+        "puansiz_tekrar": len(rows) - scored,
         "onceki_puan": before,
         "yeni_puan": after["puan"],
         "kazanilan_puan": after["puan"] - before,

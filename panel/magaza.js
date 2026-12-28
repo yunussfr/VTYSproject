@@ -204,6 +204,8 @@ function renderLivePoints() {
   const liveMinutes = Math.floor(liveSec / 60);
   const rem = 60 - (liveSec % 60);
   const liveTotal = pointsState.basePoints + liveMinutes * pointsState.minuteWeight;
+  const minuteChanged = pointsState.liveMinutes !== liveMinutes;
+  pointsState.liveMinutes = liveMinutes;
   pointsWidget.hidden = false;
   pointsTotalEl.textContent = number(liveTotal) + ' puan';
   pointsBigEl.textContent = number(liveTotal) + ' puan';
@@ -217,6 +219,31 @@ function renderLivePoints() {
     pointsGainTimer = setTimeout(() => pointsPill.classList.remove('is-gain'), 900);
   }
   pointsState.lastRendered = liveTotal;
+  if (minuteChanged) renderPointsBreakdown();
+}
+
+// Toplamı oluşturan satırlar: "27 × 2 = 54". Süren dakika canlı sayaçla birlikte ilerler, toplam hep tutar.
+function renderPointsBreakdown() {
+  const { data, serverSeconds, minuteWeight, lastRendered } = pointsState;
+  const extraMinutes = pointsState.liveMinutes - Math.floor(serverSeconds / 60);
+  const line = (label, detail, points, className = '') => {
+    const li = document.createElement('li');
+    li.className = className;
+    const left = document.createElement('span');
+    left.append(label);
+    if (detail) left.append(Object.assign(document.createElement('small'), { textContent: detail }));
+    li.append(left, Object.assign(document.createElement('strong'), { textContent: points }));
+    return li;
+  };
+  const rows = (data.puan_dokumu || []).map(item => {
+    const live = item.kod === 'aktif_dakika' ? extraMinutes : 0;
+    const adet = item.adet == null ? null : Number(item.adet) + live;
+    const puan = Number(item.puan) + live * minuteWeight;
+    const unit = adet ? puan / adet : 0;
+    const detail = adet == null ? '' : Number.isInteger(unit) && unit ? number(adet) + ' × ' + unit : number(adet) + ' adet';
+    return line(item.ad, detail, (item.kod !== 'baslangic' && puan >= 0 ? '+' : '') + number(puan), puan < 0 ? 'is-spent' : '');
+  });
+  pointsBreakdownEl.replaceChildren(...rows, line('Toplam', '', number(lastRendered) + ' puan', 'is-total'));
 }
 
 function applyPointsData(data) {
@@ -239,24 +266,6 @@ function applyPointsData(data) {
   pointsThresholdEl.textContent = data.sonraki_esik
     ? 'Sonraki teklif eşiği: ' + number(data.sonraki_esik) + ' puan'
     : 'Tüm teklif eşikleri açık';
-  if (pointsBreakdownEl) {
-    pointsBreakdownEl.replaceChildren();
-    const chips = [
-      ['Başlangıç', data.baslangic],
-      ['Ürün', data.urun_sayisi],
-      ['Beğeni', data.begeni_sayisi],
-      ['Sepet', data.sepet_sayisi ?? 0],
-      ['Sipariş', data.siparis_sayisi ?? 0],
-      ['Kuponlu', data.indirimli_siparis_sayisi ?? 0],
-      ['Kupon kabul', data.kupon_kabul_sayisi ?? 0],
-    ];
-    for (const [label, val] of chips) {
-      const span = document.createElement('span');
-      span.className = 'points-chip';
-      span.append(label + ': ', Object.assign(document.createElement('b'), { textContent: number(val) }));
-      pointsBreakdownEl.append(span);
-    }
-  }
   if (pointsRulesEl && Array.isArray(data.kurallar)) {
     pointsRulesEl.replaceChildren();
     for (const r of data.kurallar) {
@@ -264,6 +273,9 @@ function applyPointsData(data) {
       const left = document.createElement('span');
       left.textContent = r.ad;
       left.title = r.aciklama;
+      if (r.tekrar_politikasi === 'urun_basi') {
+        left.append(Object.assign(document.createElement('small'), { textContent: 'ürün başına bir kez' }));
+      }
       const right = document.createElement('strong');
       right.textContent = '+' + r.puan + (r.tekrar_politikasi === 'dakika_basi' ? ' / dk' : ' puan');
       li.append(left, right);
@@ -1020,10 +1032,11 @@ if (simUploadForm) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.mesaj || 'Hareketler yüklenemedi.');
       if (data.puan_ozeti) applyPointsData(data.puan_ozeti);
-      const gainText = Number(data.kazanilan_puan || 0) > 0
-        ? ` (+${data.kazanilan_puan} puan otomatik eklendi; toplam ${data.yeni_puan} puan)`
-        : ` (toplam ${data.yeni_puan ?? '—'} puan)`;
-      setSimFeedback(`${data.kaydedilen} hareket PostgreSQL’e kaydedildi${gainText}. Artık ürün sayfalarında canlı model teklifleri üretilebilir.`);
+      const gains = (data.puan_kazanimlari || []).map(g => `${g.ad}${g.adet ? ' ' + g.adet + ' adet' : ''} ${g.puan >= 0 ? '+' : ''}${g.puan}`);
+      const gainText = ` Puan: ${data.onceki_puan} + ${data.kazanilan_puan} = ${data.yeni_puan}` +
+        (gains.length ? ` (${gains.join(', ')})` : '') + '.' +
+        (data.puansiz_tekrar > 0 ? ` ${data.puansiz_tekrar} tekrar hareket puan vermedi; ürün inceleme ve sepete ekleme ürün başına bir kez puanlanır.` : '');
+      setSimFeedback(`${data.kaydedilen} hareket PostgreSQL’e kaydedildi.${gainText} Artık ürün sayfalarında canlı model teklifleri üretilebilir.`);
       await Promise.all([reloadStoreProfile(), loadCart(activeCustomer), loadOrders(activeCustomer, true), refreshOfferState()]);
       loadProducts(true);
       loadSimCustomers(simCustomerSearch?.value || '');

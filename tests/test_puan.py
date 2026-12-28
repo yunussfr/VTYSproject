@@ -43,10 +43,14 @@ class AutoPointRulesTests(unittest.TestCase):
             self.assertEqual(first["kaydedilen"], 5)
             self.assertEqual(first["kazanilan_puan"], 22)
             self.assertEqual(first["yeni_puan"], start["baslangic"] + 2 + 22)
+            self.assertEqual({g["kod"]: (g["adet"], g["puan"]) for g in first["puan_kazanimlari"]},
+                             {"urun_goruntuleme": (2, 4), "sepete_ekle": (2, 8), "siparis_ver": (1, 10)})
+            self.assertEqual(first["puansiz_tekrar"], 0)
 
             # Aynı JSON tekrar yüklenince ürün/sepet yinelenmez, yalnız yeni sipariş (+10) yazar
             second = vitrin.import_events(DSN, session, rows)
             self.assertEqual(second["kazanilan_puan"], 10)
+            self.assertEqual(second["puansiz_tekrar"], 4)
             self.assertEqual(second["yeni_puan"], start["baslangic"] + 2 + 32)
 
             # Beğeni (+5, tekil): ikinci beğeni puan eklemez
@@ -55,6 +59,14 @@ class AutoPointRulesTests(unittest.TestCase):
                 liked2 = puan.activity(conn, cid, visit, "begen", "dmbgn-urun-0")
                 self.assertEqual(liked1["puan"], start["baslangic"] + 2 + 32 + 5)
                 self.assertEqual(liked2["puan"], liked1["puan"])
+                # Harcama ve kapatılmış kuralın eski puanı da dökümdedir; satırlar toplamı verir.
+                conn.execute("""INSERT INTO vtysp.puan_hareketleri (musteri_id,kural_kodu,tekil_anahtar,puan,kaynak)
+                                VALUES (%s,'kupon_kabul_edildi','teklif:eski',3,'sistem')""", (cid,))
+                conn.execute("""INSERT INTO vtysp.puan_harcamalari (musteri_id,puan,kupon_bedeli,aciklama)
+                                VALUES (%s,20,20,'test')""", (cid,))
+                total = puan.summary(conn, cid)
+                self.assertEqual(total["puan"], liked1["puan"] + 3 - 20)
+                self.assertEqual(sum(line["puan"] for line in total["puan_dokumu"]), total["puan"])
                 self.assertTrue(any(h["kaynak"] == "yukleme" for h in liked2["son_hareketler"]))
         finally:
             with psycopg.connect(DSN) as conn:

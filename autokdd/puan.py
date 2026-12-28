@@ -66,6 +66,35 @@ def ledger(conn, customer, limit=12):
     ]
 
 
+def breakdown(conn, row):
+    """Toplam puanı oluşturan satırlar; puanların toplamı her zaman ekrandaki puana eşittir."""
+    minute = conn.execute(
+        "SELECT puan FROM vtysp.puan_kurallari WHERE kural_kodu='aktif_dakika' AND aktif"
+    ).fetchone()
+    minutes = int(row["aktif_saniye"]) // 60
+    lines = [
+        {"kod": "baslangic", "ad": "Başlangıç puanı", "adet": None, "puan": int(row["baslangic"])},
+        {"kod": "aktif_dakika", "ad": "Aktif dakika", "adet": minutes,
+         "puan": minutes * (minute["puan"] if minute else 1)},
+    ]
+    # Kapatılmış kuralların eski puanları da toplamda olduğu için dökümde görünür.
+    lines += [
+        {"kod": r["kural_kodu"], "ad": r["ad"] + ("" if r["aktif"] else " (eski kural)"),
+         "adet": r["adet"], "puan": int(r["puan"])}
+        for r in conn.execute("""
+            SELECT k.kural_kodu, k.ad, k.aktif, count(*) AS adet, sum(h.puan) AS puan
+            FROM vtysp.puan_hareketleri h JOIN vtysp.puan_kurallari k USING (kural_kodu)
+            WHERE h.musteri_id=%s GROUP BY k.kural_kodu ORDER BY k.sira, k.kural_kodu
+        """, (row["musteri_id"],))
+    ]
+    if row["harcanan_puan"]:
+        lines.append({"kod": "harcama", "ad": "Kuponlara harcanan", "adet": None, "puan": -int(row["harcanan_puan"])})
+    gap = int(row["puan"]) - sum(line["puan"] for line in lines)
+    if gap:
+        lines.append({"kod": "alt_sinir", "ad": "Puan sıfırın altına inmez", "adet": None, "puan": gap})
+    return lines
+
+
 def summary(conn, customer, product=""):
     row = conn.execute("""
         SELECT p.*, EXISTS(SELECT FROM vtysp.urun_ilgisi i WHERE i.musteri_id=p.musteri_id
@@ -79,6 +108,7 @@ def summary(conn, customer, product=""):
     row["sonraki_esik"] = next((cost for cost, _, _ in LEVELS if cost > cap), None)
     row["sonraki_dakika_kalan"] = 60 - (int(row["aktif_saniye"]) % 60)
     row["kurallar"] = rules(conn)
+    row["puan_dokumu"] = breakdown(conn, row)
     row["son_hareketler"] = ledger(conn, customer)
     return row
 
