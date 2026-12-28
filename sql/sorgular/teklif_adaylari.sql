@@ -25,6 +25,13 @@ WHERE a.durum = 'basarili' AND c.aktif AND q.atanabilir
       JOIN vtysp.parti_satirlari xr USING (parti_id, satir_anahtari)
       WHERE xr.musteri_id = r.musteri_id AND xr.kupon_id = r.kupon_id
         AND (p.kaynak='elle' OR x.atama_zamani <= p.teklif_kesimi)
+        AND NOT (
+            s.skor_kaynagi = 'kapsamli_kupon'
+            AND EXISTS (
+                SELECT 1 FROM vtysp.vitrin_olaylari o
+                WHERE o.teklif_id = x.teklif_id AND o.olay_turu = 'siparis_ver'
+            )
+        )
   )
 ORDER BY r.parti_id, r.musteri_id, r.urun_id, r.kupon_id,
          s.kaynak_toplama_sirasi DESC NULLS LAST, s.skor_zamani DESC, r.satir_anahtari
