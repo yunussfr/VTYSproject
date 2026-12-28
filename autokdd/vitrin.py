@@ -88,7 +88,7 @@ def _parse_quantity(raw_qty):
     return qty
 
 
-def record_event(dsn, raw, connection=None):
+def record_event(dsn, raw, connection=None, *, checkout=False):
     if not dsn:
         raise StorefrontEventError("Vitrin hareketi için PostgreSQL bağlantısı gerekli.")
     if not isinstance(raw, dict):
@@ -132,7 +132,7 @@ def record_event(dsn, raw, connection=None):
             if not vrow:
                 raise StorefrontEventError("Oturum sona erdi.")
             visit_admin = vrow["yonetici"]
-        uploaded = connection is not None
+        uploaded = connection is not None and not checkout
         if kind in ("urun_goruntuleme", "sepete_ekle"):
             product = str(raw.get("urun_id") or "").strip()
             query(
@@ -141,6 +141,8 @@ def record_event(dsn, raw, connection=None):
                 "INSERT INTO vtysp.kullanicilar (musteri_id) VALUES (%s) ON CONFLICT DO NOTHING",
                 (customer,),
             )
+            if kind == "sepete_ekle":
+                conn.execute("SELECT 1 FROM vtysp.kullanicilar WHERE musteri_id=%s FOR NO KEY UPDATE", (customer,))
             row = query(
                 conn,
                 "vitrin_urun_olayi",
@@ -154,7 +156,7 @@ def record_event(dsn, raw, connection=None):
             if row is None:
                 raise StorefrontEventError("Ürün bulunamadı.")
             if kind == "sepete_ekle":
-                query(
+                cart_change = query(
                     conn,
                     "vitrin_sepet_ekle",
                     """
@@ -162,9 +164,12 @@ def record_event(dsn, raw, connection=None):
                     VALUES (%s, %s, 1)
                     ON CONFLICT (musteri_id, urun_id) DO UPDATE
                     SET adet=vtysp.vitrin_sepeti.adet+1, guncelleme_zamani=now()
+                    WHERE vtysp.vitrin_sepeti.adet < 99
                     """,
                     (customer, product),
                 )
+                if not cart_change.rowcount:
+                    raise StorefrontEventError("Sepete bir üründen en fazla 99 adet eklenebilir.")
         elif kind == "siparis_ver":
             product = str(raw.get("urun_id") or "").strip()
             query(
@@ -173,6 +178,7 @@ def record_event(dsn, raw, connection=None):
                 "INSERT INTO vtysp.kullanicilar (musteri_id) VALUES (%s) ON CONFLICT DO NOTHING",
                 (customer,),
             )
+            conn.execute("SELECT 1 FROM vtysp.kullanicilar WHERE musteri_id=%s FOR NO KEY UPDATE", (customer,))
             # Birim fiyat her zaman veritabanından okunur; istemcinin gönderdiği tutara asla güvenilmez.
             product_row = query(
                 conn,
@@ -207,7 +213,8 @@ def record_event(dsn, raw, connection=None):
                           OR kk.urun_kapsami = 'tum_urunler'
                           OR (
                               kk.urun_kapsami = 'kategori'
-                              AND kk.kategori_adi = (SELECT kategori_adi FROM vtysp.urunler WHERE urun_id=%s)
+                              AND EXISTS (SELECT FROM vtysp.urunler
+                                          WHERE urun_id=%s AND kk.kategori_adi = ANY(vtysp.kupon_kategorileri(kategori_adi)))
                           )
                       )
                     FOR UPDATE OF a
@@ -266,7 +273,7 @@ def record_event(dsn, raw, connection=None):
                     (customer, amount, discounted, quantity, visit, uploaded, product),
                 ).fetchone()
             if row is not None:
-                # Sipariş edilen adet kadar sepetten düşülür; kalan yoksa satır silinir.
+                # Sepet ödemesinde her satır yine aynı sipariş ve profil kurallarından geçer.
                 cart_row = query(
                     conn,
                     "vitrin_sepet_siparis_kilitle",
@@ -349,7 +356,7 @@ def record_event(dsn, raw, connection=None):
                             customer,
                             visit,
                             visit_admin,
-                            "yukleme" if connection is not None else "vitrin",
+                            "yukleme" if uploaded else "vitrin",
                             updated_profile["ad_soyad"],
                             updated_profile["uyelik_seviyesi"],
                             updated_profile["tercih_kategori"],
@@ -400,7 +407,8 @@ def customer_cart(dsn, customer):
             "vitrin_sepet_oku",
             """
             SELECT s.urun_id, u.ad AS urun_adi, u.kategori_id, u.kategori_adi, u.marka_id,
-                   u.fiyat_seviyesi, u.birim_fiyat::float8 AS birim_fiyat, s.adet
+                   u.fiyat_seviyesi, u.birim_fiyat::float8 AS birim_fiyat, s.adet,
+                   vtysp.kupon_kategorileri(u.kategori_adi) AS kupon_kategorileri
             FROM vtysp.vitrin_sepeti s JOIN vtysp.urunler u USING (urun_id)
             WHERE s.musteri_id=%s ORDER BY s.guncelleme_zamani DESC, s.urun_id
             """,
@@ -413,28 +421,56 @@ def remove_cart_item(dsn, customer, product, quantity=None):
     """Sepetten istenen adet kadar düşer; adet verilmezse veya kalan yoksa ürünü tümüyle çıkarır."""
     if not dsn or not customer or not product:
         raise StorefrontEventError("Sepet için müşteri ve ürün gereklidir.")
-    with db_connect(dsn) as conn:
-        if quantity is not None:
-            reduced = query(
-                conn,
-                "vitrin_sepet_azalt",
-                """
-                UPDATE vtysp.vitrin_sepeti SET adet=adet-%(adet)s, guncelleme_zamani=now()
-                WHERE musteri_id=%(cid)s AND urun_id=%(urun)s AND adet > %(adet)s
-                """,
-                {"adet": quantity, "cid": customer, "urun": product},
-            )
-            if reduced.rowcount:
-                return {"silindi": False}
-        result = query(
-            conn,
-            "vitrin_sepetten_cikar",
-            """
-            DELETE FROM vtysp.vitrin_sepeti WHERE musteri_id=%s AND urun_id=%s
-            """,
-            (customer, product),
-        )
-        return {"silindi": result.rowcount > 0}
+    with db_connect(dsn, row_factory=dict_row) as conn:
+        conn.execute("SELECT 1 FROM vtysp.kullanicilar WHERE musteri_id=%s FOR NO KEY UPDATE", (customer,))
+        params = (customer, product)
+        row = conn.execute("SELECT adet FROM vtysp.vitrin_sepeti WHERE musteri_id=%s AND urun_id=%s", params).fetchone()
+        if not row:
+            return {"silindi": False, "adet": 0}
+        removed = min(row["adet"], quantity) if quantity is not None else row["adet"]
+        remaining = row["adet"] - removed
+        if remaining:
+            conn.execute("""UPDATE vtysp.vitrin_sepeti SET adet=%s, guncelleme_zamani=now()
+                            WHERE musteri_id=%s AND urun_id=%s""", (remaining, *params))
+        else:
+            conn.execute("DELETE FROM vtysp.vitrin_sepeti WHERE musteri_id=%s AND urun_id=%s", params)
+        conn.execute("""INSERT INTO vtysp.vitrin_sepet_cikarmalari (musteri_id, urun_id, adet)
+                        VALUES (%s, %s, %s)""", (*params, removed))
+        return {"silindi": remaining == 0, "adet": remaining}
+
+
+def cart_removals(dsn, customer, before=None, limit=20):
+    if not dsn or not customer:
+        raise StorefrontEventError("Sepet geçmişi için PostgreSQL bağlantısı ve müşteri gereklidir.")
+    with db_connect(dsn, row_factory=dict_row) as conn:
+        rows = conn.execute("""
+            SELECT s.cikarma_id, s.cikarma_zamani, s.urun_id, u.ad AS urun_adi, s.adet
+            FROM vtysp.vitrin_sepet_cikarmalari s JOIN vtysp.urunler u USING (urun_id)
+            WHERE s.musteri_id=%s AND (%s::bigint IS NULL OR s.cikarma_id < %s)
+            ORDER BY s.cikarma_id DESC LIMIT %s
+        """, (customer, before, before, limit + 1)).fetchall()
+    return {"kayitlar": rows[:limit], "sonraki": rows[limit - 1]["cikarma_id"] if len(rows) > limit else None}
+
+
+def checkout_cart(dsn, customer, items, visit=None):
+    if not dsn:
+        raise StorefrontEventError("Sipariş için PostgreSQL bağlantısı gereklidir.")
+    expected = {item["urun_id"]: item["adet"] for item in items}
+    with db_connect(dsn, row_factory=dict_row) as conn:
+        if visit and not conn.execute("""
+            SELECT 1 FROM vtysp.vitrin_oturumlari WHERE oturum_id=%s AND musteri_id=%s
+            AND bitis IS NULL AND son_gecerlilik > now() FOR SHARE
+        """, (visit, customer)).fetchone():
+            raise StorefrontEventError("Oturum sona erdi.")
+        conn.execute("SELECT 1 FROM vtysp.kullanicilar WHERE musteri_id=%s FOR NO KEY UPDATE", (customer,))
+        rows = conn.execute("SELECT urun_id, adet FROM vtysp.vitrin_sepeti WHERE musteri_id=%s", (customer,)).fetchall()
+        if not rows or len(expected) != len(items) or expected != {r["urun_id"]: r["adet"] for r in rows}:
+            raise StorefrontEventError("Sepet değişti. Güncel sepeti kontrol edip tekrar onaylayın.")
+        orders = [record_event(dsn, {
+            **item, "musteri_id": customer, "olay_turu": "siparis_ver", "oturum_id": visit,
+        }, connection=conn, checkout=True) for item in items]
+        total = sum(Decimal(order["siparis_tutari"]) for order in orders)
+        return {"siparisler": orders, "toplam": str(total)}
 
 
 def customer_orders(dsn, customer, before=None, limit=20):

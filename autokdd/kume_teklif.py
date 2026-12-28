@@ -11,6 +11,7 @@ from psycopg.rows import dict_row
 SCHEMA = json.loads((Path(__file__).resolve().parents[1] / "contracts/kume-teklif-v1.schema.json").read_text(encoding="utf-8"))
 VALIDATOR = Draft202012Validator(SCHEMA, format_checker=FormatChecker())
 HISTORY = (Path(__file__).resolve().parents[1] / "sql/sorgular/kupon_gecmisi.sql").read_text(encoding="utf-8")
+ACCEPTANCE_RANKING = (Path(__file__).resolve().parents[1] / "sql/sorgular/kupon_kabul_siralamasi.sql").read_text(encoding="utf-8")
 
 
 def cluster_scores(conn, cluster, cutoff, product="", coupons=None, limit=None, *, excluded_product=""):
@@ -85,9 +86,9 @@ def cluster_predictions(dsn, cluster=None, *, excluded_product=""):
     return dict(kumeler=groups, adaylar=scores, teklifler=offers)
 
 
-def coupon_history(dsn, customer="", scope=""):
+def coupon_history(dsn, customer="", scope="", *, category="", cluster=None, sort="kisi", detailed=False):
     if not dsn:
-        return dict(kume=None, baglanti=None, kayitlar=[])
+        return dict(kume=None, baglanti=None, kayitlar=[], siralama=[], kumeler=[])
     with db_connect(dsn, row_factory=dict_row) as conn:
         group = connection = None
         if customer:
@@ -103,9 +104,24 @@ def coupon_history(dsn, customer="", scope=""):
                 FROM vtysp.en_guclu_musteri_bagi(%s) b
                 LEFT JOIN vtysp.musteri_profilleri p USING (musteri_id)
             """, (customer,)).fetchone()
-        rows = conn.execute(HISTORY, dict(musteri="" if scope == "tum" else customer, kapsam=scope,
-                                          kume=group["cluster_id"] if group else None)).fetchall()
-        return dict(kume=group, baglanti=connection, kayitlar=rows)
+        target_customer = "" if scope == "tum" or cluster is not None else customer
+        rows = conn.execute(HISTORY, dict(musteri=target_customer, kapsam=scope, kategori=category,
+                                          kume=group["cluster_id"] if group else None,
+                                          hedef_kume=cluster, ayrinti=detailed)).fetchall()
+        result = dict(kume=group, baglanti=connection, kayitlar=rows)
+        if detailed:
+            effective_sort = "son" if target_customer else sort
+            result["siralama"] = conn.execute(ACCEPTANCE_RANKING, dict(
+                musteri=target_customer, hedef=scope if scope in ("kisi", "kume") else "",
+                kategori=category, kume=cluster, sirala=effective_sort,
+            )).fetchall()
+            result["kumeler"] = conn.execute("""
+                SELECT cluster_id, segment_adi FROM vtysp.musteri_kumeleri ORDER BY cluster_id
+            """).fetchall()
+            result["kural_kategorileri"] = [row["kategori_adi"] for row in conn.execute("""
+                SELECT DISTINCT kategori_adi FROM vtysp.kapsamli_kuponlar WHERE kategori_adi IS NOT NULL
+            """)]
+        return result
 
 
 def check_target(conn, cluster, customer, product, coupons):

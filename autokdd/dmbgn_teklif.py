@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 import psycopg
 from autokdd.db import connect as db_connect
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 
 from .demo import process
 from .dmbgn_kaynak import ARCHIVE_ID
@@ -276,7 +277,16 @@ def score_batch(dsn, batch, scorer=score_sessions, visit=None):
     result = process([batch], dsn, live_scores={batch["parti_id"]: live})[0]
     if result["durum"] != "dogrulandi" or not result.get("kaydedildi"):
         raise ModelOfferError("Teklif kaydedilemedi. Kuponları yeniden seçin.")
-    return {"parti": batch, "sonuc": result, "veri_turu": "vitrin" if snapshot else "kaynak_oturumu_yeniden_puanlama"}
+    fields = ("urun_id", "urun_adi", "kupon_id", "kampanya_id", "indirim_tutari",
+              "minimum_sepet_tutari", "para_birimi")
+    scored = [
+        {**{field: by_coupon[row["kupon_id"]][field] for field in fields},
+         "skor": live[row["satir_anahtari"]]["skor"]}
+        for row in rows
+    ]
+    return {"parti": batch, "sonuc": result,
+            "tahminler": sorted(scored, key=lambda row: (-row["skor"], row["kupon_id"])),
+            "veri_turu": "vitrin" if snapshot else "kaynak_oturumu_yeniden_puanlama"}
 
 
 def live_input_readiness(dsn, customer_id, product_id="", coupon_id=""):
@@ -682,4 +692,40 @@ def preview_cluster_scores(dsn, cluster, items, predictor=_predict, sample_size=
         "skor_zamani": scored_at,
         "ornek_urun": scenario_product,
         "tahminler": results,
+    }
+
+
+def save_preview(dsn, result, category=None):
+    record = dict(result, kategori_adi=(category or "").strip() or None)
+    with db_connect(dsn, row_factory=dict_row) as conn:
+        row = conn.execute("""
+            INSERT INTO vtysp.aday_tahmin_gecmisi (musteri_id, cluster_id, sonuc)
+            VALUES (%s, %s, %s) RETURNING tahmin_id
+        """, (record.get("musteri_id"), record.get("kume"),
+              Jsonb(record, dumps=lambda data: json.dumps(data, default=str)))).fetchone()
+    return dict(record, tahmin_id=row["tahmin_id"])
+
+
+def preview_history(dsn, customer=None, cluster=None, before=None, limit=10, *, category=""):
+    if (customer is None) == (cluster is None):
+        raise ModelOfferError("Tahmin kayıtları için bir müşteri veya küme seçin.")
+    if not dsn:
+        return {"kayitlar": [], "sonraki": None}
+    with db_connect(dsn, row_factory=dict_row) as conn:
+        rows = conn.execute("""
+            SELECT tahmin_id, sonuc FROM vtysp.aday_tahmin_gecmisi
+            WHERE (musteri_id=%(customer)s OR cluster_id=%(cluster)s)
+              AND (%(before)s::bigint IS NULL OR tahmin_id < %(before)s)
+              AND (%(category)s='' OR sonuc->>'kategori_adi'=%(category)s
+                   OR (sonuc->>'kategori_adi' IS NULL AND EXISTS (
+                        SELECT 1 FROM jsonb_array_elements(sonuc->'tahminler') a
+                        JOIN vtysp.urunler u ON u.urun_id=a->>'urun_id'
+                        WHERE u.kategori_adi=%(category)s
+                   )))
+            ORDER BY tahmin_id DESC LIMIT %(limit)s
+        """, {"customer": customer, "cluster": cluster, "before": before,
+              "category": category, "limit": limit + 1}).fetchall()
+    return {
+        "kayitlar": [dict(row["sonuc"], tahmin_id=row["tahmin_id"]) for row in rows[:limit]],
+        "sonraki": rows[limit - 1]["tahmin_id"] if len(rows) > limit else None,
     }

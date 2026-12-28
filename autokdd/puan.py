@@ -98,9 +98,13 @@ def breakdown(conn, row):
 
 def summary(conn, customer, product=""):
     row = conn.execute("""
-        SELECT p.*, EXISTS(SELECT FROM vtysp.urun_ilgisi i WHERE i.musteri_id=p.musteri_id
-                           AND urun_id=%s AND begeni_zamani IS NOT NULL) AS begenildi
-        FROM vtysp.vitrin_puan_ozeti p WHERE musteri_id=%s
+        SELECT p.*, i.aktif_begeni_sayisi, i.begenildi
+        FROM vtysp.vitrin_puan_ozeti p
+        CROSS JOIN LATERAL (
+            SELECT count(*) AS aktif_begeni_sayisi, coalesce(bool_or(urun_id=%s), false) AS begenildi
+            FROM vtysp.urun_ilgisi WHERE musteri_id=p.musteri_id AND begeni_zamani IS NOT NULL
+        ) i
+        WHERE p.musteri_id=%s
     """, (product, customer)).fetchone()
     if not row:
         raise ValueError("Müşteri bulunamadı.")
@@ -129,6 +133,11 @@ def activity(conn, customer, visit, action, product):
             SET begeni_zamani=coalesce(urun_ilgisi.begeni_zamani,now()) RETURNING 1
         """, (customer, product)).fetchone():
             raise OfferError("Ürün bulunamadı.")
+    elif action == "begeniyi_kaldir":
+        conn.execute("""
+            UPDATE vtysp.urun_ilgisi SET begeni_zamani=NULL
+            WHERE musteri_id=%s AND urun_id=%s AND begeni_zamani IS NOT NULL
+        """, (customer, product))
     else:
         # Saniyeyi istemci göndermez. Uzun boşluklar ve eşzamanlı sekmeler ek süre kazandırmaz.
         conn.execute("""
@@ -222,18 +231,37 @@ def cluster_pending(conn, customer, product="", current_points=None):
     return enriched
 
 
+def offer_usage(conn, customer, product, choices):
+    # Bekleyen manuel adaylar ve daha önce gezgine giren teklifler aynı hak havuzundadır.
+    seen = {}
+    for row in choices:
+        seen.setdefault(row["urun_id"], set()).add(row["skor_id"])
+    tracked = conn.execute("""
+        SELECT r.urun_id, y.skor_id
+        FROM vtysp.teklif_yildizlari y JOIN vtysp.skorlar s USING (skor_id)
+        JOIN vtysp.parti_satirlari r USING (parti_id, satir_anahtari)
+        WHERE y.musteri_id=%(cid)s AND (%(urun)s='' OR r.urun_id=%(urun)s)
+          AND r.gecerlilik_baslangici<=now() AND now()<r.gecerlilik_bitisi
+    """, {"cid": customer, "urun": product}).fetchall()
+    for row in tracked:
+        seen.setdefault(row["urun_id"], set()).add(row["skor_id"])
+    return {key: len(scores) for key, scores in seen.items()}
+
+
 def inbox(dsn, customer, product=""):
     if not dsn:
         return {"kuponlar": [], "puan": 0}
     with db_connect(dsn, row_factory=dict_row) as conn:
         info = summary(conn, customer, product)
         pts = int(info["puan"])
+        personal = pending(conn, customer, product, pts)
         rows = (
             list(scoped_pending(conn, customer, product, pts))
             + list(cluster_pending(conn, customer, product, pts))
-            + list(pending(conn, customer, product, pts))
+            + personal
         )
-        return dict(info, kuponlar=list(map(serial, rows)), teklif_hakki=MAX_OFFER_STEPS)
+        used = offer_usage(conn, customer, product, personal)
+        return dict(info, kuponlar=list(map(serial, rows)), teklif_hakki=MAX_OFFER_STEPS, kullanilan_teklif_haklari=used)
 
 
 def sample(conn, customer, product, points):
@@ -442,7 +470,7 @@ def decide(dsn, body, store=False):
     if not dsn or not isinstance(customer, str) or not isinstance(product, str):
         raise OfferError("Müşteri ve veritabanı gerekli.")
     with db_connect(dsn, row_factory=dict_row) as conn:
-        if store and action in ("begen", "sure", "dur"):
+        if store and action in ("begen", "begeniyi_kaldir", "sure", "dur"):
             return activity(conn, customer, body.get("oturum_id"), action, product)
         conn.execute("SELECT 1 FROM vtysp.kullanicilar WHERE musteri_id=%s FOR UPDATE", (customer,))
         if body.get("kural_id"):
@@ -451,10 +479,14 @@ def decide(dsn, body, store=False):
             return decide_cluster(conn, customer, body["kume_teklif_id"], action)
         points = summary(conn, customer, product)["puan"]
         if action == "ornek":
+            choices = pending(conn, customer, product, points)
+            used = offer_usage(conn, customer, product, choices).get(product, 0)
+            if used >= MAX_OFFER_STEPS:
+                raise OfferError("Bu ürün için tüm teklif haklarınızı kullandınız.")
             pid = issue(conn, customer, product, points, store)
             score_row = conn.execute("SELECT skor_id FROM vtysp.skorlar WHERE parti_id=%s LIMIT 1", (pid,)).fetchone()
             if score_row:
-                _ensure_offer_order(conn, customer, score_row["skor_id"], 1)
+                _ensure_offer_order(conn, customer, score_row["skor_id"], used + 1)
             return dict(parti_id=pid, skor_id=score_row["skor_id"] if score_row else None,
                         mesaj="Puanınıza uygun örnek teklif eklendi.")
         if action == "tanimla" and not store:
@@ -518,14 +550,15 @@ def decide(dsn, body, store=False):
             for idx, item in enumerate(same_product, 1):
                 if item.get("teklif_sirasi") is None:
                     _ensure_offer_order(conn, customer, item["skor_id"], idx)
-            if len(same_product) >= MAX_OFFER_STEPS:
+            used = offer_usage(conn, customer, row["urun_id"], same_product).get(row["urun_id"], 0)
+            if used >= MAX_OFFER_STEPS:
                 return {
                     "skor_id": row["skor_id"],
                     "hak_doldu": True,
                     "mesaj": f"Bu ürün için tüm teklif haklarınızı ({MAX_OFFER_STEPS}/{MAX_OFFER_STEPS}) gördünüz. "
                              "Önceki veya yıldızladığınız tekliflerden dilediğinizi seçebilirsiniz.",
                 }
-            next_order = len(same_product) + 1
+            next_order = used + 1
             try:
                 pid = issue(conn, customer, row["urun_id"], points, store)
             except OfferError:
@@ -582,4 +615,7 @@ def decide(dsn, body, store=False):
         else:
             stored(conn, "ret", {"teklif_id": tid})
             result["mesaj"] = "Kupon reddedildi."
+        if row.get("teklif_sirasi") is None:
+            used = offer_usage(conn, customer, row["urun_id"], [r for r in choices if r["urun_id"] == row["urun_id"]])
+            _ensure_offer_order(conn, customer, row["skor_id"], used[row["urun_id"]])
         return result

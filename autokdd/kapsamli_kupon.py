@@ -389,7 +389,8 @@ def scoped_pending(conn, customer, product="", current_points=None):
               OR (kk.urun_kapsami = 'urun' AND kk.urun_id = %(urun)s)
               OR (
                   kk.urun_kapsami = 'kategori'
-                  AND kk.kategori_adi = (SELECT kategori_adi FROM vtysp.urunler WHERE urun_id = %(urun)s)
+                  AND EXISTS (SELECT FROM vtysp.urunler
+                              WHERE urun_id = %(urun)s AND kk.kategori_adi = ANY(vtysp.kupon_kategorileri(kategori_adi)))
               )
           )
           AND NOT EXISTS (
@@ -447,8 +448,8 @@ def decide_scoped(conn, customer, rule_id, action, product=""):
           AND (
               %s = '' OR kk.urun_kapsami = 'tum_urunler'
               OR (kk.urun_kapsami = 'urun' AND kk.urun_id = %s)
-              OR (kk.urun_kapsami = 'kategori' AND kk.kategori_adi =
-                  (SELECT kategori_adi FROM vtysp.urunler WHERE urun_id=%s))
+              OR (kk.urun_kapsami = 'kategori' AND EXISTS (SELECT FROM vtysp.urunler
+                  WHERE urun_id=%s AND kk.kategori_adi = ANY(vtysp.kupon_kategorileri(kategori_adi))))
           )
         FOR SHARE OF kk, q, k, c
         """,
@@ -497,10 +498,10 @@ def decide_scoped(conn, customer, rule_id, action, product=""):
     if not rep_product:
         if product:
             check = conn.execute(
-                "SELECT urun_id, kategori_adi FROM vtysp.urunler WHERE urun_id=%s",
+                "SELECT urun_id, vtysp.kupon_kategorileri(kategori_adi) AS kupon_kategorileri FROM vtysp.urunler WHERE urun_id=%s",
                 (product,),
             ).fetchone()
-            if check and (rule["urun_kapsami"] == "tum_urunler" or check["kategori_adi"] == rule["kategori_adi"]):
+            if check and (rule["urun_kapsami"] == "tum_urunler" or rule["kategori_adi"] in (check["kupon_kategorileri"] or [])):
                 rep_product = check["urun_id"]
         if not rep_product:
             if rule["urun_kapsami"] == "kategori":

@@ -20,13 +20,20 @@ def catalog_rows(conn, products, after="", search="", limit=None, customer="", c
             SELECT u.urun_id, u.ad AS urun_adi, k.kampanya_id, k.kombinasyon_id, q.kupon_id,
                    k.indirim_tutari::text AS indirim_tutari,
                    k.minimum_sepet_tutari::text AS minimum_sepet_tutari, c.para_birimi, c.aktif, q.atanabilir,
-                   coalesce(uc.esleme_kaynagi = 'altin_aday', false) AS altin_aday
+                   (a.kupon_id IS NOT NULL) AS altin_aday
             FROM vtysp.urun_kombinasyonlari uc
             JOIN vtysp.urunler u USING (urun_id)
             JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
             JOIN vtysp.kampanyalar c USING (kampanya_id)
             JOIN vtysp.kuponlar q USING (kombinasyon_id)
+            LEFT JOIN vtysp.altin_adaylar a
+              ON a.kupon_id = CASE
+                  WHEN uc.esleme_kaynagi = 'altin_aday' AND k.kampanya_id LIKE 'altin-aday-%%' AND length(q.kupon_id) > 33
+                  THEN left(q.kupon_id, length(q.kupon_id) - 33)
+                  ELSE q.kupon_id
+              END
             WHERE q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari
+              AND (uc.esleme_kaynagi <> 'altin_aday' OR a.kupon_id IS NOT NULL)
               AND (%(customer)s='' OR q.kupon_id NOT IN (SELECT kupon_id FROM vtysp.dolu_kuponlar(%(customer)s)))
               AND NOT EXISTS (
                   SELECT 1 FROM vtysp.kume_teklifleri t
@@ -97,8 +104,17 @@ def gold_candidates(dsn, product=""):
             SELECT %s,para_birimi,aktif,10000000 FROM vtysp.kampanyalar WHERE kampanya_id='altin-aday'
             ON CONFLICT DO NOTHING
         """, (campaign,))
+        existing_direct = {
+            row["kupon_id"]: row
+            for row in catalog_rows(conn, product)
+            if not row["kampanya_id"].startswith("altin-aday-")
+        }
         rows = []
+        cloned_codes = []
         for template in templates:
+            if template["kupon_id"] in existing_direct:
+                rows.append(template["kupon_id"])
+                continue
             code = template["kupon_id"] + "-" + suffix
             conn.execute("""
                 INSERT INTO vtysp.kombinasyonlar (kombinasyon_id,kampanya_id,indirim_tutari,minimum_sepet_tutari)
@@ -113,8 +129,56 @@ def gold_candidates(dsn, product=""):
                 VALUES (%s,%s,'altin_aday') ON CONFLICT DO NOTHING
             """, (product, code))
             rows.append(code)
-        available = {row["kupon_id"]: row for row in catalog_rows(conn, product, search=campaign)}
+            cloned_codes.append(code)
+        available = dict(existing_direct)
+        if cloned_codes:
+            for row in catalog_rows(conn, product, search=campaign):
+                available[row["kupon_id"]] = row
         return [available[code] for code in rows if code in available]
+
+
+def _resolve_gold_template_id(conn, coupon_id):
+    row = conn.execute("""
+        SELECT q.kupon_id, k.kampanya_id
+        FROM vtysp.kuponlar q
+        JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
+        WHERE q.kupon_id = %s
+    """, (coupon_id,)).fetchone()
+    if row and row["kampanya_id"].startswith("altin-aday-") and len(row["kupon_id"]) > 33:
+        suffix = row["kampanya_id"][len("altin-aday-"):]
+        if row["kupon_id"].endswith("-" + suffix):
+            return row["kupon_id"][:-(len(suffix) + 1)]
+    return coupon_id
+
+
+def set_gold_candidate(dsn, coupon_id, active):
+    coupon_id = (coupon_id or "").strip()
+    if not coupon_id:
+        raise ValueError("Geçerli bir kupon seçin.")
+    if not dsn:
+        return {"kupon_id": coupon_id, "altin_aday": bool(active)}
+    with db_connect(dsn, row_factory=dict_row) as conn:
+        template_id = _resolve_gold_template_id(conn, coupon_id)
+        if active:
+            eligible = conn.execute("""
+                SELECT q.kupon_id
+                FROM vtysp.kuponlar q
+                JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
+                JOIN vtysp.kampanyalar c USING (kampanya_id)
+                WHERE q.kupon_id = %s AND q.atanabilir AND c.aktif
+                  AND c.butce >= k.indirim_tutari AND c.kampanya_id NOT LIKE 'puan-%%'
+            """, (template_id,)).fetchone()
+            if not eligible:
+                raise ValueError("Kupon bulunamadı veya altın aday olarak eklenemez.")
+            conn.execute("LOCK TABLE vtysp.altin_adaylar IN EXCLUSIVE MODE")
+            if not conn.execute("SELECT 1 FROM vtysp.altin_adaylar WHERE kupon_id = %s", (template_id,)).fetchone():
+                conn.execute("""
+                    INSERT INTO vtysp.altin_adaylar (sira, kupon_id)
+                    SELECT coalesce(max(sira), 0) + 1, %s FROM vtysp.altin_adaylar
+                """, (template_id,))
+        else:
+            conn.execute("DELETE FROM vtysp.altin_adaylar WHERE kupon_id = %s", (template_id,))
+    return {"kupon_id": template_id, "altin_aday": bool(active)}
 
 
 def categories(dsn):
@@ -149,7 +213,7 @@ def category_coupons(dsn, category="", after="", search="", limit=20):
             LEFT JOIN vtysp.altin_adaylar a USING (kupon_id)
             WHERE q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari
               AND c.kampanya_id NOT LIKE 'puan-%%'
-              AND (c.kampanya_id NOT LIKE 'altin-aday%%' OR a.kupon_id IS NOT NULL)
+              AND (c.kampanya_id NOT LIKE 'altin-aday-%%' OR a.kupon_id IS NOT NULL)
               AND q.kupon_id > %(after)s
               AND (%(search)s = ''
                    OR strpos(lower(q.kupon_id), lower(%(search)s)) > 0
@@ -285,7 +349,8 @@ def products(dsn, search="", after="", limit=PRODUCT_PAGE, eligible_customer="",
             SELECT (SELECT count(*) FROM liste) AS toplam,
                    ARRAY(SELECT row_to_json(sayfa) FROM (
                        SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.kategori_adi, u.marka_id,
-                              u.magaza_id, u.fiyat_seviyesi, u.birim_fiyat::float8 AS birim_fiyat, u.kaynak, p.kupon_sayisi
+                              u.magaza_id, u.fiyat_seviyesi, u.birim_fiyat::float8 AS birim_fiyat, u.kaynak, p.kupon_sayisi,
+                              vtysp.kupon_kategorileri(u.kategori_adi) AS kupon_kategorileri
                        FROM (
                            SELECT urun_id, kupon_sayisi FROM liste
                            WHERE %(after_count)s::bigint IS NULL OR kupon_sayisi < %(after_count)s
@@ -309,6 +374,7 @@ def product_detail(dsn, product):
         return query(conn, "urun_ayrinti", """
             SELECT u.urun_id, u.ad AS urun_adi, u.kategori_id, u.kategori_adi, u.marka_id, u.magaza_id, u.fiyat_seviyesi,
                    u.birim_fiyat::float8 AS birim_fiyat, u.kaynak,
+                   vtysp.kupon_kategorileri(u.kategori_adi) AS kupon_kategorileri,
                    (SELECT count(DISTINCT q.kupon_id) FROM vtysp.urun_kombinasyonlari uc
                     JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
                     JOIN vtysp.kampanyalar c USING (kampanya_id)
