@@ -187,6 +187,7 @@ const pointsRulesEl = document.getElementById('live-points-rules');
 const pointsLedgerEl = document.getElementById('live-points-ledger');
 let pointsState = null;
 let pointsGainTimer = null;
+let pointsRevision = 0;
 
 function formatClock(totalSeconds) {
   const sec = Math.max(0, Math.floor(totalSeconds));
@@ -201,7 +202,7 @@ function renderLivePoints() {
   const liveSec = pointsState.serverSeconds + elapsed;
   const liveMinutes = Math.floor(liveSec / 60);
   const rem = 60 - (liveSec % 60);
-  const liveTotal = pointsState.basePoints + liveMinutes * pointsState.minuteWeight;
+  const liveTotal = Math.max(0, pointsState.basePoints + liveMinutes * pointsState.minuteWeight);
   pointsWidget.hidden = false;
   pointsTotalEl.textContent = number(liveTotal) + ' puan';
   pointsBigEl.textContent = number(liveTotal) + ' puan';
@@ -209,6 +210,8 @@ function renderLivePoints() {
   pointsClockEl.textContent = 'Aktif süre: ' + formatClock(liveSec);
   pointsNextMinEl.textContent = '+' + pointsState.minuteWeight + ' puan için ' + rem + ' sn';
   pointsBarEl.style.width = (((liveSec % 60) / 60) * 100).toFixed(1) + '%';
+  const minutePoints = document.getElementById('live-points-minute-value');
+  if (minutePoints) minutePoints.textContent = number(liveMinutes * pointsState.minuteWeight);
   if (pointsState.lastRendered !== null && liveTotal > pointsState.lastRendered) {
     pointsPill.classList.add('is-gain');
     clearTimeout(pointsGainTimer);
@@ -219,6 +222,7 @@ function renderLivePoints() {
 
 function applyPointsData(data) {
   if (!data || data.musteri_id !== activeCustomer) return;
+  pointsRevision++;
   const minuteRule = Array.isArray(data.kurallar)
     ? data.kurallar.find(r => r.kural_kodu === 'aktif_dakika') : null;
   const minuteWeight = minuteRule ? Number(minuteRule.puan) : 1;
@@ -230,10 +234,9 @@ function applyPointsData(data) {
     serverSeconds,
     syncedAt: Date.now(),
     minuteWeight,
-    basePoints: Number(data.puan || 0) - Math.floor(serverSeconds / 60) * minuteWeight,
+    basePoints: Number(data.baslangic || 0) + Number(data.davranis_puani || 0) - Number(data.harcanan_puan || 0),
     lastRendered: prevRendered,
   };
-  renderLivePoints();
   pointsThresholdEl.textContent = data.sonraki_esik
     ? 'Sonraki teklif eşiği: ' + number(data.sonraki_esik) + ' puan'
     : 'Tüm teklif eşikleri açık';
@@ -241,17 +244,16 @@ function applyPointsData(data) {
     pointsBreakdownEl.replaceChildren();
     const chips = [
       ['Başlangıç', data.baslangic],
-      ['Ürün', data.urun_sayisi],
-      ['Beğeni', data.begeni_sayisi],
-      ['Sepet', data.sepet_sayisi ?? 0],
-      ['Sipariş', data.siparis_sayisi ?? 0],
-      ['Kuponlu', data.indirimli_siparis_sayisi ?? 0],
-      ['Kupon kabul', data.kupon_kabul_sayisi ?? 0],
+      ['Aktif süre', Math.floor(serverSeconds / 60) * minuteWeight, 'live-points-minute-value'],
+      ['Etkinlik puanı', data.davranis_puani ?? 0],
+      ['Kupon harcaması', -Number(data.harcanan_puan || 0)],
     ];
-    for (const [label, val] of chips) {
+    for (const [label, val, id] of chips) {
       const span = document.createElement('span');
       span.className = 'points-chip';
-      span.append(label + ': ', Object.assign(document.createElement('b'), { textContent: number(val) }));
+      const value = Object.assign(document.createElement('b'), {textContent:number(val || 0)});
+      if (id) value.id = id;
+      span.append(label + ': ', value);
       pointsBreakdownEl.append(span);
     }
   }
@@ -287,13 +289,15 @@ function applyPointsData(data) {
         }
         const right = document.createElement('strong');
         const pts = Number(item.puan || 0);
-        right.textContent = (pts >= 0 ? '+' : '') + pts;
+        right.textContent = (pts >= 0 ? '+' : '') + pts + ' puan';
+        if (pts < 0 && item.kupon_bedeli > -pts) right.title = item.kupon_bedeli + ' puan bedel · Esnek hak';
         if (pts < 0) right.style.color = '#b42318';
         li.append(left, right);
         pointsLedgerEl.append(li);
       }
     }
   }
+  renderLivePoints();
   if (currentView === 'urun') paintPoints(productInbox, data);
   else if (currentView === 'hesap') paintPoints(accountInbox, data);
 }
@@ -301,9 +305,10 @@ function applyPointsData(data) {
 async function refreshPoints() {
   const customer = activeCustomer;
   if (!customer) return;
+  const revision = ++pointsRevision;
   try {
     const data = await fetchJson('/tanimli-kuponlar', { musteri: customer, urun: currentView === 'urun' ? activeProduct.urun_id : '' });
-    if (customer === activeCustomer) applyPointsData(data);
+    if (customer === activeCustomer && revision === pointsRevision) applyPointsData(data);
   } catch { /* Sonraki sinyalde yenilenir. */ }
 }
 

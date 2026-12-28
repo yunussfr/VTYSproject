@@ -28,13 +28,15 @@ function customerName(id) {
 }
 
 // Kampanya kimlikleri veride kalır; vitrin ve panelde okunur adlarıyla gösterilir.
-const CAMPAIGN_LABELS = {'genel-sepet':'Sepet İndirimi', 'demo-c0':'Kış Fırsatları', 'demo-c1':'Haftanın İndirimleri', 'demo-c2':'Kahvaltı Şöleni',
+const CAMPAIGN_LABELS = {'altin-aday':'Altın Aday', 'genel-sepet':'Sepet İndirimi', 'demo-c0':'Kış Fırsatları', 'demo-c1':'Haftanın İndirimleri', 'demo-c2':'Kahvaltı Şöleni',
   'demo-c3':'Büyük Sepet Kampanyası', 'b02-standart':'Hoş Geldin İndirimi', 'b02-puan':'Sadakat Puanı'};
-const campaignName = id => CAMPAIGN_LABELS[id] || id;
+const campaignName = id => String(id).startsWith('altin-aday-') ? CAMPAIGN_LABELS['altin-aday'] : (CAMPAIGN_LABELS[id] || id);
 // Kupon kimliği veride kalır; müşteriye ve panelde kampanyaya göre okunur bir kod gösterilir.
 const CAMPAIGN_CODES = {'genel-sepet':'GENEL', 'demo-c0':'KIS', 'demo-c1':'HAFTA', 'demo-c2':'KAHVALTI', 'demo-c3':'SEPET',
   'b02-standart':'HOSGELDIN', 'b02-puan':'SADAKAT'};
 function couponCode(id, campaign) {
+  const gold = String(id).match(/^altin-(\d+)(?:-|$)/);
+  if (gold) return 'ALTIN' + gold[1];
   if (String(id).startsWith('puan-')) return 'PUAN' + String(id).split('-').at(-1);
   const digits = String(id || '').match(/(\d+)$/);
   const prefix = CAMPAIGN_CODES[campaign] || 'KUPON';
@@ -290,16 +292,19 @@ function renderLedgerBox(entries) {
   return box;
 }
 
-async function showInbox(root, customer, product = '', result = {}) {
-  const request = Symbol();
-  root.inboxRequest = request;
+async function showInbox(root, customer, product = '', result = {}, actionRequest = null) {
   const store = document.body.classList.contains('store');
   const node = (tag, text, className = '') => Object.assign(document.createElement(tag), {textContent:text, className});
-  if (root.dataset.customer !== customer || root.dataset.product !== product) {
+  const sameInbox = root.dataset.customer === customer && root.dataset.product === product;
+  if (sameInbox && root.inboxAction && root.inboxAction !== actionRequest) return;
+  if (!sameInbox) {
+    root.inboxAction = null;
     root.replaceChildren();
     root.dataset.customer = customer;
     root.dataset.product = product;
   }
+  const request = Symbol();
+  root.inboxRequest = request;
   if (!customer) return;
   try {
     const res = await fetch('/tanimli-kuponlar?' + new URLSearchParams({musteri:customer, urun:product}));
@@ -330,16 +335,21 @@ async function showInbox(root, customer, product = '', result = {}) {
     }
 
     const runAction = async (row, action, extra, disableScope) => {
-      const buttons = disableScope.querySelectorAll('button');
+      if (root.inboxAction || root.dataset.customer !== customer || root.dataset.product !== product) return;
+      const actionRequest = Symbol();
+      root.inboxAction = root.inboxRequest = actionRequest;
+      const buttons = disableScope.querySelectorAll('button:enabled');
       buttons.forEach(b => b.disabled = true);
       try {
         const response = await couponAction(customer, action, extra);
-        if (request !== root.inboxRequest) return;
+        if (root.inboxAction !== actionRequest) return;
         document.dispatchEvent(new CustomEvent('kupon-karari', {detail:{customer, action, row, response}}));
-        await showInbox(root, customer, product, response);
+        await showInbox(root, customer, product, response, actionRequest);
       } catch (err) {
         status.textContent = err.message;
-        buttons.forEach(b => b.disabled = false);
+      } finally {
+        if (root.inboxAction === actionRequest) root.inboxAction = null;
+        buttons.forEach(b => { b.disabled = false; });
       }
     };
 
@@ -347,7 +357,7 @@ async function showInbox(root, customer, product = '', result = {}) {
       const cost = Number(row.puan_bedeli || 0);
       if (cost <= 0) return 'Ücretsiz (0 puan)';
       if (row.alinabilir === false) return cost + ' puan · Yetersiz (+' + (row.eksik_puan || 0) + ' puan gerekli)';
-      if (row.esnek) return cost + ' puan · Esnek puan hakkı';
+      if (row.esnek) return cost + ' puan bedel · ' + (row.dusulecek_puan ?? cost) + ' puan düşer (esnek hak)';
       return cost + ' puan';
     };
 
@@ -394,7 +404,7 @@ async function showInbox(root, customer, product = '', result = {}) {
         return card;
       }
 
-      const cost = Number(row.puan_bedeli || 0);
+      const cost = Number(row.dusulecek_puan ?? row.puan_bedeli ?? 0);
       const acceptLabel = (isCluster || isRule ? 'Onayla' : 'Kabul et') + (cost > 0 ? ' (-' + cost + 'p)' : '');
       const extraBase = isRule
         ? {urun_id: product || row.urun_id || '', kural_id: row.kural_id}
@@ -488,7 +498,7 @@ async function showInbox(root, customer, product = '', result = {}) {
             viewBtn.type = 'button';
             viewBtn.disabled = idx === currentIdx;
             viewBtn.onclick = () => { currentIdx = idx; root.dataset.offerIndex = String(currentIdx); renderStepper(); };
-            const pickBtn = node('button', 'Seç (-' + Number(row.puan_bedeli || 0) + 'p)', 'primary');
+            const pickBtn = node('button', 'Seç (-' + Number(row.dusulecek_puan ?? row.puan_bedeli ?? 0) + 'p)', 'primary');
             pickBtn.type = 'button';
             pickBtn.disabled = row.alinabilir === false;
             pickBtn.onclick = () => runAction(row, 'kabul', {urun_id: row.urun_id, skor_id: row.skor_id}, cards);
