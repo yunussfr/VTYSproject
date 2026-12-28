@@ -25,8 +25,7 @@ class AutoPointRulesTests(unittest.TestCase):
                 hesap.upsert_account(conn, admin, "1234", "personel")
             visit = hesap.open_visit(conn, cid, admin)
             start = puan.summary(conn, cid, "dmbgn-urun-0")
-            self.assertGreaterEqual(start["baslangic"], 1)
-            self.assertLessEqual(start["baslangic"], 100)
+            self.assertEqual(start["baslangic"], 50)  # herkes eşit başlar
             self.assertEqual(start["puan"], start["baslangic"])
             self.assertEqual(len(start["kurallar"]), 6)  # kupon_kabul_edildi 025 ile kapatıldı
 

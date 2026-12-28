@@ -2,7 +2,7 @@
 
 | Yol | İçerik |
 |---|---|
-| `001`–`028_*.sql` | Sıralı şema geçişleri. `migrate.sql` hepsini doğru sırayla ve tekrar çalıştırılabilir biçimde uygular (Compose'daki `migrate` servisi). |
+| `001`–`030_*.sql` | Sıralı şema geçişleri. `migrate.sql` hepsini doğru sırayla ve tekrar çalıştırılabilir biçimde uygular (Compose'daki `migrate` servisi). |
 | `tables.sql` | Çekirdek tablolar (`001_init.sql` içinden yüklenir). |
 | `urun_fiyatlari.csv` | Vitrin birim fiyatları (`021` yükler). |
 | `urun_kategorileri.csv` | Ürün adı → kategori eşlemesi (`028` yükler). |
