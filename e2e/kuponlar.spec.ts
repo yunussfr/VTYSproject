@@ -2,6 +2,101 @@ import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { VITRIN } from './ortam';
 
+test('kişisel kupon reddi yenilemeye dayanır ve gerçek harcama puan defterine yansır', async ({ page }) => {
+  test.skip(process.env.VTYS_E2E_YAZ !== '1', 'Yalnız test veritabanında müşteri ve kupon oluşturur.');
+  test.setTimeout(90000);
+  await page.route('https://fonts.googleapis.com/**', route => route.fulfill({contentType:'text/css', body:''}));
+  await page.context().clearCookies({name:'vitrin_oturum'});
+  const login = await page.request.post(`${VITRIN}/giris`, {data:{
+    eposta:process.env.VTYS_DEMO_ADMIN_EPOSTA ?? 'admin1@ornek.test', sifre:process.env.VTYS_DEMO_ADMIN_SIFRE ?? '1234',
+  }});
+  expect(login.ok()).toBeTruthy();
+  const token = (await page.context().cookies(VITRIN)).find(cookie => cookie.name === 'vitrin_csrf');
+  expect(token).toBeDefined();
+  const visit = await page.request.post(`${VITRIN}/simulasyon`, {data:{ad_soyad:'Kişisel Ret Akış Testi'},
+    headers:{'X-CSRF-Token':token!.value}});
+  expect(visit.ok()).toBeTruthy();
+  const customer = (await visit.json()).musteri_id;
+  const draft = `/?musteri=${customer}#/kupon-girisi`;
+  const inboxUrl = `${VITRIN}/tanimli-kuponlar`;
+  const inbox = async () => (await page.request.get(inboxUrl)).json();
+  expect((await inbox()).baslangic).toBe(50);
+
+  await page.goto(draft);
+  const cards = page.locator('#rows .candidate');
+  await expect(cards.filter({has:page.locator('.gold-candidate-badge:visible')})).toHaveCount(2);
+  await page.locator('#coupon-picker li button:enabled').first().click();
+  await expect(cards).toHaveCount(3);
+  await page.locator('#submit').click();
+  await expect(page.locator('#result')).toContainText('Kuponlar tanımlandı');
+  await expect(cards).toHaveCount(3);
+  await page.reload();
+  await expect(cards).toHaveCount(3);
+  await page.locator('#submit').click();
+  await expect(page.locator('#result')).toContainText('zaten tanımlı');
+  const initial = await inbox();
+  const personal = initial.kuponlar.filter((row: {kural_id?: string; kume_teklif_id?: string}) => !row.kural_id && !row.kume_teklif_id);
+  expect(personal).toHaveLength(3);
+
+  const account = `${VITRIN}/magaza?hesap=1`;
+  await page.goto(account);
+  const pending = page.locator('#account-coupons .coupon-choice:not(.is-cluster)');
+  await expect(pending).toHaveCount(3);
+  let allowReject = () => {};
+  const rejectGate = new Promise<void>(resolve => { allowReject = resolve; });
+  await page.route(inboxUrl, async route => {
+    if (route.request().method() === 'POST' && route.request().postDataJSON().islem === 'ret') await rejectGate;
+    await route.continue();
+  });
+  const request = page.waitForRequest(req => req.url() === inboxUrl && req.method() === 'POST' && req.postDataJSON().islem === 'ret');
+  const response = page.waitForResponse(res => res.url() === inboxUrl && res.request().method() === 'POST' &&
+    res.request().postDataJSON().islem === 'ret');
+  await pending.first().getByRole('button', {name:'Reddet'}).click();
+  const rejectedId = (await request).postDataJSON().skor_id;
+  try {
+    const refresh = page.waitForResponse(res => res.url().startsWith(inboxUrl + '?') && res.request().method() === 'GET');
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    expect((await refresh).ok()).toBeTruthy();
+  } finally {
+    allowReject();
+  }
+  expect((await response).ok()).toBeTruthy();
+  await expect(page.locator('#account-coupons')).toContainText('Kupon reddedildi.');
+  await expect(pending).toHaveCount(2);
+  await page.reload();
+  await expect(pending).toHaveCount(2);
+  expect((await inbox()).kuponlar.some((row: {skor_id?: string}) => row.skor_id === rejectedId)).toBeFalsy();
+  expect((await inbox()).harcanan_puan).toBe(initial.harcanan_puan);
+
+  const product = personal[0].urun_id;
+  await page.goto(`${VITRIN}/magaza?urun=${encodeURIComponent(product)}`);
+  const productCard = page.locator('#product-coupons .offer-stepper .coupon-choice');
+  await productCard.getByRole('button', {name:'Reddet'}).click();
+  await expect(page.locator('#product-coupons')).toContainText('Kupon reddedildi.');
+  const before = await inbox();
+  const accepted = page.waitForResponse(res => res.url() === inboxUrl && res.request().method() === 'POST' &&
+    res.request().postDataJSON().islem === 'kabul');
+  await productCard.getByRole('button', {name:/Kabul et/}).click();
+  const purchase = await (await accepted).json();
+  expect(purchase.harcanan_puan).toBeGreaterThan(0);
+  const after = await inbox();
+  expect(after.harcanan_puan - before.harcanan_puan).toBe(purchase.harcanan_puan);
+  expect(after.puan).toBe(Math.max(0, after.baslangic + after.davranis_puani + Math.floor(after.aktif_saniye / 60) - after.harcanan_puan));
+  const spend = after.son_hareketler.find((row: {kural_kodu: string}) => row.kural_kodu === 'kupon_harcama');
+  expect(spend.puan).toBe(-purchase.harcanan_puan);
+  await page.locator('#store-points-pill').click();
+  await expect(page.locator('#live-points-ledger')).toContainText(`-${purchase.harcanan_puan} puan`);
+
+  await page.goto(draft);
+  const gold = cards.filter({has:page.locator('.gold-candidate-badge:visible')});
+  await expect(cards).toHaveCount(3);
+  await gold.first().getByRole('button', {name:'Kaldır'}).click();
+  await page.reload();
+  await expect(gold).toHaveCount(1);
+  await page.getByRole('button', {name:'Altın adayları geri ekle'}).click();
+  await expect(gold).toHaveCount(2);
+});
+
 test('iki kupon, ortak kararlar, canlı sayaç ve otomatik vitrin puanları', async ({ page }) => {
   test.skip(process.env.VTYS_E2E_YAZ !== '1', 'Yalnız test veritabanında müşteri ve teklif oluşturur.');
   test.setTimeout(75000);
@@ -12,22 +107,29 @@ test('iki kupon, ortak kararlar, canlı sayaç ve otomatik vitrin puanları', as
     sifre: process.env.VTYS_DEMO_ADMIN_SIFRE ?? '1234'
   }});
   expect(login.ok()).toBeTruthy();
-  const session = await page.request.post(VITRIN + '/simulasyon', {data: {ad_soyad: 'Kupon Akış Testi'}});
+  const csrf = (await page.context().cookies(VITRIN)).find(cookie => cookie.name === 'vitrin_csrf');
+  expect(csrf).toBeDefined();
+  const session = await page.request.post(VITRIN + '/simulasyon', {
+    data: {ad_soyad: 'Kupon Akış Testi'},
+    headers: {'X-CSRF-Token': csrf!.value},
+  });
   expect(session.ok()).toBeTruthy();
   const customer = (await session.json()).musteri_id;
   expect(customer).toMatch(/^web-/);
   const overview = '/?musteri=' + customer + '#/genel';
   const summary = async () => (await page.request.get(VITRIN + '/tanimli-kuponlar')).json();
+  await page.route('**/altin-adaylar?*', route => route.fulfill({json:{kuponlar:[]}}));
   await page.goto('/?musteri=' + customer + '#/kupon-girisi');
-  await page.locator('#target-mode').selectOption('manual');
   const choices = page.locator('#coupon-picker li button:enabled');
   await choices.first().click();
   await choices.first().click();
   await expect(page.locator('#rows .candidate')).toHaveCount(2);
   await page.locator('#submit').click();
+  await expect(page.locator('#result')).toContainText('Kuponlar tanımlandı', {timeout:10000});
+  await page.goto(overview);
   await expect(page.locator('#panel-coupons .coupon-choice:not(.is-cluster)')).toHaveCount(2, {timeout:10000});
   const initial = await summary();
-  const individualCoupons = initial.kuponlar.filter((k: any) => !k.kume_teklif_id);
+  const individualCoupons = initial.kuponlar.filter((k: any) => !k.kume_teklif_id && !k.kural_id);
   expect(individualCoupons).toHaveLength(2);
   const product = individualCoupons[0].urun_id;
   const account = VITRIN + '/magaza?hesap=1';
@@ -37,10 +139,9 @@ test('iki kupon, ortak kararlar, canlı sayaç ve otomatik vitrin puanları', as
   const cards = page.locator('#account-coupons .coupon-choice:not(.is-cluster)');
   await expect(cards).toHaveCount(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-  await cards.first().getByText('Yenisini iste').click();
+  await cards.first().getByRole('button', {name:'Reddet'}).click();
   await expect(cards).toHaveCount(1);
-  // Kabul etme otomatik olarak +3 puan ekler (atamalar tetikleyicisi)
-  await cards.first().getByText('Kabul et').click();
+  await cards.first().getByRole('button', {name:/Kabul et/}).click();
   await expect(page.locator('#store-accepted-list tbody tr')).toHaveCount(1);
   await expect(page.locator('#store-accepted-list tbody tr').first()).toContainText('Kullanılabilir');
   await page.goto(overview);
@@ -54,16 +155,16 @@ test('iki kupon, ortak kararlar, canlı sayaç ve otomatik vitrin puanları', as
   await page.reload();
   await expect(page.locator('#like-product')).toHaveAttribute('aria-pressed', 'true');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-  // Kabul (+3) + ürün görüntüleme (+2) + beğeni (+5) = +10; yenileme tekrar puan vermez
+  // Ürün görüntüleme (+2) + beğeni (+5) = +7; yenileme tekrar puan vermez
   const updated = await summary();
-  expect(updated.puan).toBe(initial.puan + 10 + Math.floor(updated.aktif_saniye / 60));
+  expect(updated.puan).toBe(Math.max(0, initial.puan + 7 + Math.floor(updated.aktif_saniye / 60) - updated.harcanan_puan));
   // Sepete ekleme (+4, tekil) ve tekrarında artmama
   await page.locator('#store-add-cart').click();
   await expect(page.locator('#store-action-status')).toContainText('sepete eklendi');
   await page.locator('#store-add-cart').click();
   await expect(page.locator('#store-action-status')).toContainText('sepete eklendi');
   const afterCart = await summary();
-  expect(afterCart.puan).toBe(initial.puan + 14 + Math.floor(afterCart.aktif_saniye / 60));
+  expect(afterCart.puan).toBe(Math.max(0, initial.puan + 11 + Math.floor(afterCart.aktif_saniye / 60) - afterCart.harcanan_puan));
   // Kabul edilen kuponun siparişte uygulanması (+10 sipariş +5 kuponlu bonus = +15) ve tek kullanımlık tüketilmesi
   await expect(page.locator('#applied-label')).toBeVisible();
   const minBtn = page.locator('#store-price-note button');
@@ -74,7 +175,7 @@ test('iki kupon, ortak kararlar, canlı sayaç ve otomatik vitrin puanları', as
   await expect(page.locator('#store-action-status')).toContainText('Kupon uygulandı. Ödenen tutar:');
   await expect(page.locator('#applied-label')).toBeHidden();
   const afterOrder = await summary();
-  expect(afterOrder.puan).toBe(initial.puan + 29 + Math.floor(afterOrder.aktif_saniye / 60));
+  expect(afterOrder.puan).toBe(Math.max(0, initial.puan + 26 + Math.floor(afterOrder.aktif_saniye / 60) - afterOrder.harcanan_puan));
   await expect(page.locator('#live-points-total')).toContainText(String(afterOrder.puan));
   await page.locator('#store-example').click();
   const productCards = page.locator('#product-coupons .coupon-choice:not(.is-cluster)');
@@ -107,7 +208,12 @@ test('canlı puan sayacı, otomatik kurallar ve örnek JSON veri yükleme', asyn
     sifre: process.env.VTYS_DEMO_ADMIN_SIFRE ?? '1234'
   }});
   expect(login.ok()).toBeTruthy();
-  const session = await page.request.post(VITRIN + '/simulasyon', {data: {ad_soyad: 'JSON Veri Testi'}});
+  const csrf = (await page.context().cookies(VITRIN)).find(cookie => cookie.name === 'vitrin_csrf');
+  expect(csrf).toBeDefined();
+  const session = await page.request.post(VITRIN + '/simulasyon', {
+    data: {ad_soyad: 'JSON Veri Testi'},
+    headers: {'X-CSRF-Token': csrf!.value},
+  });
   expect(session.ok()).toBeTruthy();
   const summary = async () => (await page.request.get(VITRIN + '/tanimli-kuponlar')).json();
   const before = await summary();
@@ -121,9 +227,9 @@ test('canlı puan sayacı, otomatik kurallar ve örnek JSON veri yükleme', asyn
   await expect(page.locator('#live-points-timer')).not.toHaveText(timerStart);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 
-  // Sayaç açılır paneli tüm kuralları gösterir
+  // Sayaç açılır paneli tüm aktif kuralları gösterir
   await page.locator('#store-points-pill').click();
-  await expect(page.locator('#live-points-rules li')).toHaveCount(7);
+  await expect(page.locator('#live-points-rules li')).toHaveCount(6);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 
   // 2. Simülasyon ekranında gerçek örnek JSON dosyasını yükle (+22 otomatik puan: 2 ürün +4, 2 sepet +8, 1 sipariş +10)
@@ -164,6 +270,7 @@ test('müşteri seçmeden küme kuponu tanımlama, onaylayan kullanır reddeden 
   await page.route('https://fonts.googleapis.com/**', route => route.fulfill({contentType:'text/css', body:''}));
 
   // 1. Bağımsız küme seçimi müşteri seçilmediğinde açılır
+  await page.route('**/altin-adaylar?*', route => route.fulfill({json:{kuponlar:[]}}));
   await page.goto('/#/kupon-girisi');
   await expect(page.locator('#current-customer')).toHaveText('Müşteri seçilmedi');
   await expect(page.locator('#target-mode')).toBeHidden();
@@ -239,7 +346,7 @@ test('müşteri seçmeden küme kuponu tanımlama, onaylayan kullanır reddeden 
   const simApprove = await simulateCustomer('Küme Onaylayan');
   expect(simApprove.ok()).toBeTruthy();
   await page.goto(VITRIN + '/magaza?hesap=1');
-  const approveCard = page.locator('#account-coupons .coupon-choice.is-cluster').filter({hasText:picked}).first();
+  const approveCard = page.locator('#account-coupons .coupon-choice.is-cluster').filter({hasText:sampleProduct.urun_adi}).first();
   await expect(approveCard).toBeVisible();
   await expect(approveCard).toContainText('Küme kuponu · Yeni');
   await approveCard.getByRole('button', { name: 'Onayla' }).click();
@@ -257,7 +364,7 @@ test('müşteri seçmeden küme kuponu tanımlama, onaylayan kullanır reddeden 
   const simReject = await simulateCustomer('Küme Reddeden');
   expect(simReject.ok()).toBeTruthy();
   await page.goto(VITRIN + '/magaza?hesap=1');
-  const rejectCard = page.locator('#account-coupons .coupon-choice.is-cluster').filter({hasText:picked}).first();
+  const rejectCard = page.locator('#account-coupons .coupon-choice.is-cluster').filter({hasText:sampleProduct.urun_adi}).first();
   await expect(rejectCard).toBeVisible();
   await rejectCard.getByRole('button', { name: 'Reddet' }).click();
   await expect(page.locator('#account-coupons')).toContainText('Kupon reddedildi');

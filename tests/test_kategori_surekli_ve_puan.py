@@ -149,6 +149,22 @@ class CategoryPersistentAndPointsTests(unittest.TestCase):
         inbox_after = puan.inbox(DSN, self.customer, self.choco_2)
         self.assertFalse(any(r.get("kural_id") == rule_id for r in inbox_after["kuponlar"]))
 
+    def test_rejecting_persistent_personal_coupon_ends_it_for_the_customer(self):
+        payload = {"hedef_turu": "kisi", "musteri_id": self.customer, "urun_kapsami": "kategori",
+                   "kategori_adi": "Çikolata", "surekli": True, "mevcutlari_atla": True,
+                   "kuponlar": [{"kupon_id": self.c_std,
+                                 "gecerlilik_baslangici": (self.now - timedelta(minutes=1)).isoformat()}]}
+        created = kapsamli_kupon.create_scoped_coupons(DSN, payload)
+        rule_id = created["kurallar"][0]["kural_id"]
+        self.assertEqual(kapsamli_kupon.create_scoped_coupons(DSN, payload)["tanimlanan"], 0)
+        self.assertEqual(puan.inbox(DSN, self.customer, self.choco_1)["kuponlar"][0]["kural_id"], rule_id)
+        decision = dict(islem="ret", musteri_id=self.customer, urun_id=self.choco_1, kural_id=rule_id)
+        self.assertEqual(puan.decide(DSN, decision, store=True)["karar"], "ret")
+        self.assertFalse(puan.inbox(DSN, self.customer, self.choco_2)["kuponlar"])
+        self.assertEqual(puan.inbox(DSN, self.customer)["harcanan_puan"], 0)
+        with self.assertRaises(OfferError):
+            puan.decide(DSN, dict(decision, islem="kabul"), store=True)
+
     def test_cluster_coupon_scope_from_creation_to_checkout(self):
         self.conn.execute("""
             INSERT INTO vtysp.musteri_uzay_koordinatlari(musteri_id,x,y,z,uniqueness_score,cluster_id)
@@ -292,9 +308,14 @@ class CategoryPersistentAndPointsTests(unittest.TestCase):
             puan.decide(DSN, {"islem": "kabul", "musteri_id": self.other, "urun_id": self.choco_1, "kural_id": r_high}, store=True)
 
         # 50 puanlık teklif esnek hak ile kabul edilir ve bakiye 0 olur
+        candidate = next(row for row in puan.inbox(DSN, self.other)["kuponlar"] if row["kural_id"] == r_flex)
+        self.assertEqual((candidate["puan_bedeli"], candidate["dusulecek_puan"]), (50, 40))
         ok = puan.decide(DSN, {"islem": "kabul", "musteri_id": self.other, "urun_id": self.choco_1, "kural_id": r_flex}, store=True)
         self.assertEqual(ok["kalan_puan"], 0)
         self.assertEqual(ok["harcanan_puan"], 40)
+        ledger = puan.inbox(DSN, self.other)["son_hareketler"]
+        spend = next(row for row in ledger if row["kural_kodu"] == "kupon_harcama")
+        self.assertEqual((spend["puan"], spend["kupon_bedeli"]), (-40, 50))
 
     def test_live_cluster_candidate_preview_without_publishing(self):
         # Test ürününü kuponlara bağla

@@ -22,6 +22,7 @@ async function yatayTasmaYok(page: Page) {
 
 test.describe('Panel gezintisi', () => {
   test('her ekran açılır, taşma ve konsol hatası yok', async ({ page }) => {
+    await page.route('https://fonts.googleapis.com/**', route => route.fulfill({ contentType: 'text/css', body: '' }));
     const hatalar = hatalariTopla(page);
     await page.goto('/?musteri=demo-musteri-001#/musteriler');
     await expect(page.locator('#customer-picker [data-customer]').first()).toBeVisible();
@@ -225,6 +226,64 @@ test.describe('Kupon girişi yönlendirmesi', () => {
     await expect(page.locator('#submit-hint')).toContainText('kategorinin tamamında');
   });
 
+  test('küme kategori tahmininden yalnız seçilen kupon tanımlanır', async ({ page }) => {
+    const coupons = [10, 20].map(discount => ({kupon_id:`test-${discount}`, kampanya_id:'test',
+      kombinasyon_id:`test-${discount}`, indirim_tutari:String(discount), minimum_sepet_tutari:'50.00', para_birimi:'TRY'}));
+    await page.route('https://fonts.googleapis.com/**', route => route.fulfill({contentType:'text/css', body:''}));
+    await page.route('**/kategoriler', route => route.fulfill({json:{kategoriler:[{kategori_adi:'Kahve', urun_sayisi:5}]}}));
+    await page.route('**/kuponlar?*', route => route.fulfill({json:{kuponlar:coupons}}));
+    await page.route('**/dmbgn/kume-aday-puanla', route => route.fulfill({json:{
+      kume_adi:'Yeni Müşteri', uye_sayisi:25, orneklenen_kisi_sayisi:5,
+      ornek_urun:{urun_id:'filtre-kahve', urun_adi:'Filtre Kahve'},
+      tahminler:coupons.map((coupon, index) => ({...coupon, urun_id:null, skor:index ? 0.32 : 0.61, kisi_sayisi:5})),
+    }}));
+    const published: unknown[] = [];
+    await page.route('**/kapsamli-kupon', route => {
+      published.push(route.request().postDataJSON());
+      return route.fulfill({json:{mesaj:'1 kupon tanımlandı.'}});
+    });
+
+    await page.goto('/#/tahminler');
+    await page.locator('#model-cluster').selectOption('1');
+    await page.getByRole('link', {name:'Kuponları puanla ve değerlendir'}).click();
+    await expect(page.locator('#target-cluster')).toHaveValue('1');
+    await page.getByRole('combobox', {name:'Ürün kategorisi'}).selectOption('Kahve');
+    await expect(page.getByRole('combobox', {name:/Ürün ara ve seç/})).toHaveValue('');
+    const gold = page.locator('#rows .candidate').filter({has:page.locator('.gold-candidate-badge:visible')});
+    await expect(gold).toHaveCount(2);
+    for (const card of await gold.all()) await card.getByRole('checkbox', {name:'İşleme al'}).uncheck();
+    for (const coupon of coupons) await page.getByRole('button', {name:`Adaya ekle · ${coupon.kupon_id}`}).click();
+    await expect(page.getByRole('button', {name:'Kümeye doğrudan tanımla'})).toBeEnabled();
+    const preview = page.waitForRequest(request => request.url().endsWith('/dmbgn/kume-aday-puanla'));
+    await page.getByRole('button', {name:'Kullanım olasılıklarını hesapla'}).click();
+    expect((await preview).postDataJSON()).toEqual({kume:1, kategori_adi:'Kahve',
+      adaylar:coupons.map(coupon => ({kupon_id:coupon.kupon_id, urun_id:null}))});
+
+    const results = page.getByRole('region', {name:'Küme kullanım olasılığı sonuçları'});
+    await expect(results).toContainText('Filtre Kahve');
+    await expect(results.getByRole('row').nth(1)).toContainText('%61');
+    await expect(results.getByRole('row').nth(2)).toContainText('%32');
+    const send = results.getByRole('button', {name:'Seçilenleri kümeye tanımla'});
+    await expect(send).toBeDisabled();
+    expect(published).toHaveLength(0);
+    await results.getByRole('checkbox').nth(1).check();
+    await send.click();
+    await expect(page.locator('#result')).toContainText('1 kupon tanımlandı.');
+    expect(published).toEqual([expect.objectContaining({hedef_turu:'kume', kume:1,
+      urun_kapsami:'kategori', kategori_adi:'Kahve', urun_id:null,
+      kuponlar:[expect.objectContaining({kupon_id:'test-20'})],
+    })]);
+    await expect(results.getByRole('checkbox')).toHaveCount(1);
+    await expect(results).toContainText('%61');
+    await expect(page.locator('#rows .candidate')).toHaveCount(4);
+    await page.reload();
+    await page.locator('#target-cluster').selectOption('1');
+    await page.getByRole('combobox', {name:'Ürün kategorisi'}).selectOption('Kahve');
+    await expect(page.locator('#rows .candidate')).toHaveCount(4);
+    for (const card of await gold.all()) await expect(card.getByRole('checkbox', {name:'İşleme al'})).not.toBeChecked();
+    await yatayTasmaYok(page);
+  });
+
   test('kaynak verisi olan müşteride uygun ürün ve kuponlar kendiliğinden gelir', async ({ page }) => {
     await page.goto(`/?musteri=${KAYNAKLI}#/kupon-girisi?model=1`);
     await expect(page.locator('#product-only-eligible')).toBeChecked();
@@ -240,6 +299,85 @@ test.describe('Kupon girişi yönlendirmesi', () => {
     await expect(page.locator('#coupon-picker [data-list] li').first()).toBeVisible();
   });
 
+  test('farklı ürünlerden tahmin adayları yenileme, müşteri değişimi ve tekrar girişte korunur', async ({ page }) => {
+    await page.route('https://fonts.googleapis.com/**', route => route.fulfill({ contentType: 'text/css', body: '' }));
+    await page.route('**/altin-adaylar?*', route => route.fulfill({json:{kuponlar:[]}}));
+    const customer = 'demo-musteri-001';
+    const predictions = `/?musteri=${customer}#/tahminler`;
+    await page.goto('/giris');
+    const signIn = async () => {
+      await page.getByLabel('E-posta').fill(process.env.VTYS_PERSONEL_KULLANICI ?? 'yonetici@kuponatolyesi.test');
+      await page.getByLabel('Şifre').fill(process.env.VTYS_PERSONEL_SIFRE ?? 'local-demo-only');
+      await page.getByRole('button', { name: 'Giriş yap' }).click();
+      await expect(page.getByRole('button', { name: 'Çıkış yap' })).toBeVisible();
+    };
+    await signIn();
+
+    const catalog = await page.request.get('/katalog?urunler=demo-urun-001,b02-urun');
+    expect(catalog.ok()).toBeTruthy();
+    const coupons = await catalog.json();
+    const products = ['demo-urun-001', 'b02-urun'].map(id => {
+      const coupon = coupons.find((row: {urun_id: string; atanabilir: boolean; altin_aday?: boolean}) =>
+        row.urun_id === id && row.atanabilir && !row.altin_aday);
+      expect(coupon).toBeDefined();
+      return coupon;
+    });
+    await page.route('**/musteri-tahminleri?*', route => {
+      if (new URL(route.request().url()).searchParams.get('musteri') !== customer) return route.continue();
+      return route.fulfill({json: {
+        tahmin_kosulari: products.map((coupon, index) => {
+          const candidate = {...coupon, skor: 0.5, tanimlanabilir: true};
+          return {
+            parti: {parti_id: `test-tahmin-${index}`, kaynak: 'dmbgn', satirlar: [candidate]},
+            adaylar: [candidate],
+            ozet: {urun_id: coupon.urun_id, urun_adi: coupon.urun_adi, skor_zamani: '2026-12-13T15:47:00+03:00',
+              toplam_tahmin: 1, en_yuksek_skor: candidate.skor},
+          };
+        }),
+      }});
+    });
+
+    await page.goto(predictions);
+    for (const product of products) {
+      const section = page.locator('.model-product').filter({has: page.getByRole('heading', {name: product.urun_adi, exact: true})});
+      await section.getByRole('button', {name: 'Adaya ekle'}).click();
+      await expect(section.getByRole('button', {name: 'Adaylarda'})).toBeDisabled();
+      await expect(page).toHaveURL(/#\/tahminler$/);
+    }
+    const picked = page.locator('#model-candidates tbody tr');
+    await expect(picked).toHaveCount(2);
+    await page.reload();
+    await expect(picked).toHaveCount(2);
+    await expect(page.locator('.model-product').getByRole('button', {name:'Adaylarda'})).toHaveCount(2);
+    await page.getByRole('link', {name:'Adayları düzenle'}).click();
+    const cards = page.locator('#rows .candidate');
+    await expect(cards).toHaveCount(2);
+    const end = cards.first().getByLabel('Geçerlilik bitişi');
+    await end.fill('2030-01-02');
+    await page.goto(`/?musteri=${KAYNAKSIZ}#/kupon-girisi`);
+    await expect(page.locator('#context-meta')).toContainText(KAYNAKSIZ);
+    await expect(cards).toHaveCount(0);
+
+    const logout = page.waitForResponse(response => new URL(response.url()).pathname === '/cikis');
+    await page.getByRole('button', { name: 'Çıkış yap' }).click();
+    expect((await logout).ok()).toBeTruthy();
+    await expect(page).toHaveURL(/\/giris$/);
+    await page.goto(predictions);
+    await expect(page).toHaveURL(/\/giris/);
+    await signIn();
+    await page.goto(predictions);
+    await page.getByRole('link', {name:'Adayları düzenle'}).click();
+    await expect(cards).toHaveCount(2);
+    await expect(end).toHaveValue('2030-01-02');
+    await cards.first().getByRole('button', {name:'Kaldır'}).click();
+    await page.reload();
+    await expect(cards).toHaveCount(1);
+    await page.goto(predictions);
+    await expect(picked).toHaveCount(1);
+    await expect(page.locator('.model-product').getByRole('button', {name:'Adaya ekle'})).toHaveCount(1);
+    await yatayTasmaYok(page);
+  });
+
   test('müşteri seçilmediyse tahminler küme seçimine göre yüklenir', async ({ page }) => {
     await page.goto('/#/tahminler');
     const clusters = page.locator('#model-cluster');
@@ -247,7 +385,7 @@ test.describe('Kupon girişi yönlendirmesi', () => {
     await clusters.selectOption({label:'Standart'});
     await expect(page.getByRole('heading', {name:'Küme tahminleri', exact:true})).toBeVisible();
     await expect(page.getByRole('heading', {name:'Kayıtlı küme teklifleri'})).toBeVisible();
-    await page.getByRole('link', {name:'Küme teklifi hazırla'}).click();
+    await page.getByRole('link', {name:'Kuponları puanla ve değerlendir'}).click();
     await expect(page.locator('#target-cluster')).toHaveValue('2');
     await yatayTasmaYok(page);
   });
@@ -265,15 +403,17 @@ test.describe('Kupon girişi yönlendirmesi', () => {
   });
 
   test('aday eklemeden gönderim ne yapılacağını söyler', async ({ page }) => {
+    await page.route('**/altin-adaylar?*', route => route.fulfill({json:{kuponlar:[]}}));
     await page.goto(`/?musteri=${KAYNAKLI}#/kupon-girisi?model=1`);
     await page.getByRole('button', { name: 'Tahmini hesapla ve kaydet' }).click();
-    await expect(page.locator('#result')).toContainText('En az bir kupon adayı ekleyin');
+    await expect(page.locator('#result')).toContainText('İşlem için en az bir kupon adayı işaretleyin.');
   });
 
   test('hesaplanan tahmin kaydedilir ve ekran yenilendiğinde görünür', async ({ page, request }) => {
     test.skip(!yazabilir, 'Veritabanına tahmin yazar. VTYS_E2E_YAZ=1 ile çalıştırın.');
     const durum = await (await request.get('/dmbgn/durum')).json();
     test.skip(!durum.hazir, 'Model servisi veya kaynak arşivi hazır değil.');
+    await page.route('**/altin-adaylar?*', route => route.fulfill({json:{kuponlar:[]}}));
     await page.goto(`/?musteri=${KAYNAKLI}#/kupon-girisi?model=1`);
     await page.locator('#coupon-picker [data-list] li button:not([disabled])').first().click();
     await page.getByRole('button', { name: 'Tahmini hesapla ve kaydet' }).click();
@@ -281,5 +421,7 @@ test.describe('Kupon girişi yönlendirmesi', () => {
     await expect(page.locator('#model-table-wrap .prob-cell').first()).toContainText('%');
     await page.reload();
     await expect(page.locator('#model-table-wrap .prob-cell').first()).toContainText('%');
+    await page.getByRole('link', {name:'Model tahmini yap'}).click();
+    await expect(page.locator('#rows .candidate')).toHaveCount(1);
   });
 });

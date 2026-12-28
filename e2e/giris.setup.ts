@@ -16,7 +16,13 @@ setup('yönetici girişi', async ({ page }) => {
   const form = page.locator('#form-giris');
   await form.getByLabel('E-posta').fill(process.env.VTYS_DEMO_ADMIN_EPOSTA ?? 'admin1@ornek.test');
   await form.getByLabel('Şifre').fill(process.env.VTYS_DEMO_ADMIN_SIFRE ?? '1234');
+  const signIn = page.waitForResponse(response => response.url() === `${VITRIN}/giris` && response.request().method() === 'POST');
   await form.getByRole('button', { name: 'Giriş yap' }).click();
-  await expect(page.locator('#store-active-pill')).toHaveText('Fatma Öztürk');
+  expect((await signIn).ok()).toBeTruthy();
+  const session = await page.request.get(`${VITRIN}/oturum`);
+  expect(session.ok()).toBeTruthy();
+  const profile = await session.json();
+  expect(profile.ad_soyad).toBeTruthy();
+  await expect(page.locator('#store-active-pill')).toHaveText(profile.ad_soyad);
   await page.context().storageState({ path: OTURUM });
 });

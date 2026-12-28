@@ -2,6 +2,7 @@
 import json
 import os
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
@@ -9,6 +10,8 @@ import psycopg
 from psycopg.rows import dict_row
 
 from autokdd import hesap, puan, vitrin
+from autokdd.katalog import gold_candidates
+from autokdd.teklif import OfferError
 
 DSN = os.environ.get("VTYS_TEST_DSN")
 SAMPLE_JSON = Path(__file__).resolve().parent.parent / "examples" / "vitrin_ornek_hareketler.json"
@@ -25,8 +28,7 @@ class AutoPointRulesTests(unittest.TestCase):
                 hesap.upsert_account(conn, admin, "1234", "personel")
             visit = hesap.open_visit(conn, cid, admin)
             start = puan.summary(conn, cid, "dmbgn-urun-0")
-            self.assertGreaterEqual(start["baslangic"], 1)
-            self.assertLessEqual(start["baslangic"], 100)
+            self.assertEqual(start["baslangic"], 50)
             self.assertEqual(start["puan"], start["baslangic"])
             self.assertEqual(len(start["kurallar"]), 6)  # kupon_kabul_edildi 025 ile kapatıldı
 
@@ -60,6 +62,51 @@ class AutoPointRulesTests(unittest.TestCase):
         finally:
             with psycopg.connect(DSN) as conn:
                 conn.execute("DELETE FROM vtysp.kullanicilar WHERE musteri_id=%s", (cid,))
+
+    def test_golden_candidates_and_personal_rejection(self):
+        suffix = uuid4().hex[:8]
+        customer, other = f"ret-{suffix}", f"puan-{suffix}"
+        product, second_product = f"altin-test-{suffix}", f"altin-ikinci-{suffix}"
+        with psycopg.connect(DSN) as conn:
+            conn.execute("INSERT INTO vtysp.kullanicilar(musteri_id) VALUES (%s),(%s)", (customer, other))
+            conn.execute("INSERT INTO vtysp.urunler(urun_id,ad) VALUES (%s,'Altın Aday Testi'),(%s,'İkinci Ürün')",
+                         (product, second_product))
+        self.assertEqual(puan.inbox(DSN, customer)["puan"], puan.inbox(DSN, other)["puan"])
+        self.assertEqual(puan.inbox(DSN, customer)["puan"], 50)
+        defaults = gold_candidates(DSN, product)
+        self.assertEqual(len(defaults), 2)
+        self.assertEqual(defaults, gold_candidates(DSN, product))
+        self.assertTrue({row["kupon_id"] for row in defaults}.isdisjoint(row["kupon_id"] for row in gold_candidates(DSN, second_product)))
+        self.assertEqual(len(gold_candidates(DSN)), 2)
+
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+        fields = ("urun_id", "kampanya_id", "kombinasyon_id", "kupon_id", "indirim_tutari", "minimum_sepet_tutari", "para_birimi")
+        rows = [dict({key: row[key] for key in fields}, musteri_id=customer, satir_anahtari=f"aday-{index}",
+                     gecerlilik_baslangici=(now - timedelta(minutes=1)).isoformat(),
+                     gecerlilik_bitisi=(now + timedelta(days=1)).isoformat()) for index, row in enumerate(defaults, 1)]
+        batch = {"teklif_kesimi": now.isoformat(), "satirlar": rows}
+        publish = dict(islem="tanimla", musteri_id=customer, urun_id=product, parti=batch, mevcutlari_atla=True)
+        puan.decide(DSN, publish)
+        self.assertIn("zaten tanımlı", puan.decide(DSN, publish)["mesaj"])
+        first, second = [row for row in puan.inbox(DSN, customer, product)["kuponlar"] if row.get("skor_id")]
+
+        decision = dict(islem="ret", musteri_id=customer, urun_id=product, skor_id=first["skor_id"])
+        rejection = puan.decide(DSN, decision, store=True)
+        with psycopg.connect(DSN) as conn:
+            self.assertEqual(conn.execute("SELECT karar FROM vtysp.teklifler WHERE teklif_id=%s",
+                                          (rejection["teklif_id"],)).fetchone(), ("ret",))
+        self.assertEqual([row["skor_id"] for row in puan.inbox(DSN, customer)["kuponlar"] if row.get("skor_id")],
+                         [second["skor_id"]])
+        self.assertEqual(puan.inbox(DSN, customer)["puan"], 50)
+        with self.assertRaises(OfferError):
+            puan.decide(DSN, dict(decision, islem="kabul"), store=True)
+
+        accepted = puan.decide(DSN, dict(decision, islem="kabul", skor_id=second["skor_id"]), store=True)
+        final = puan.inbox(DSN, customer)
+        entry = next(row for row in final["son_hareketler"] if row["kural_kodu"] == "kupon_harcama")
+        self.assertEqual(entry["puan"], -accepted["harcanan_puan"])
+        self.assertEqual(final["harcanan_puan"], -entry["puan"])
+        self.assertEqual(final["puan"], 50 + entry["puan"])
 
 
 if __name__ == "__main__":

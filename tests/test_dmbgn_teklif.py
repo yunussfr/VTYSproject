@@ -14,8 +14,10 @@ from autokdd.dmbgn_teklif import (
     RUN,
     eligible_coupons,
     preview_candidate_scores,
+    preview_cluster_scores,
     score_batch,
 )
+from autokdd.kapsamli_kupon import create_scoped_coupons
 from autokdd.katalog import products
 from autokdd.kume_teklif import cluster_scores
 from autokdd.musteri import customer_predictions, storefront_offer_source
@@ -212,3 +214,59 @@ class DmbgnRescoreOfferTests(unittest.TestCase):
             },
         )
         self.assertAlmostEqual(capped["tahminler"][0]["skor"], 0.90)
+
+    def test_cluster_category_preview_and_explicit_publish(self):
+        coupon = "kupon-b02-a"
+        category = "Tahmin testi " + uuid4().hex[:8]
+        customer = "cluster-preview-" + uuid4().hex[:8]
+        with psycopg.connect(DSN, row_factory=dict_row) as conn:
+            conn.execute("INSERT INTO vtysp.kullanicilar(musteri_id) VALUES (%s)", (customer,))
+            conn.execute("""
+                INSERT INTO vtysp.musteri_uzay_koordinatlari (musteri_id, x, y, z, uniqueness_score, cluster_id)
+                VALUES (%s, 0, 0, 0, 0.5, 2)
+            """, (customer,))
+            product = conn.execute("""
+                SELECT urun_id, kaynak_urun_id
+                FROM vtysp.urunler
+                WHERE kaynak = 'dmbgn' AND kaynak_urun_id ~ '^[0-9]+$'
+                ORDER BY urun_id LIMIT 1
+            """).fetchone()
+            self.assertIsNotNone(product)
+            conn.execute("UPDATE vtysp.urunler SET kategori_adi = %s WHERE urun_id = %s",
+                         (category, product["urun_id"]))
+            linked = conn.execute("""
+                SELECT 1 FROM vtysp.urun_kombinasyonlari uc
+                JOIN vtysp.kuponlar q USING (kombinasyon_id)
+                WHERE uc.urun_id = %s AND q.kupon_id = %s
+            """, (product["urun_id"], coupon)).fetchone()
+            self.assertIsNone(linked)
+            rules_before = conn.execute("SELECT count(*) AS n FROM vtysp.kapsamli_kuponlar").fetchone()["n"]
+
+        def predict(payload):
+            snapshot = payload["vitrin"]
+            self.assertEqual(snapshot["davranislar"][-1]["urun_kaynak_id"], int(product["kaynak_urun_id"]))
+            self.assertEqual([item["kupon_id"] for item in snapshot["kuponlar"]], [coupon])
+            return {"tahminler": [{"skor": 0.03}]}
+
+        result = preview_cluster_scores(DSN, 2, [{"kupon_id": coupon}], predictor=predict,
+                                        sample_size=1, category=category)
+        self.assertEqual(result["ornek_urun"]["urun_id"], product["urun_id"])
+        self.assertEqual(result["orneklenen_kisi_sayisi"], 1)
+        score, = result["tahminler"]
+        self.assertEqual(score["kupon_id"], coupon)
+        self.assertIsNone(score["urun_id"])
+        self.assertAlmostEqual(score["skor"], 0.60)
+        with psycopg.connect(DSN, row_factory=dict_row) as conn:
+            self.assertEqual(conn.execute("SELECT count(*) AS n FROM vtysp.kapsamli_kuponlar").fetchone()["n"], rules_before)
+
+        now = datetime.now(timezone.utc)
+        published = create_scoped_coupons(DSN, {
+            "hedef_turu": "kume", "kume": 2, "urun_kapsami": "kategori", "kategori_adi": category,
+            "kuponlar": [{"kupon_id": score["kupon_id"],
+                          "gecerlilik_baslangici": (now - timedelta(minutes=1)).isoformat(),
+                          "gecerlilik_bitisi": (now + timedelta(days=1)).isoformat()}],
+        })
+        rule, = published["kurallar"]
+        self.assertIsNone(rule["urun_id"])
+        self.assertEqual(rule["kategori_adi"], category)
+        self.assertIn(rule["kural_id"], [item.get("kural_id") for item in inbox(DSN, customer, product["urun_id"])["kuponlar"]])
