@@ -41,8 +41,7 @@
     <p class="nav-label" id="nav-customer-label">Seçili müşteri</p>
     <a href="#/genel" data-route="genel"><svg class="icon" aria-hidden="true"><use href="#i-overview"/></svg>Genel bakış</a>
     <a href="#/kupon-girisi" data-route="kupon-girisi"><svg class="icon" aria-hidden="true"><use href="#i-ticket"/></svg>Kupon girişi<span class="count" id="nav-count-candidates" hidden></span></a>
-    <a href="#/kayitli" data-route="kayitli"><svg class="icon" aria-hidden="true"><use href="#i-archive"/></svg>Kayıtlı adaylar<span class="count" id="nav-count-saved" hidden></span></a>
-    <a href="#/tahminler" data-route="tahminler"><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg>Model tahminleri<span class="count" id="nav-count-model" hidden></span></a>
+    <a href="#/kupon-gecmisi" data-route="kupon-gecmisi"><svg class="icon" aria-hidden="true"><use href="#i-archive"/></svg>Kupon işlem geçmişi</a>
   </nav>
   <div class="sidebar-foot">
     <a id="nav-store" href="/magaza" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-store"/></svg>Mağaza vitrini<svg class="icon icon-sm" aria-hidden="true"><use href="#i-external"/></svg></a>
@@ -209,6 +208,7 @@
         <div>
           <h1 id="h-kupon">Kupon girişi</h1>
         </div>
+        <a class="btn" id="coupon-model-toggle" href="#/kupon-girisi?model=1" hidden>Olasılık hesapla</a>
       </div>
       <p class="service-status" id="dmbgn-service-status" role="status" hidden>Model servisi denetleniyor…</p>
       <form id="form" class="card" novalidate>
@@ -216,23 +216,19 @@
           <li>
             <div class="step-head"><span class="step-num">1</span><h2>Kupon kapsamı, hedef ve ürün seçimi</h2></div>
             <div class="flow-modes" id="coupon-flow-modes" role="tablist" aria-label="Kupon oluşturma adımları" hidden>
-              <button type="button" class="flow-mode-card is-active" data-flow="kisi" role="tab" aria-selected="true">
-                <strong>1. Kişiye özel kuponlar</strong>
-                <span>Seçili müşteriye özel tanımla</span>
-              </button>
-              <button type="button" class="flow-mode-card" data-flow="kategori" role="tab" aria-selected="false">
-                <strong>2. Ürün çeşitlerine özel</strong>
+              <button type="button" class="flow-mode-card is-active" data-flow="kategori" role="tab" aria-selected="true">
+                <strong>1. Ürün çeşitlerine özel</strong>
                 <span>Kategori seçip tüm kategoriye ya da içinden bir ürüne tanımla</span>
               </button>
               <button type="button" class="flow-mode-card" data-flow="surekli" role="tab" aria-selected="false">
-                <strong>3. Sürekli (kalıcı) kuponlar</strong>
+                <strong>2. Sürekli (kalıcı) kuponlar</strong>
                 <span>Belirli tarihe kadar veya süresiz sürekli geçerli kupon</span>
               </button>
             </div>
             <div class="settings settings-target" style="margin-top:var(--space-4)">
               <label id="target-mode-label">Kupon alıcısı<select id="target-mode">
                 <option value="manual">Müşterinin kendisine</option>
-                <option value="everyone" hidden>Tüm müşterilere (Herkese açık)</option>
+                <option value="everyone">Tüm müşterilere (Herkese açık)</option>
               </select></label>
               <label id="cluster-label" hidden>Küme<select id="target-cluster"><option value="">Küme seçin</option><option value="0">Premium · Sadık Müşteri Kümesi</option><option value="1">Yeni Müşteri Kümesi</option><option value="2">Standart Müşteri Kümesi</option></select></label>
               <label id="product-scope-label" hidden>Uygulama kapsamı<select id="product-scope-mode">
@@ -300,80 +296,56 @@
         <div id="offer-scores"></div>
         <div id="offer-box"></div>
       </section>
-      <section class="card" id="accepted-cluster-section" aria-labelledby="accepted-cluster-title" style="margin-top:var(--space-6)">
-        <div class="card-head"><div><h2 id="accepted-cluster-title">Kupon tanımları ve kararlar</h2>
-          <p id="history-hint"></p></div>
-          <div class="history-controls">
-            <label>Göster<select id="history-scope">
-              <option value="">Tümü (Kişisel, küme ve kurallar)</option><option value="kisi">Yalnız kişisel</option>
-              <option value="kume">Yalnız küme</option>
-              <option value="kural">Kategori / Sürekli</option>
-              <option value="tum" hidden>Tüm müşteriler</option>
-            </select></label>
-            <button id="history-refresh" type="button" class="btn-sm">Yenile</button>
-          </div>
-        </div>
-        <div id="accepted-cluster-offers" aria-live="polite"><p class="card-body muted">Teklifler yükleniyor…</p></div>
-      </section>
     </section>
 
-    <!-- Kayıtlı adaylar -->
-    <section class="view" data-view="kayitli" aria-labelledby="h-kayitli" tabindex="-1" hidden>
+    <section class="view" data-view="kupon-gecmisi" aria-labelledby="h-gecmis" tabindex="-1" hidden>
       <div class="page-head">
         <div>
-          <h1 id="h-kayitli">Kayıtlı adaylar</h1>
-          <p>Bu müşteri için kaydedilen kupon adayları. Tahmini olan bir partiden teklif akışını başlatabilirsiniz.</p>
+          <h1 id="h-gecmis">Kupon işlem geçmişi</h1>
+          <p id="history-hint"></p>
         </div>
-        <span class="badge" id="saved-manual-count"></span>
+        <a class="btn" href="#/kupon-girisi">Kupon girişine git</a>
       </div>
-      <div class="stack" data-needs-customer>
-        <div class="card" id="saved-manual-section">
-          <div id="saved-manual-list" aria-live="polite"></div>
+      <div class="stack">
+        <div class="card card-pad history-controls">
+          <label>Kapsam<select id="history-scope">
+            <option value="">Tüm işlemler</option>
+            <option value="kisi">Bireysel kuponlar</option>
+            <option value="kume">Küme kuponları</option>
+            <option value="tum" hidden>Tüm müşteriler</option>
+          </select></label>
+          <label id="history-cluster-label" hidden>Küme<select id="history-cluster"><option value="">Tüm kümeler</option></select></label>
+          <label>Kategori<select id="history-category"><option value="">Tüm kategoriler</option></select></label>
+          <label>Durum<select id="history-status">
+            <option value="">Tüm durumlar</option>
+            <option value="kabul" hidden>Önceden kabul edilenler</option>
+            <option value="aktif">Aktif ve bekleyenler</option>
+            <option value="pasif">Süresi dolan ve pasifler</option>
+          </select></label>
+          <button id="history-refresh" type="button" class="btn-sm">Yenile</button>
         </div>
-        <div id="saved-manual-offer"></div>
-      </div>
-    </section>
-
-    <!-- Model tahminleri -->
-    <section class="view" data-view="tahminler" aria-labelledby="model-predictions-title" tabindex="-1" hidden>
-      <div class="page-head">
-        <div>
-          <h1 id="model-predictions-title">Model tahminleri</h1>
-          <p id="model-page-context"></p>
-        </div>
-        <button type="button" class="btn" id="model-clear-customer" hidden>Müşteri seçimini kaldır</button>
-      </div>
-      <div class="stack" id="model-predictions" hidden>
-        <div id="model-summary" class="model-summary" hidden></div>
-        <div class="stack" id="model-table-wrap" aria-live="polite">Model tahminleri yükleniyor…</div>
-        <div id="model-alternatives"></div>
-        <section class="card" aria-labelledby="model-candidates-title">
-          <div class="card-head">
-            <h2 id="model-candidates-title">Kupon adayları <span class="badge badge-primary" id="model-candidate-count">0</span></h2>
-            <a class="btn" id="model-candidate-entry" href="#/kupon-girisi" hidden>Adayları düzenle</a>
-          </div>
-          <div class="card-body" id="model-candidates" aria-live="polite"></div>
+        <section class="card" aria-labelledby="history-transactions-title">
+          <div class="card-head"><div><h2 id="history-transactions-title">Kupon tanımları ve kararlar</h2>
+            <p id="history-transactions-note">Halihazırda aktif, bekleyen ve geçmiş kupon teklifleri (son 100 işlem)</p></div></div>
+          <div id="accepted-cluster-offers" aria-live="polite"></div>
+          <div id="history-offer" class="card-body" hidden></div>
         </section>
-      </div>
-      <div class="stack" id="model-cluster-panel" hidden>
-        <div class="card card-pad model-cluster-controls">
-          <label class="model-selector">Müşteri kümesi
-            <select id="model-cluster"><option value="">Küme seçin</option></select>
-          </label>
-          <a id="model-cluster-entry" class="btn" href="#/kupon-girisi" hidden>Kuponları puanla ve değerlendir</a>
-        </div>
-        <p id="model-cluster-status" class="muted" role="status"></p>
-        <div id="model-cluster-results" class="stack" hidden>
-          <section class="card">
-            <div class="card-head"><h2>Küme tahminleri</h2></div>
-            <div id="model-cluster-table"></div>
-          </section>
-          <section class="card">
-            <div class="card-head"><h2>Kayıtlı küme teklifleri</h2></div>
-            <div id="model-cluster-history"></div>
-          </section>
-          <div id="model-cluster-offer" hidden></div>
-        </div>
+        <section class="card" aria-labelledby="history-ranking-title">
+          <div class="card-head">
+            <div><h2 id="history-ranking-title">Kupon kabul sıralaması</h2>
+              <p id="history-ranking-note">Aynı kişi bir kuponu birden fazla kez kabul ederse kişi sayısında bir kez sayılır.</p></div>
+            <label class="history-sort" id="history-sort-label">Sırala<select id="history-sort">
+              <option value="kisi">En çok kişinin kabul ettiği</option>
+              <option value="kabul">En çok kabul alan</option>
+              <option value="son">En son kabul edilen</option>
+            </select></label>
+          </div>
+          <div id="history-ranking" aria-live="polite"></div>
+        </section>
+        <details class="card card-pad" id="history-calculations" hidden>
+          <summary>Önceki olasılık hesaplamaları</summary>
+          <div id="history-previews" aria-live="polite"></div>
+        </details>
       </div>
     </section>
 
@@ -388,8 +360,8 @@
 
 <template id="candidate">
 <section class="candidate">
-<div class="line"><div class="candidate-summary"><strong></strong><span class="badge badge-primary gold-candidate-badge" hidden>Altın aday</span><small class="assignment-count"></small></div><button type="button" class="remove">Kaldır</button></div>
-<label class="inline-check"><input type="checkbox" name="selected"> İşleme al</label>
+<div class="line"><div class="candidate-summary"><strong></strong><span class="badge badge-primary gold-candidate-badge" hidden>Altın aday</span><small class="assignment-count"></small></div><div class="candidate-actions"><button type="button" class="btn-sm toggle-gold"></button><button type="button" class="remove">Kaldır</button></div></div>
+<label class="inline-check candidate-selection"><input type="checkbox" name="selected"> <span>İşleme al</span></label>
 <div class="fields">
 <input type="hidden" name="kupon_id"><input type="hidden" name="kampanya_id">
 <label>Kupon kodu<input class="coupon-code-view" readonly></label>

@@ -274,10 +274,15 @@ main.content{padding:var(--space-8);max-width:1280px}
 .catalog-list li .offer-sources{margin-top:var(--space-1)}
 #rows{display:flex;flex-direction:column;gap:var(--space-3)}
 .candidate{padding:var(--space-4) var(--space-5);border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface)}
-.candidate .line{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3)}
+.candidate .line{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--space-2) var(--space-3)}
 .candidate-summary{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2) var(--space-3)}
+.candidate-actions{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2)}
+.candidate .toggle-gold{white-space:nowrap}
+.candidate.is-gold .toggle-gold{border-color:var(--color-primary);color:var(--color-primary);background:var(--color-primary-soft)}
 .candidate-summary strong{font-size:var(--text-md)}
 .candidate-summary small{color:var(--color-text-muted)}
+.candidate.is-gold .candidate-selection{padding:.5rem .75rem;border:1px solid var(--color-border);border-radius:var(--radius-sm);cursor:pointer}
+.candidate.is-gold:has([name=selected]:checked) .candidate-selection{background:var(--color-primary-soft);border-color:var(--color-primary)}
 .candidate .fields{display:grid;gap:var(--space-3) var(--space-4);grid-template-columns:repeat(4,minmax(0,1fr));margin-top:var(--space-4)}
 .candidate .fields .wide{grid-column:span 2}
 .submit-bar{position:sticky;bottom:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);flex-wrap:wrap;margin-top:var(--space-4);padding:var(--space-4) var(--space-6);border-top:1px solid var(--color-border);background:rgba(255,255,255,.96);border-radius:0 0 var(--radius-lg) var(--radius-lg)}
@@ -303,10 +308,10 @@ main.content{padding:var(--space-8);max-width:1280px}
 .score-line .prob-cell{min-width:220px}
 
 /* Model tahminleri */
-.existing-coupons{margin-top:var(--space-4);padding:var(--space-4);border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface-subtle)}
+.existing-coupons{margin-top:var(--space-4);padding:var(--space-4);border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface-2)}
 .existing-coupons-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);flex-wrap:wrap;margin-bottom:var(--space-3)}
 .existing-coupons-head h3{font-size:var(--text-sm);font-weight:650;margin:0}
-.existing-coupons-list{display:grid;gap:var(--space-2)}
+.existing-coupons-list{display:grid;gap:var(--space-2);max-height:280px;overflow-y:auto}
 .existing-coupon-row{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);flex-wrap:wrap;padding:var(--space-2) var(--space-3);border:1px solid var(--color-border);border-radius:var(--radius-sm);background:var(--color-surface);font-size:var(--text-sm)}
 .existing-coupon-row.is-product{border-color:var(--color-primary)}
 .existing-coupon-meta{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2)}
@@ -452,10 +457,10 @@ main.content{padding:var(--space-8);max-width:1280px}
 .accept-notification{position:fixed;right:var(--space-6);bottom:var(--space-6);z-index:var(--z-dialog);padding:var(--space-3) var(--space-5);border-radius:var(--radius-md);background:var(--color-primary);color:var(--color-on-primary);font-weight:650;box-shadow:var(--shadow-lg)}
 .accept-notification[hidden]{display:none}
 
-/* 3 adımlı kupon kapsamı mod kartları ve sürekli kupon ayarları */
+/* 2 adımlı kupon kapsamı mod kartları ve sürekli kupon ayarları */
 .flow-modes {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   margin-top: var(--space-4);
 }

@@ -35,12 +35,15 @@ const campaignName = id => String(id).startsWith('altin-aday-') ? CAMPAIGN_LABEL
 const CAMPAIGN_CODES = {'genel-sepet':'GENEL', 'demo-c0':'KIS', 'demo-c1':'HAFTA', 'demo-c2':'KAHVALTI', 'demo-c3':'SEPET',
   'b02-standart':'HOSGELDIN', 'b02-puan':'SADAKAT'};
 function couponCode(id, campaign) {
-  const gold = String(id).match(/^altin-(\d+)(?:-|$)/);
+  const raw = String(campaign).startsWith('altin-aday-')
+    ? String(id || '').replace(/-[0-9a-f]{32}$/, '')
+    : String(id || '');
+  const gold = raw.match(/^altin-(\d+)(?:-|$)/);
   if (gold) return 'ALTIN' + gold[1];
-  if (String(id).startsWith('puan-')) return 'PUAN' + String(id).split('-').at(-1);
-  const digits = String(id || '').match(/(\d+)$/);
+  if (raw.startsWith('puan-')) return 'PUAN' + raw.split('-').at(-1);
+  const digits = raw.match(/(\d+)$/);
   const prefix = CAMPAIGN_CODES[campaign] || 'KUPON';
-  return digits ? prefix + digits[1].padStart(3, '0') : String(id || '');
+  return digits ? prefix + digits[1].padStart(3, '0') : raw;
 }
 // Müşteri kimliği veride kalır; ekranda numara olarak gösterilir.
 const customerNumber = id => String(id || '').startsWith('dmbgn-') ? 'No. ' + id.slice(6) : id ? 'Mağaza hesabı' : '';
@@ -257,7 +260,7 @@ function paintPoints(root, data) {
   const parts = [
     data.puan + ' puan',
     data.urun_sayisi + ' ürün',
-    data.begeni_sayisi + ' beğeni',
+    (data.aktif_begeni_sayisi ?? data.begeni_sayisi) + ' beğeni',
   ];
   if (data.sepet_sayisi != null) parts.push(data.sepet_sayisi + ' sepet');
   if (data.siparis_sayisi != null) parts.push(data.siparis_sayisi + ' sipariş');
@@ -302,6 +305,7 @@ async function showInbox(root, customer, product = '', result = {}, actionReques
     root.replaceChildren();
     root.dataset.customer = customer;
     root.dataset.product = product;
+    delete root.dataset.offerIndex;
     root.inboxPoints = null;
   }
   const request = Symbol();
@@ -316,6 +320,8 @@ async function showInbox(root, customer, product = '', result = {}, actionReques
     root.inboxPoints = data.kuponlar.some(row => row.alinabilir === false || row.esnek) ? Number(data.puan) : null;
     document.dispatchEvent(new CustomEvent('puan-guncellendi', { detail: data }));
     const maxSteps = Number(data.teklif_hakki || 5);
+    const usedSteps = id => Number(data.kullanilan_teklif_haklari?.[id] ?? 0);
+    const remainingSteps = id => Math.max(0, maxSteps - usedSteps(id));
     const status = node('p', result.mesaj || '', result.hak_doldu ? 'status-note' : '');
     const cards = node('div', '', 'coupon-choices');
     const capText = data.esnek_ust_sinir != null ? ' · Esnek üst sınır: ' + data.esnek_ust_sinir + ' puan' : '';
@@ -328,12 +334,16 @@ async function showInbox(root, customer, product = '', result = {}, actionReques
     }
     if (store && product) {
       const like = document.getElementById('like-product');
-      like.disabled = data.begenildi;
+      like.disabled = Boolean(like.dataset.pending);
       like.setAttribute('aria-pressed', String(data.begenildi));
-      like.textContent = data.begenildi ? '♥ Beğendiniz' : '♡ Ürünü beğen';
+      like.textContent = data.begenildi ? '♥ Beğeniyi kaldır' : '♡ Ürünü beğen';
+      const example = document.getElementById('store-example');
+      example.dataset.exhausted = String(remainingSteps(product) === 0);
+      example.disabled = Boolean(example.dataset.pending) || remainingSteps(product) === 0;
     }
     if (!data.kuponlar.length) {
       cards.append(node('p', 'Karar bekleyen geçerli kupon yok.', 'muted'));
+      if (store && product) cards.append(node('p', 'Kalan hak: ' + remainingSteps(product) + ' / ' + maxSteps, 'muted'));
       return;
     }
 
@@ -366,7 +376,7 @@ async function showInbox(root, customer, product = '', result = {}, actionReques
       return cost + ' puan';
     };
 
-    const buildCard = (row, {isStepper = false, stepIndex = 0, stepTotal = 1} = {}) => {
+    const buildCard = row => {
       const isRule = Boolean(row.kural_id);
       const isCluster = Boolean(row.kume_teklif_id);
       const next = result.skor_id === row.skor_id || result.parti_id === row.parti_id;
@@ -432,9 +442,10 @@ async function showInbox(root, customer, product = '', result = {}, actionReques
         starBtn.onclick = () => runAction(row, 'yildizla', extraBase, cards);
         actions.append(starBtn);
 
-        const nextBtn = node('button', isStepper && stepTotal >= maxSteps ? 'Hak doldu (' + stepTotal + '/' + maxSteps + ')' : 'Yenisini iste');
+        const exhausted = remainingSteps(row.urun_id) === 0;
+        const nextBtn = node('button', exhausted ? 'Hak doldu (' + maxSteps + '/' + maxSteps + ')' : 'Yenisini iste');
         nextBtn.type = 'button';
-        nextBtn.disabled = isStepper && (stepTotal >= maxSteps || Boolean(result.hak_doldu));
+        nextBtn.disabled = exhausted;
         nextBtn.onclick = () => runAction(row, 'yeni', extraBase, cards);
         actions.append(nextBtn);
       }
@@ -451,6 +462,9 @@ async function showInbox(root, customer, product = '', result = {}, actionReques
 
     for (const row of specialRows) {
       cards.append(buildCard(row));
+    }
+    if (store && product && !personalRows.length) {
+      cards.append(node('p', 'Kalan hak: ' + remainingSteps(product) + ' / ' + maxSteps, 'muted'));
     }
 
     if (store && product && personalRows.length) {
@@ -469,7 +483,7 @@ async function showInbox(root, customer, product = '', result = {}, actionReques
       const renderStepper = () => {
         stepper.replaceChildren();
         const activeRow = personalRows[currentIdx];
-        const remaining = Math.max(0, maxSteps - personalRows.length);
+        const remaining = remainingSteps(product);
         const nav = node('div', '', 'offer-stepper-nav');
         const prevBtn = node('button', '← Önceki teklif');
         prevBtn.type = 'button';
@@ -485,7 +499,7 @@ async function showInbox(root, customer, product = '', result = {}, actionReques
         nextBtn.onclick = () => { currentIdx++; root.dataset.offerIndex = String(currentIdx); renderStepper(); };
 
         nav.append(prevBtn, info, nextBtn);
-        stepper.append(nav, buildCard(activeRow, {isStepper: true, stepIndex: currentIdx, stepTotal: personalRows.length}));
+        stepper.append(nav, buildCard(activeRow));
 
         if (personalRows.length > 1 || personalRows.some(r => r.yildizli)) {
           const compare = node('div', '', 'offer-compare');
