@@ -1,5 +1,6 @@
 """PostgreSQL catalog and assignment counts used by the manual entry form."""
 from unicodedata import normalize
+from uuid import NAMESPACE_URL, uuid5
 
 from psycopg.rows import dict_row
 
@@ -18,7 +19,8 @@ def catalog_rows(conn, products, after="", search="", limit=None, customer="", c
         return query(cursor, "katalog_kombinasyonlari", """
             SELECT u.urun_id, u.ad AS urun_adi, k.kampanya_id, k.kombinasyon_id, q.kupon_id,
                    k.indirim_tutari::text AS indirim_tutari,
-                   k.minimum_sepet_tutari::text AS minimum_sepet_tutari, c.para_birimi, c.aktif, q.atanabilir
+                   k.minimum_sepet_tutari::text AS minimum_sepet_tutari, c.para_birimi, c.aktif, q.atanabilir,
+                   coalesce(uc.esleme_kaynagi = 'altin_aday', false) AS altin_aday
             FROM vtysp.urun_kombinasyonlari uc
             JOIN vtysp.urunler u USING (urun_id)
             JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
@@ -68,6 +70,53 @@ def form_catalog(dsn, products):
     return [dict(row, atanan_musteri=counts.get(row["kombinasyon_id"], 0)) for row in rows if row["aktif"]]
 
 
+def gold_candidates(dsn, product=""):
+    if not dsn:
+        return []
+    with db_connect(dsn, row_factory=dict_row) as conn:
+        templates = conn.execute("""
+            SELECT q.kupon_id, q.kombinasyon_id, k.kampanya_id, c.para_birimi,
+                   k.indirim_tutari::text, k.minimum_sepet_tutari::text
+            FROM vtysp.altin_adaylar a
+            JOIN vtysp.kuponlar q USING (kupon_id)
+            JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
+            JOIN vtysp.kampanyalar c USING (kampanya_id)
+            WHERE q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari
+            ORDER BY a.sira
+        """).fetchall()
+        if not product:
+            return [dict(template, altin_aday=True) for template in templates]
+
+        item = conn.execute("SELECT ad FROM vtysp.urunler WHERE urun_id=%s FOR KEY SHARE", (product,)).fetchone()
+        if not item:
+            raise ValueError("Ürün bulunamadı.")
+        suffix = uuid5(NAMESPACE_URL, f"vtys/altin/{product}").hex
+        campaign = "altin-aday-" + suffix
+        conn.execute("""
+            INSERT INTO vtysp.kampanyalar (kampanya_id,para_birimi,aktif,butce)
+            SELECT %s,para_birimi,aktif,10000000 FROM vtysp.kampanyalar WHERE kampanya_id='altin-aday'
+            ON CONFLICT DO NOTHING
+        """, (campaign,))
+        rows = []
+        for template in templates:
+            code = template["kupon_id"] + "-" + suffix
+            conn.execute("""
+                INSERT INTO vtysp.kombinasyonlar (kombinasyon_id,kampanya_id,indirim_tutari,minimum_sepet_tutari)
+                VALUES (%s,%s,%s::numeric,%s::numeric) ON CONFLICT DO NOTHING
+            """, (code, campaign, template["indirim_tutari"], template["minimum_sepet_tutari"]))
+            conn.execute("""
+                INSERT INTO vtysp.kuponlar (kupon_id,kombinasyon_id,atanabilir)
+                VALUES (%s,%s,true) ON CONFLICT DO NOTHING
+            """, (code, code))
+            conn.execute("""
+                INSERT INTO vtysp.urun_kombinasyonlari (urun_id,kombinasyon_id,esleme_kaynagi)
+                VALUES (%s,%s,'altin_aday') ON CONFLICT DO NOTHING
+            """, (product, code))
+            rows.append(code)
+        available = {row["kupon_id"]: row for row in catalog_rows(conn, product, search=campaign)}
+        return [available[code] for code in rows if code in available]
+
+
 def categories(dsn):
     """Ürün kategorilerini ve her kategorideki ürün sayısını döndürür."""
     if not dsn:
@@ -93,12 +142,14 @@ def category_coupons(dsn, category="", after="", search="", limit=20):
                    q.kupon_id, k.kombinasyon_id, k.kampanya_id,
                    k.indirim_tutari::text AS indirim_tutari,
                    k.minimum_sepet_tutari::text AS minimum_sepet_tutari,
-                   c.para_birimi, c.aktif, q.atanabilir
+                   c.para_birimi, c.aktif, q.atanabilir, a.kupon_id IS NOT NULL AS altin_aday
             FROM vtysp.kuponlar q
             JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
             JOIN vtysp.kampanyalar c USING (kampanya_id)
+            LEFT JOIN vtysp.altin_adaylar a USING (kupon_id)
             WHERE q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari
               AND c.kampanya_id NOT LIKE 'puan-%%'
+              AND (c.kampanya_id NOT LIKE 'altin-aday%%' OR a.kupon_id IS NOT NULL)
               AND q.kupon_id > %(after)s
               AND (%(search)s = ''
                    OR strpos(lower(q.kupon_id), lower(%(search)s)) > 0

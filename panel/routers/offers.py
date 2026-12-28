@@ -10,8 +10,8 @@ from autokdd.dmbgn_teklif import (
     eligible_samples,
     live_input_readiness,
     model_status,
-    preview_candidate_scores,
     preview_cluster_scores,
+    preview_customer_scope,
     score_batch,
 )
 from autokdd.kapsamli_kupon import create_scoped_coupons, deactivate_scoped_coupon
@@ -89,9 +89,9 @@ def get_accepted_cluster_offers(request: Request):
 
 
 @router.get("/kume-tahminleri")
-def get_cluster_predictions(request: Request, kume: int | None = Query(None, ge=0, le=2)):
+def get_cluster_predictions(request: Request, kume: int | None = Query(None, ge=0, le=2), haric_urun: str = ""):
     require_staff(request)
-    return cluster_predictions(get_dsn(request), kume)
+    return cluster_predictions(get_dsn(request), kume, excluded_product=haric_urun)
 
 
 @router.get("/kupon-gecmisi")
@@ -128,14 +128,16 @@ def post_dmbgn_score(payload: DmbgnScoreRequest, request: Request):
 def post_dmbgn_preview(payload: CandidatePreviewRequest, request: Request):
     require_staff(request)
     body = payload.model_dump()
-    return preview_candidate_scores(get_dsn(request), body["musteri_id"], body["adaylar"])
+    return preview_customer_scope(get_dsn(request), body["musteri_id"], body["adaylar"], body["kategori_adi"])
 
 
 @router.post("/dmbgn/kume-aday-puanla")
 def post_dmbgn_cluster_preview(payload: ClusterCandidatePreviewRequest, request: Request):
     require_staff(request)
-    body = payload.model_dump()
-    return preview_cluster_scores(get_dsn(request), body["kume"], body["adaylar"])
+    return preview_cluster_scores(
+        get_dsn(request), payload.kume, [item.model_dump() for item in payload.adaylar],
+        category=payload.kategori_adi,
+    )
 
 
 @router.post("/tanimli-kuponlar")

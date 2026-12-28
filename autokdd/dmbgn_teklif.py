@@ -416,7 +416,7 @@ def _product_behavior_event(product_row, cutoff_iso):
     }
 
 
-def preview_candidate_scores(dsn, customer_id, items, predictor=_predict):
+def preview_candidate_scores(dsn, customer_id, items, predictor=_predict, *, category_scenario=False):
     """Seçilen kupon adaylarını müşteriye kupon tanımlamadan gerçek DMBGN modeliyle puanlar."""
     if not dsn:
         raise ModelUnavailable("Model puanlaması için PostgreSQL bağlantısı gerekli.")
@@ -445,19 +445,24 @@ def preview_candidate_scores(dsn, customer_id, items, predictor=_predict):
 
     with db_connect(dsn, row_factory=dict_row) as conn:
         catalog = conn.execute("""
-            SELECT uc.urun_id, u.ad AS urun_adi, u.kaynak, u.kaynak_urun_id,
+            SELECT u.urun_id, u.ad AS urun_adi, u.kaynak, u.kaynak_urun_id,
                    u.kategori_id, u.marka_id, u.fiyat_seviyesi,
                    q.kupon_id, q.kaynak_kupon_id, k.kampanya_id,
                    k.indirim_tutari::text AS indirim_tutari,
                    k.minimum_sepet_tutari::text AS minimum_sepet_tutari,
                    c.para_birimi
-            FROM vtysp.urun_kombinasyonlari uc
-            JOIN vtysp.urunler u USING (urun_id)
-            JOIN vtysp.kombinasyonlar k USING (kombinasyon_id)
+            FROM vtysp.urunler u
+            CROSS JOIN vtysp.kuponlar q
+            JOIN vtysp.kombinasyonlar k ON k.kombinasyon_id = q.kombinasyon_id
             JOIN vtysp.kampanyalar c USING (kampanya_id)
-            JOIN vtysp.kuponlar q USING (kombinasyon_id)
-            WHERE uc.urun_id = ANY(%s) AND q.kupon_id = ANY(%s)
-        """, (product_ids, coupon_ids)).fetchall()
+            WHERE u.urun_id = ANY(%(products)s) AND q.kupon_id = ANY(%(coupons)s)
+              AND CASE WHEN %(category_scenario)s THEN
+                  q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari AND c.kampanya_id NOT LIKE 'puan-%%'
+              ELSE EXISTS (
+                  SELECT 1 FROM vtysp.urun_kombinasyonlari uc
+                  WHERE uc.urun_id = u.urun_id AND uc.kombinasyon_id = k.kombinasyon_id
+              ) END
+        """, dict(products=product_ids, coupons=coupon_ids, category_scenario=category_scenario)).fetchall()
         viewed_product = conn.execute("""
             SELECT u.urun_id, u.kaynak, u.kaynak_urun_id, u.kategori_id, u.marka_id, u.fiyat_seviyesi
             FROM vtysp.vitrin_olaylari v
@@ -478,7 +483,13 @@ def preview_candidate_scores(dsn, customer_id, items, predictor=_predict):
         row = by_pair.get((uid, cid))
         if not row:
             continue
-        if base_snapshot["davranislar"]:
+        if category_scenario:
+            event = _product_behavior_event(row, cutoff_iso)
+            if not event:
+                continue
+            behaviors = [*base_snapshot["davranislar"][-19:], event]
+            source_label = "kategori_senaryosu"
+        elif base_snapshot["davranislar"]:
             behaviors = base_snapshot["davranislar"]
             source_label = "vitrin_davranisi"
         else:
@@ -541,7 +552,36 @@ def preview_candidate_scores(dsn, customer_id, items, predictor=_predict):
     }
 
 
-def preview_cluster_scores(dsn, cluster, items, predictor=_predict, sample_size=5):
+def _category_example(conn, category):
+    product = conn.execute("""
+        SELECT urun_id, ad AS urun_adi
+        FROM vtysp.urunler
+        WHERE kategori_adi = %s AND kaynak = 'dmbgn' AND kaynak_urun_id ~ '^[0-9]+$'
+        ORDER BY urun_id LIMIT 1
+    """, (category,)).fetchone()
+    if not product:
+        raise ModelOfferError("Bu kategoride modelle puanlanabilecek örnek ürün bulunamadı.")
+    return product
+
+
+def preview_customer_scope(dsn, customer, items, category=None):
+    category = (category or "").strip()
+    if not category:
+        return preview_candidate_scores(dsn, customer, items)
+    if not dsn:
+        raise ModelUnavailable("Model puanlaması için PostgreSQL bağlantısı gerekli.")
+    if any(item.get("urun_id") for item in items):
+        raise ModelOfferError("Kategori tahmini için tekil ürün seçimini kaldırın.")
+    with db_connect(dsn, row_factory=dict_row) as conn:
+        product = _category_example(conn, category)
+    scenarios = [dict(item, urun_id=product["urun_id"]) for item in items]
+    result = preview_candidate_scores(dsn, customer, scenarios, category_scenario=True)
+    result["ornek_urun"] = product
+    result["tahminler"] = [dict(row, urun_id=None, urun_adi=f"{category} kategorisi") for row in result["tahminler"]]
+    return result
+
+
+def preview_cluster_scores(dsn, cluster, items, predictor=_predict, sample_size=5, *, category=None):
     """Küme üyelerinden örneklem alarak seçilen kupon adaylarını canlı DMBGN modeliyle puanlar.
 
     Kümeye kupon yayınlamaz; kullanıcı olasılıkları inceleyip onaylayabilir veya iptal edebilir.
@@ -556,6 +596,11 @@ def preview_cluster_scores(dsn, cluster, items, predictor=_predict, sample_size=
         raise ModelOfferError("Geçerli bir küme seçin (0, 1 veya 2).")
     if not isinstance(items, list) or not 1 <= len(items) <= 100:
         raise ModelOfferError("Puanlama için en az bir kupon adayı gerekli.")
+    category = (category or "").strip()
+    if category and any(item.get("urun_id") for item in items):
+        raise ModelOfferError("Kategori tahmini için tekil ürün seçimini kaldırın.")
+    if not category and any(not item.get("urun_id") for item in items):
+        raise ModelOfferError("Puanlama için bir ürün veya kategori seçin.")
 
     with db_connect(dsn, row_factory=dict_row) as conn:
         group = conn.execute(
@@ -564,6 +609,10 @@ def preview_cluster_scores(dsn, cluster, items, predictor=_predict, sample_size=
         ).fetchone()
         if not group:
             raise ModelOfferError("Seçilen küme bulunamadı.")
+        scenario_product = None
+        if category:
+            scenario_product = _category_example(conn, category)
+            items = [dict(item, urun_id=scenario_product["urun_id"]) for item in items]
         member_count = conn.execute(
             "SELECT count(*)::bigint AS n FROM vtysp.kullanicilar WHERE vtysp.musteri_kumesi(musteri_id)=%s",
             (cluster_id,),
@@ -588,7 +637,7 @@ def preview_cluster_scores(dsn, cluster, items, predictor=_predict, sample_size=
     model_run = RUN
     scored_at = datetime.now(timezone.utc).isoformat()
     for mid in members:
-        res = preview_candidate_scores(dsn, mid, items, predictor=predictor)
+        res = preview_candidate_scores(dsn, mid, items, predictor=predictor, category_scenario=bool(category))
         preds = res.get("tahminler") or []
         if not preds:
             continue
@@ -609,8 +658,8 @@ def preview_cluster_scores(dsn, cluster, items, predictor=_predict, sample_size=
         scores = entry["scores"]
         avg_score = sum(scores) / len(scores)
         results.append({
-            "urun_id": meta["urun_id"],
-            "urun_adi": meta["urun_adi"],
+            "urun_id": None if category else meta["urun_id"],
+            "urun_adi": f"{category} kategorisi" if category else meta["urun_adi"],
             "kupon_id": meta["kupon_id"],
             "kampanya_id": meta["kampanya_id"],
             "indirim_tutari": meta["indirim_tutari"],
@@ -631,5 +680,6 @@ def preview_cluster_scores(dsn, cluster, items, predictor=_predict, sample_size=
         "orneklenen_kisi_sayisi": scored_members,
         "model_kosu_id": model_run,
         "skor_zamani": scored_at,
+        "ornek_urun": scenario_product,
         "tahminler": results,
     }

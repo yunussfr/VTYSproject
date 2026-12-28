@@ -73,6 +73,7 @@ class InboxActionRequest(StrictBase):
     urun_id: str | None = None
     kural_id: str | None = None
     oturum_id: str | None = None
+    mevcutlari_atla: bool = False
 
 
 class ScopedCouponItem(BaseModel):
@@ -93,6 +94,7 @@ class ScopedCouponRequest(BaseModel):
     urun_id: str | None = None
     kategori_adi: str | None = None
     surekli: bool = False
+    mevcutlari_atla: bool = False
     kuponlar: list[ScopedCouponItem] = Field(min_length=1, max_length=50)
 
 
@@ -108,17 +110,19 @@ class DmbgnScoreRequest(StrictBase):
 
 
 class CandidatePreviewItem(StrictBase):
-    urun_id: str = Field(min_length=1, max_length=120)
+    urun_id: str | None = Field(default=None, min_length=1, max_length=120)
     kupon_id: str = Field(min_length=1, max_length=120)
 
 
 class CandidatePreviewRequest(StrictBase):
     musteri_id: str = Field(min_length=1, max_length=120)
+    kategori_adi: str | None = Field(default=None, min_length=1, max_length=160)
     adaylar: list[CandidatePreviewItem] = Field(min_length=1, max_length=100)
 
 
 class ClusterCandidatePreviewRequest(StrictBase):
     kume: int = Field(ge=0, le=2)
+    kategori_adi: str | None = Field(default=None, min_length=1, max_length=160)
     adaylar: list[CandidatePreviewItem] = Field(min_length=1, max_length=100)
 
 

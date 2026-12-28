@@ -13,7 +13,7 @@ VALIDATOR = Draft202012Validator(SCHEMA, format_checker=FormatChecker())
 HISTORY = (Path(__file__).resolve().parents[1] / "sql/sorgular/kupon_gecmisi.sql").read_text(encoding="utf-8")
 
 
-def cluster_scores(conn, cluster, cutoff, product="", coupons=None, limit=None):
+def cluster_scores(conn, cluster, cutoff, product="", coupons=None, limit=None, *, excluded_product=""):
     return conn.execute("""
         WITH son_skorlar AS (
             SELECT DISTINCT ON (r.musteri_id, r.urun_id, r.kupon_id)
@@ -23,6 +23,7 @@ def cluster_scores(conn, cluster, cutoff, product="", coupons=None, limit=None):
             JOIN vtysp.autokdd_kosulari a USING (parti_id, kosu_id)
             WHERE vtysp.musteri_kumesi(r.musteri_id)=%(cluster)s
               AND (%(product)s='' OR r.urun_id=%(product)s)
+              AND r.urun_id<>%(excluded_product)s
               AND (%(coupons)s::text[] IS NULL OR r.kupon_id=ANY(%(coupons)s))
               AND a.durum='basarili' AND s.tur IN ('hazir_dmbgn','sabit_dmbgn')
               AND s.skor_zamani<=%(cutoff)s AND (s.veri_kesimi IS NULL OR s.veri_kesimi<=%(cutoff)s)
@@ -54,10 +55,11 @@ def cluster_scores(conn, cluster, cutoff, product="", coupons=None, limit=None):
           )
         ORDER BY o.ortalama DESC, o.kupon_id, o.urun_id
         LIMIT %(limit)s
-    """, dict(cluster=cluster, cutoff=cutoff, product=product, coupons=coupons, limit=limit)).fetchall()
+    """, dict(cluster=cluster, cutoff=cutoff, product=product, coupons=coupons, limit=limit,
+              excluded_product=excluded_product)).fetchall()
 
 
-def cluster_predictions(dsn, cluster=None):
+def cluster_predictions(dsn, cluster=None, *, excluded_product=""):
     if not dsn:
         return dict(kumeler=[], adaylar=[], teklifler=[])
     with db_connect(dsn, row_factory=dict_row) as conn:
@@ -66,7 +68,8 @@ def cluster_predictions(dsn, cluster=None):
         """).fetchall()
         if cluster is None:
             return dict(kumeler=groups, adaylar=[], teklifler=[])
-        scores = cluster_scores(conn, cluster, datetime.now(timezone.utc), limit=30)
+        scores = cluster_scores(conn, cluster, datetime.now(timezone.utc), limit=30,
+                                excluded_product=excluded_product)
         offers = conn.execute("""
             SELECT t.teklif_id::text, t.urun_id, u.ad AS urun_adi, t.kupon_id,
                    k.kampanya_id, t.ortalama_skor::float, t.skorlanan_kisi_sayisi,

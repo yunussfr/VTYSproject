@@ -53,6 +53,7 @@ def affordability(points, cost):
     cap = max_affordable_cost(p)
     return {
         "puan_bedeli": c,
+        "dusulecek_puan": min(p, c),
         "alinabilir": c <= cap,
         "esnek": p < c <= cap,
         "eksik_puan": max(0, c - cap),
@@ -74,6 +75,12 @@ def spend_points(conn, customer, cost, *, teklif_id=None, kural_id=None, urun_id
     """Müşterinin puanından kupon bedelini düşer; esnek tolerans içinde bakiye 0'a kadar inebilir."""
     c = max(0, int(cost))
     points = current_customer_points(conn, customer)
+    previous = conn.execute("""
+        SELECT puan, kupon_bedeli FROM vtysp.puan_harcamalari WHERE musteri_id=%s AND teklif_id=%s
+    """, (customer, teklif_id)).fetchone()
+    if previous:
+        return {"harcanan_puan": previous["puan"], "kupon_bedeli": previous["kupon_bedeli"],
+                "esnek": previous["puan"] < previous["kupon_bedeli"], "kalan_puan": points}
     cap = max_affordable_cost(points)
     if c > cap:
         raise OfferError(
@@ -95,7 +102,7 @@ def spend_points(conn, customer, cost, *, teklif_id=None, kural_id=None, urun_id
         "harcanan_puan": spent,
         "kupon_bedeli": c,
         "esnek": points < c,
-        "kalan_puan": max(0, points - spent),
+        "kalan_puan": current_customer_points(conn, customer),
     }
 
 
@@ -167,6 +174,7 @@ def create_scoped_coupons(dsn, payload):
 
     now = datetime.now(timezone.utc)
     created = []
+    skipped = 0
     with db_connect(dsn, row_factory=dict_row) as conn:
         if target_type == "kisi":
             if not conn.execute("SELECT 1 FROM vtysp.kullanicilar WHERE musteri_id=%s", (customer_id,)).fetchone():
@@ -240,6 +248,9 @@ def create_scoped_coupons(dsn, payload):
                 (target_type, customer_id, cluster_id, scope_type, product_id, category_name, cid),
             ).fetchone()
             if dup:
+                if payload.get("mevcutlari_atla"):
+                    skipped += 1
+                    continue
                 raise ValueError(f"{cid} kuponu bu hedef ve kapsam için zaten aktif olarak tanımlı.")
 
             cost = coupon_point_cost(terms["indirim_tutari"], item.get("puan_bedeli"))
@@ -300,7 +311,8 @@ def create_scoped_coupons(dsn, payload):
     return {
         "tanimlanan": len(created),
         "kurallar": created,
-        "mesaj": f"{len(created)} {mode_label} ({scope_label} · {target_label}) tanımlandı.",
+        "mesaj": f"{len(created)} {mode_label} ({scope_label} · {target_label}) tanımlandı."
+                 + (f" {skipped} kupon zaten tanımlı." if skipped else ""),
     }
 
 
@@ -372,12 +384,12 @@ def scoped_pending(conn, customer, product="", current_points=None):
                   AND kk.kategori_adi = (SELECT kategori_adi FROM vtysp.urunler WHERE urun_id = %(urun)s)
               )
           )
-          AND (
-              (NOT kk.surekli AND NOT EXISTS (
+          AND NOT EXISTS (
                   SELECT 1 FROM vtysp.kapsamli_kupon_kararlari kd
                   WHERE kd.kural_id = kk.kural_id AND kd.musteri_id = %(cid)s
-              ))
-              OR (kk.surekli AND NOT EXISTS (
+                    AND (NOT kk.surekli OR kd.karar = 'ret')
+          )
+          AND (NOT kk.surekli OR NOT EXISTS (
                   -- Sürekli kuponda müşterinin halihazırda kullanılmamış aktif bir kabulü varsa tekrar açma;
                   -- siparişte kullanılınca geçerlilik süresi içinde yeniden alınabilir.
                   SELECT 1 FROM vtysp.kapsamli_kupon_kararlari kd
@@ -390,8 +402,7 @@ def scoped_pending(conn, customer, product="", current_points=None):
                         SELECT 1 FROM vtysp.vitrin_olaylari o
                         WHERE o.teklif_id = kd.teklif_id AND o.olay_turu = 'siparis_ver'
                     )
-              ))
-          )
+          ))
         ORDER BY kk.surekli DESC, kk.olusturma_zamani DESC, kk.kural_id DESC
         """,
         {"cid": customer, "urun": product},
@@ -438,14 +449,13 @@ def decide_scoped(conn, customer, rule_id, action, product=""):
     if not rule:
         raise OfferError("Bu kupon artık geçerli değil veya hesabınıza tanımlı değil.")
 
-    if not rule["surekli"]:
-        already = conn.execute(
-            "SELECT 1 FROM vtysp.kapsamli_kupon_kararlari WHERE kural_id=%s AND musteri_id=%s LIMIT 1",
-            (rule["kural_id"], customer),
-        ).fetchone()
-        if already:
-            raise OfferError("Bu kupon için daha önce karar verdiniz.")
-    else:
+    already = conn.execute("""
+        SELECT 1 FROM vtysp.kapsamli_kupon_kararlari
+        WHERE kural_id=%s AND musteri_id=%s AND (NOT %s OR karar='ret') LIMIT 1
+    """, (rule["kural_id"], customer, rule["surekli"])).fetchone()
+    if already:
+        raise OfferError("Bu kupon için daha önce karar verdiniz.")
+    if rule["surekli"]:
         unused = conn.execute(
             """
             SELECT 1 FROM vtysp.kapsamli_kupon_kararlari kd
@@ -461,7 +471,7 @@ def decide_scoped(conn, customer, rule_id, action, product=""):
             """,
             (rule["kural_id"], customer),
         ).fetchone()
-        if unused and action == "kabul":
+        if unused:
             raise OfferError("Bu sürekli kupon hesabınızda zaten kullanıma hazır.")
 
     if action == "ret":

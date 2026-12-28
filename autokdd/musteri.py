@@ -582,9 +582,15 @@ def customer_manual_batches(dsn, customer_id, limit=25, *, include_predictions=T
 
 def customer_predictions(dsn, customer_id):
     if not dsn or not customer_id:
-        return {"dmbgn": None, "tahmin_kosulari": [], "elle_partiler": []}
+        return {"dmbgn": None, "tahmin_kosulari": [], "elle_partiler": [], "kume": None}
 
     with db_connect(dsn, row_factory=dict_row) as conn:
+        cluster = query(conn, "musteri_tahmin_kumesi", """
+            SELECT k.cluster_id, k.segment_adi
+            FROM vtysp.kullanicilar m
+            JOIN vtysp.musteri_kumeleri k ON k.cluster_id = vtysp.musteri_kumesi(m.musteri_id)
+            WHERE m.musteri_id = %s
+        """, (customer_id,)).fetchone()
         rows = query(conn, "musteri_model_tahminleri", """
             WITH dolu AS MATERIALIZED (SELECT kupon_id FROM vtysp.dolu_kuponlar(%(customer)s))
             SELECT DISTINCT ON (r.parti_id, r.urun_id, r.kupon_id)
@@ -638,6 +644,7 @@ def customer_predictions(dsn, customer_id):
         "dmbgn": runs[0] if runs else None,
         "tahmin_kosulari": runs,
         "elle_partiler": customer_manual_batches(dsn, customer_id, limit=12),
+        "kume": cluster,
     }
 
 

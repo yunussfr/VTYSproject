@@ -44,7 +44,7 @@ def rules(conn):
 def ledger(conn, customer, limit=12):
     rows = conn.execute("""
         SELECT * FROM (
-            SELECT h.hareket_id, h.kural_kodu, k.ad AS kural_adi, h.puan,
+            SELECT h.hareket_id, h.kural_kodu, k.ad AS kural_adi, h.puan, NULL::integer AS kupon_bedeli,
                    h.urun_id, u.ad AS urun_adi, h.kaynak, h.olusturma_zamani
             FROM vtysp.puan_hareketleri h
             JOIN vtysp.puan_kurallari k USING (kural_kodu)
@@ -52,7 +52,7 @@ def ledger(conn, customer, limit=12):
             WHERE h.musteri_id = %(cid)s
             UNION ALL
             SELECT -s.harcama_id AS hareket_id, 'kupon_harcama' AS kural_kodu, s.aciklama AS kural_adi,
-                   -s.puan AS puan, s.urun_id, u.ad AS urun_adi, 'vitrin' AS kaynak, s.olusturma_zamani
+                   -s.puan AS puan, s.kupon_bedeli, s.urun_id, u.ad AS urun_adi, 'vitrin' AS kaynak, s.olusturma_zamani
             FROM vtysp.puan_harcamalari s
             LEFT JOIN vtysp.urunler u USING (urun_id)
             WHERE s.musteri_id = %(cid)s
@@ -428,6 +428,7 @@ def decide(dsn, body, store=False):
         if action == "tanimla" and not store:
             if not isinstance(body.get("parti"), dict):
                 raise OfferError("Kupon listesi gerekli.")
+            batch = body["parti"]
             linked_from = body.get("baglanti_musteri_id")
             if linked_from is not None:
                 recipient = conn.execute(
@@ -436,10 +437,24 @@ def decide(dsn, body, store=False):
                 if not recipient or recipient["musteri_id"] != customer:
                     raise OfferError("En güçlü bağlantı değişti veya bulunamadı. Alıcıyı yeniden seçin.")
             try:
-                pid = issue(conn, customer, product, points, False, batch=body["parti"], linked_from=linked_from)
+                skipped = 0
+                if body.get("mevcutlari_atla") and batch.get("satirlar"):
+                    rows = batch["satirlar"]
+                    if not isinstance(rows, list) or any(not isinstance(row, dict) or row.get("musteri_id") != customer
+                                                         or row.get("urun_id") != product for row in rows):
+                        raise OfferError("Kuponlar seçilen müşteri ve ürüne ait olmalı.")
+                    existing = {row["kupon_id"] for row in conn.execute("""
+                        SELECT kupon_id FROM vtysp.dolu_kuponlar(%s) WHERE kupon_id = ANY(%s)
+                    """, (customer, [row["kupon_id"] for row in rows])).fetchall()}
+                    remaining = [row for row in rows if row["kupon_id"] not in existing]
+                    skipped = len(rows) - len(remaining)
+                    if not remaining:
+                        return dict(mesaj="Seçilen kuponların tamamı zaten tanımlı.")
+                    batch = dict(batch, satirlar=remaining)
+                pid = issue(conn, customer, product, points, False, batch=batch, linked_from=linked_from)
             except (KeyError, TypeError) as exc:
                 raise OfferError("Kupon listesi geçersiz.") from exc
-            return dict(parti_id=pid, mesaj="Kuponlar tanımlandı.")
+            return dict(parti_id=pid, mesaj="Kuponlar tanımlandı." + (f" {skipped} kupon zaten tanımlı." if skipped else ""))
         if action not in ("kabul", "ret", "yeni", "yildizla"):
             raise OfferError("Geçersiz işlem.")
         choices = pending(conn, customer, product, points)

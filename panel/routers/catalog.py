@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 
-from autokdd.katalog import categories, category_coupons, coupon_page, form_catalog, product_detail, products
+from autokdd.katalog import categories, category_coupons, coupon_page, form_catalog, gold_candidates, product_detail, products
 from panel.deps import authorize_access, get_dsn, require_staff
 
 router = APIRouter(tags=["Katalog"])
@@ -63,3 +63,9 @@ def prepare_coupons(request: Request, urun: str, musteri: str = "", kume: int | 
     if bool(musteri) == (kume is not None):
         return JSONResponse({"mesaj": "Tek bir müşteri veya küme seçin."}, status_code=400)
     return coupon_page(get_dsn(request), urun, "", "", musteri, kume, prepare=True)
+
+
+@router.post("/altin-adaylar")
+def prepare_gold_candidates(request: Request, urun: str = ""):
+    require_staff(request)
+    return {"kuponlar": gold_candidates(get_dsn(request), urun)}
