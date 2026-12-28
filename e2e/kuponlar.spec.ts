@@ -238,7 +238,7 @@ test('canlı puan sayacı, otomatik kurallar ve örnek JSON veri yükleme', asyn
   await page.locator('#sim-json-file').setInputFiles(samplePath);
   await expect(page.locator('#sim-json-input')).toHaveValue(/dmbgn-urun-0/);
   await page.locator('#sim-upload-form button[type="submit"]').click();
-  await expect(page.locator('#sim-status')).toContainText('5 hareket PostgreSQL’e kaydedildi (+22 puan otomatik eklendi');
+  await expect(page.locator('#sim-status')).toContainText('5 hareket PostgreSQL’e kaydedildi. Puan: 50 + 22 = 72');
   const afterFirst = await summary();
   expect(afterFirst.puan).toBe(before.puan + 22 + Math.floor(afterFirst.aktif_saniye / 60));
   await expect(page.locator('#live-points-total')).toContainText(String(afterFirst.puan));
@@ -252,7 +252,7 @@ test('canlı puan sayacı, otomatik kurallar ve örnek JSON veri yükleme', asyn
 
   // 3. Aynı JSON ikinci kez yüklendiğinde ürün/sepet tekrar puan vermez, yalnız yeni sipariş (+10) yazar
   await page.locator('#sim-upload-form button[type="submit"]').click();
-  await expect(page.locator('#sim-status')).toContainText('5 hareket PostgreSQL’e kaydedildi (+10 puan otomatik eklendi');
+  await expect(page.locator('#sim-status')).toContainText('5 hareket PostgreSQL’e kaydedildi. Puan: 72 + 10 = 82');
   const afterSecond = await summary();
   expect(afterSecond.puan).toBe(before.puan + 32 + Math.floor(afterSecond.aktif_saniye / 60));
 
