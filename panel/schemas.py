@@ -46,6 +46,20 @@ class CartRemoveRequest(BaseModel):
     adet: int | None = Field(default=None, ge=1, le=99)
 
 
+class CartCheckoutLine(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    urun_id: str = Field(min_length=1, max_length=120)
+    adet: int = Field(ge=1, le=99)
+    teklif_id: str | None = Field(default=None, min_length=1, max_length=120)
+
+
+class CartCheckoutRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    musteri_id: str = Field(min_length=1, max_length=120)
+    oturum_id: str | None = None
+    satirlar: list[CartCheckoutLine] = Field(min_length=1)
+
+
 class StorefrontOfferRequest(BaseModel):
     model_config = ConfigDict(extra="allow")
     musteri_id: str = Field(min_length=1, max_length=120)
@@ -83,6 +97,12 @@ class ScopedCouponItem(BaseModel):
     gecerlilik_baslangici: str | None = None
     gecerlilik_bitisi: str | None = None
     puan_bedeli: int | None = Field(default=None, ge=0, le=10000)
+
+
+class GoldCandidateToggleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kupon_id: str = Field(min_length=1, max_length=200)
+    altin_aday: bool
 
 
 class ScopedCouponRequest(BaseModel):

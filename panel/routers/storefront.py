@@ -13,6 +13,8 @@ from autokdd.musteri import (
 from autokdd.teklif import accepted_offers, customer_page
 from autokdd.uzay import customer_space
 from autokdd.vitrin import (
+    cart_removals,
+    checkout_cart,
     customer_cart,
     customer_events,
     customer_orders,
@@ -21,6 +23,7 @@ from autokdd.vitrin import (
 )
 from panel.deps import authorize_access, get_dsn, require_staff
 from panel.schemas import (
+    CartCheckoutRequest,
     CartRemoveRequest,
     CustomerProfileRequest,
     StorefrontEventRequest,
@@ -91,6 +94,18 @@ def get_storefront_orders(request: Request, musteri: str = "demo-musteri-001", s
     authorize_access(request)
     cursor = int(sonra) if sonra.strip().isdigit() else None
     return customer_orders(get_dsn(request), musteri, cursor)
+
+
+@router.get("/vitrin-sepet-gecmisi")
+def get_cart_removals(request: Request, musteri: str = "demo-musteri-001", sonra: int | None = Query(None, gt=0)):
+    authorize_access(request)
+    return cart_removals(get_dsn(request), musteri, sonra)
+
+
+@router.post("/vitrin-sepet-onayla")
+def post_cart_checkout(payload: CartCheckoutRequest, request: Request):
+    authorize_access(request, payload.model_dump())
+    return checkout_cart(get_dsn(request), payload.musteri_id, [item.model_dump() for item in payload.satirlar], payload.oturum_id)
 
 
 @router.post("/vitrin-olay")

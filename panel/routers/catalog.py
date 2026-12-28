@@ -2,8 +2,18 @@
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 
-from autokdd.katalog import categories, category_coupons, coupon_page, form_catalog, gold_candidates, product_detail, products
+from autokdd.katalog import (
+    categories,
+    category_coupons,
+    coupon_page,
+    form_catalog,
+    gold_candidates,
+    product_detail,
+    products,
+    set_gold_candidate,
+)
 from panel.deps import authorize_access, get_dsn, require_staff
+from panel.schemas import GoldCandidateToggleRequest
 
 router = APIRouter(tags=["Katalog"])
 
@@ -69,3 +79,12 @@ def prepare_coupons(request: Request, urun: str, musteri: str = "", kume: int | 
 def prepare_gold_candidates(request: Request, urun: str = ""):
     require_staff(request)
     return {"kuponlar": gold_candidates(get_dsn(request), urun)}
+
+
+@router.post("/altin-adaylar/durum")
+def toggle_gold_candidate(request: Request, payload: GoldCandidateToggleRequest):
+    require_staff(request)
+    try:
+        return set_gold_candidate(get_dsn(request), payload.kupon_id, payload.altin_aday)
+    except ValueError as exc:
+        return JSONResponse({"mesaj": str(exc)}, status_code=400)

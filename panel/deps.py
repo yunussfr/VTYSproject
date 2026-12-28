@@ -26,6 +26,7 @@ STORE_GET = {
     "/musteri-profil",
     "/musteri-atamalari",
     "/vitrin-sepet",
+    "/vitrin-sepet-gecmisi",
     "/vitrin-siparisleri",
 }
 STORE_POST = {
@@ -35,6 +36,7 @@ STORE_POST = {
     "/teklif",
     "/hesabim",
     "/vitrin-sepetten-cikar",
+    "/vitrin-sepet-onayla",
 }
 
 

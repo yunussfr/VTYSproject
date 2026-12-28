@@ -68,6 +68,7 @@ PROXY_GET = {
     "/musteri-profil",
     "/musteri-atamalari",
     "/vitrin-sepet",
+    "/vitrin-sepet-gecmisi",
     "/vitrin-siparisleri",
 }
 PROXY_POST = {
@@ -77,6 +78,7 @@ PROXY_POST = {
     "/teklif",
     "/hesabim",
     "/vitrin-sepetten-cikar",
+    "/vitrin-sepet-onayla",
 }
 
 
@@ -460,7 +462,7 @@ def create_app(
                 return JSONResponse({"mesaj": "Yönetici girişi gerekli."}, status_code=401)
             _check_csrf(request)
             forward_body = dict(body)
-            if target_path in ("/vitrin-olay", "/magaza-teklif-uret", "/hesabim", "/tanimli-kuponlar"):
+            if target_path in ("/vitrin-olay", "/magaza-teklif-uret", "/hesabim", "/tanimli-kuponlar", "/vitrin-sepet-onayla"):
                 forward_body["oturum_id"] = session["oturum_id"]
             if "musteri_id" in forward_body or target_path != "/teklif":
                 forward_body["musteri_id"] = session["musteri_id"]

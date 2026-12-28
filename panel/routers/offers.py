@@ -12,6 +12,8 @@ from autokdd.dmbgn_teklif import (
     model_status,
     preview_cluster_scores,
     preview_customer_scope,
+    preview_history,
+    save_preview,
     score_batch,
 )
 from autokdd.kapsamli_kupon import create_scoped_coupons, deactivate_scoped_coupon
@@ -95,9 +97,21 @@ def get_cluster_predictions(request: Request, kume: int | None = Query(None, ge=
 
 
 @router.get("/kupon-gecmisi")
-def get_coupon_history(request: Request, musteri: str = "", kapsam: Literal["", "kisi", "kume", "kural", "tum"] = ""):
+def get_coupon_history(
+    request: Request,
+    musteri: str = "",
+    kapsam: Literal["", "kisi", "kume", "kural", "tum"] = "",
+    kategori: str = Query("", max_length=200),
+    kume: int | None = Query(None, ge=0, le=32767),
+    sirala: Literal["kisi", "kabul", "son"] = "kisi",
+    ayrinti: bool = False,
+):
     require_staff(request)
-    return coupon_history(get_dsn(request), musteri, kapsam)
+    try:
+        return coupon_history(get_dsn(request), musteri, kapsam, category=kategori, cluster=kume,
+                              sort=sirala, detailed=ayrinti)
+    except ValueError as exc:
+        return JSONResponse({"mesaj": str(exc)}, status_code=400)
 
 
 @router.post("/kapsamli-kupon")
@@ -128,16 +142,28 @@ def post_dmbgn_score(payload: DmbgnScoreRequest, request: Request):
 def post_dmbgn_preview(payload: CandidatePreviewRequest, request: Request):
     require_staff(request)
     body = payload.model_dump()
-    return preview_customer_scope(get_dsn(request), body["musteri_id"], body["adaylar"], body["kategori_adi"])
+    dsn = get_dsn(request)
+    result = preview_customer_scope(dsn, body["musteri_id"], body["adaylar"], body["kategori_adi"])
+    return save_preview(dsn, result, body["kategori_adi"])
 
 
 @router.post("/dmbgn/kume-aday-puanla")
 def post_dmbgn_cluster_preview(payload: ClusterCandidatePreviewRequest, request: Request):
     require_staff(request)
-    return preview_cluster_scores(
-        get_dsn(request), payload.kume, [item.model_dump() for item in payload.adaylar],
+    dsn = get_dsn(request)
+    result = preview_cluster_scores(
+        dsn, payload.kume, [item.model_dump() for item in payload.adaylar],
         category=payload.kategori_adi,
     )
+    return save_preview(dsn, result, payload.kategori_adi)
+
+
+@router.get("/dmbgn/aday-tahmin-gecmisi")
+def get_preview_history(request: Request, musteri: str | None = Query(None, min_length=1, max_length=120),
+                        kume: int | None = Query(None, ge=0, le=32767), sonra: int | None = Query(None, gt=0),
+                        kategori: str = Query("", max_length=200)):
+    require_staff(request)
+    return preview_history(get_dsn(request), musteri, kume, sonra, category=kategori)
 
 
 @router.post("/tanimli-kuponlar")
