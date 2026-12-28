@@ -143,6 +143,13 @@
           <p id="store-status" role="status"></p>
           <button type="button" class="primary btn-lg" id="store-start">Kuponu göster</button>
           <div id="store-offer" aria-live="polite"></div>
+          <details class="store-offer-rules">
+            <summary>Model verileri ve teklif hakları</summary>
+            <p>Canlı DMBGN, tekliften önceki sepet ve sipariş hareketlerini kullanır. Bu hareketlerdeki ürün, kategori, marka ve fiyat seviyesi ile aday kuponun kimliği, indirimi ve minimum sepet tutarı modele girer.</p>
+            <p>Varsa önceki kupon geçmişi ve profildeki cinsiyet, yaş, alışveriş seviyesi, sipariş sayısı, indirimli sipariş sayısı ile sipariş tutarı özetleri de hesaba katılır. Görüntüleme, beğeni ve vitrin puanı ayrı olarak kaydedilir. Canlı veri yetersizse kayıtlı tahmin veya DMBGN arşiv oturumu kullanılabilir.</p>
+            <p>Model, kuponun alındığında kullanılma olasılığını hesaplar. Yeni vitrin puanlamasında en fazla 3 aday değerlendirilir ve en yüksek uygun aday önce gösterilir. İlk teklif için 1 karşı teklif istenebilir. Karşı teklif aynı para biriminde daha yüksek indirim veya daha düşük minimum sepet sunar ve diğer koşulu ağırlaştırmaz. Kayıtlı aday sayısı ürüne ve müşteriye göre değişir.</p>
+            <p>Puanla teklif akışı, aynı ürünün geçerli teklifleri için 5 hak verir. İlk örnek ve her yeni teklif 1 hak kullanır. Gezinme, yıldızlama, kabul ve ret ek hak kullanmaz. Kabul, gösterilen puanı düşer. Ret puan harcamaz ve kullanılmış hak geçerlilik süresince sayılır. Kategori ve küme kuponlarının onayı ayrı yürür.</p>
+          </details>
         </section>
       </div>
     </article>
@@ -244,10 +251,20 @@
         <div id="store-accepted-list" aria-live="polite">Yükleniyor…</div>
       </section>
       <section class="card" id="store-cart" aria-labelledby="cart-title">
-        <div class="card-head"><div><h2 id="cart-title">Sepet</h2><p>Sipariş verilen adet kadar sepetten düşer</p></div></div>
+        <div class="card-head"><div><h2 id="cart-title">Sepet</h2><p>Sipariş verdiğiniz ürünler sipariş geçmişinde görünür.</p></div></div>
         <div id="store-cart-list" class="card-body">Yükleniyor…</div>
         <p id="store-cart-error" class="store-cart-error bad" role="alert" hidden></p>
         <div id="store-cart-total" class="store-cart-total" aria-live="polite" hidden></div>
+        <div class="card-body" id="store-cart-checkout-box" hidden>
+          <button type="button" class="primary" id="store-cart-checkout">Sepeti onayla</button>
+        </div>
+        <p class="store-cart-error" id="store-cart-status" role="status" hidden></p>
+        <details class="card-body" id="store-cart-history">
+          <summary>Sepetten çıkarılanlar</summary>
+          <ul id="store-cart-history-list"></ul>
+          <p id="store-cart-history-status" role="status"></p>
+          <button type="button" class="btn-sm" id="store-cart-history-more" hidden>Daha fazla göster</button>
+        </details>
       </section>
       <section class="card" id="store-orders" aria-labelledby="orders-title">
         <div class="card-head"><div><h2 id="orders-title">Sipariş geçmişi</h2><p>Ödenen tutar, kupon indirimi düşülmüş hâlidir</p></div></div>
