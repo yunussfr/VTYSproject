@@ -33,7 +33,7 @@ def catalog_rows(conn, products, after="", search="", limit=None, customer="", c
                   ELSE q.kupon_id
               END
             WHERE q.atanabilir AND c.aktif AND c.butce >= k.indirim_tutari
-              AND (uc.esleme_kaynagi <> 'altin_aday' OR a.kupon_id IS NOT NULL)
+              AND (uc.esleme_kaynagi IS DISTINCT FROM 'altin_aday' OR a.kupon_id IS NOT NULL)
               AND (%(customer)s='' OR q.kupon_id NOT IN (SELECT kupon_id FROM vtysp.dolu_kuponlar(%(customer)s)))
               AND NOT EXISTS (
                   SELECT 1 FROM vtysp.kume_teklifleri t
